@@ -31,6 +31,9 @@ Airframe masses are **as assembled, without the motor**. Motor masses are from
 * **TMS-7A vs TMS-7B** — the wing comparison, flown as a matched pair on the same motor: **ASE wings
   with fins at 0°** against **carbon wings with fins at −5°**. Dual cameras, 1.3 g apart in mass, so the
   difference that shows up is the wing and the fin setting rather than the build.
+  **Result: both flew worse than expected.** The balance was wrong, and it outweighed the wing and fin
+  difference (the operator's reading). The lesson for the next airframes: more weight forward, and booster
+  fins 2-3x larger.
 * **TMS-7C** — telemetry. Fins **fixed at whatever 7A/7B selects**, so the instrumented flight uses the
   setting the comparison just validated rather than a guess.
   **Result: crashed.** Fins at 0°. The stack lost boost stability just off the rod (roll torque ∝ q,
@@ -66,6 +69,7 @@ TMS-7C's onboard camera also filmed its flight and the wreck: [`TMS-7C/video.mp4
 | TMS-7C | **looped and crashed** within ~2.5 s | a boost-stability departure at rod exit (0.31 s): near-neutral margin plus a built-in roll asymmetry; 9.3 g aerodynamic side load |
 | TMS-7D | **no separation, dropped** ~250 m out | bent over in a crosswind but stayed bounded; low apogee (91–98 m); separation never happened before 6.42 s |
 | TMS-7E | **no separation, dropped**; PCB broken | no data (SD card dead) |
+| TMS-7A, TMS-7B | **flew, worse than expected** | the wrong balance outweighed the wing pair's difference; more weight forward and 2-3x larger booster fins next |
 
 ### The corner parameters
 

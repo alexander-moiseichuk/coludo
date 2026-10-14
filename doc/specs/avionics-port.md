@@ -125,11 +125,12 @@ Rules for every milestone:
   7C's SEN0697 (M5, §7.2 Q9). `sim_model.py`, the one physics (R12), changes with the sim, and the golden tag moves
   with it (now `micropython_plan_B_3`). The generator only reads `src/glider`.
 
-The taster is v1.1. Its scan in `test_layout.py:27` (`_TASTER`, derived from its 2026-09-16 verdict plus the
-ES8311 anchor, not a recorded scan) is i2c:0 {0x15, 0x18, 0x40, 0x47, 0x69} and i2c:1 {0x25, 0x29, 0x63}. Its
-VL53L1X (0x29 on i2c:1) has since moved to 7F. It carries a NEO-M8N (M16; a NEO-6M before), the SEN0253 (0x28,
-0x76) beside the SEN0697 (M18), two SG90s and an MG90S on the yaw (since 2026-10-13), the camera and a 32 GB SD
-card. A part the taster lacks is verified on 7F (or 7C) when that milestone reaches it.
+The taster is v1.1. Its scan in `test_layout.py:27` (`_TASTER`, derived from its 2026-09-16 verdict plus the ES8311
+anchor, not a recorded scan) is i2c:0 {0x15, 0x18, 0x40, 0x47, 0x69} and i2c:1 {0x25, 0x29, 0x63}. Its first VL53L1X
+(0x29 on i2c:1) moved to 7F, which carries a VL53L4CX since 2026-10-11; the taster got another (M5). It carries a
+NEO-M8N (M16; a NEO-6M before), the SEN0253 (0x28, 0x76) beside the SEN0697 (M18), two SG90s and an MG90S on the yaw
+(since 2026-10-13), the camera and a 32 GB SD card. A part the taster lacks is verified on 7F (or 7C) when that
+milestone reaches it.
 
 ### M1. CC surface parity: the hub and dashboard treat the Rust board like a MicroPython one (2 days; DONE 2026-10-06 on the taster)
 

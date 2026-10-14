@@ -15,3 +15,9 @@ Half of the wing comparison. Flown against [TMS-7A](../TMS-7A/) on the same moto
 Two variables move between 7A and 7B — wing material and fin angle — so a difference in glide is not
 attributable to one of them alone. That is accepted deliberately: the decision this pair feeds is
 "which configuration do we fly", not "which of the two changes caused it".
+
+## Flight — 2026-10-03: worse than expected
+
+Both of the pair flew worse than expected: the balance was wrong, and it outweighed the wing and fin difference
+(the operator's reading). The next airframes carry more weight forward and booster fins 2-3x larger. See
+[TMS-7A](../TMS-7A/README.md).

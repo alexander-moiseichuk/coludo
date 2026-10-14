@@ -57,10 +57,10 @@ Required hardware and the phased development roadmap. Architecture lives in
   noise/wind/spike sweeps + corner cases); **perf cluster** (nav-heading cache, zero-alloc
   mixer, GC-disabled-in-flight, sleeping CPU-load probe → **7.2 W → 3.6 W**); spike injection;
   the TMS-7 flight envelope + airframe notes in `coludo.md`. Bench re-run + numbers refreshed.
-- **Phase 5 (field testing) — done (2026-10-05).** The first launch day was
-  [2026-10-03 at HPRC](../launches/20261003/README.md) (09-05 was cancelled for weather): the TMS-7 booster test
-  succeeded (~470 m, 14.9 g peak, 125 m/s); TMS-7C looped and crashed in the boost
-  ([its video](../launches/20261003/TMS-7C/video.mp4)); TMS-7D and 7E did not separate (7E's PCB broke, no data);
+- **Phase 5 (field testing) — done (2026-10-05).** The first launch day was [2026-10-03 at
+  HPRC](../launches/20261003/README.md) (09-05 was cancelled for weather): the TMS-7 booster test succeeded (~470 m,
+  14.9 g peak, 125 m/s); TMS-7C looped and crashed in the boost ([its video](../launches/20261003/TMS-7C/video.mp4));
+  TMS-7A and 7B flew worse than expected (a wrong balance); TMS-7D and 7E did not separate (7E's PCB broke, no data);
   TMS-7F was not assembled in time. The next launch flies **TMS-8**
   ([`launches/20261205/TMS-8`](../launches/20261205/TMS-8/README.md)). The ladder: see below.
 - **Phase 6 — the Rust avionics (`src/avionics`, branch `lmoiseichuk/phase6_rustification`) — done 2026-10-14.**
@@ -96,7 +96,11 @@ Required hardware and the phased development roadmap. Architecture lives in
   - a fast first heading capture after the separation or a warm start (at 7.5 the filter needs ~10 s to find north,
     at 5 ~2 s), and the wind estimate gated until then;
   - the stack's boost envelope: the placeholder (TMS-7D's stack, 0.84 calibre) loops at 6 m/s in 4 of 30 seeds; the
-    lean law needs at least 1.0 calibre there, or the 1.5 m rail; set a launch wind limit;
+    lean law needs at least 1.0 calibre there, or the 1.5 m rail; set a launch wind limit. The 10-03 wing pair (7A,
+    7B) points the same way: both flew worse than expected on a wrong balance, so the next airframes carry more
+    weight forward and booster fins 2-3x larger;
+  - the VL53L4CX's full range (4-6 m): the Rust driver runs it in the L4CD ULD mode (~0.6 m measured on 7F), so at
+    TMS-8's `land_agl_m` 5 the barometer fires the landing; the range needs ST's VL53LX (histogram) driver;
   - the simulator: its magnetometer is mirrored against the Rust filter's frame (the magnetic fallback goes untested
     in simulation), and the vertical model clamps the coast at 0 g, so a positive accelerometer bias holds the apogee
     to the 12 s burnout timeout; after a loop the thrust gate can do the same on the board;

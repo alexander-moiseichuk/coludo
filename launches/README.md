@@ -19,7 +19,7 @@ config is hand-kept for the Rust avionics: the generator's v0.1 profiles do not 
 | launch | status |
 |---|---|
 | [20261205](20261205/TMS-8/README.md) | **draft** — TMS-8's board config (Rust avionics, the lean boost law): the visual fin trims, `final_approach_agl` and the manifest pending |
-| [20261003](20261003/README.md) | **flown** — [TMS-7](20261003/TMS-7/README.md) booster test: success, full flight logged; TMS-7C looped in the boost and crashed ([onboard video](20261003/TMS-7C/video.mp4)); TMS-7D and TMS-7E never separated; TMS-7F not assembled in time |
+| [20261003](20261003/README.md) | **flown** — [TMS-7](20261003/TMS-7/README.md) booster test: success, full flight logged; TMS-7C looped in the boost and crashed ([onboard video](20261003/TMS-7C/video.mp4)); TMS-7A and TMS-7B flew worse than expected (a wrong balance); TMS-7D and TMS-7E never separated; TMS-7F not assembled in time |
 | ~~20260905~~ | **cancelled — weather** |
 
 Motor masses used throughout (`doc/hardware.md`): **F15-4 98.8 g** (measured), **E16 ~82.5 g** loaded
