@@ -15,12 +15,14 @@ runs the same after its reboot, so the run's own session is the one kept.
 import argparse
 import os
 import sys
+import urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'control'))
 from contract import transports  # noqa: E402
 
 _VIDEOS: str = 'videos'
 _KEPT: tuple = ('sessions.csv', 'entry.gcl')  # the global index, the entry file (M21)
+_SERVER_PORT: int = 8000  # the board's file server (firmware/src/files.rs)
 
 
 def doomed(entries: list, session: str, under: str = '') -> list:
@@ -44,6 +46,34 @@ def doomed(entries: list, session: str, under: str = '') -> list:
     return paths
 
 
+def served(board: object, under: str) -> list:
+    """
+    The listing of `under` from the board's file server, in `ls`'s shape: a full card's root never answers `ls` over
+    CC (the taster's 982 sessions, 2026-10-15), while the server lists it in a second.
+
+    Args:
+        board - a hitl_host `_Board` on the board (its address from `inspect wifi`).
+        under - the directory, '' for the card's root.
+
+    Returns:
+        [name, bytes] per file, [name/, None] per directory (the server lists a directory as 0 bytes; a 0-byte file
+        read so is removed the same way).
+    """
+    address = board.ask('inspect wifi')[1].get('ip')
+    if not address:
+        raise SystemExit('ls gave no answer, and the board has no Wi-Fi address for its file server')
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # the board is local: never a proxy
+    url = 'http://%s:%d/sd/%s' % (address, _SERVER_PORT, under + '/' if under else '')
+    with opener.open(url, timeout=60) as reply:
+        text = reply.read().decode()
+    entries = []
+    for line in text.splitlines():
+        name, _, size = line.rpartition(';')
+        if name:
+            entries.append([name + '/', None] if size == '0' else [name, int(size)])
+    return entries
+
+
 def clean(board: object, session: str) -> list:
     """
     Remove every session but `session` from the board's card.
@@ -60,12 +90,16 @@ def clean(board: object, session: str) -> list:
     """
     removed = []
     for under in ('', _VIDEOS):
-        status, listing = board.ask('ls path=/%s' % under)
+        try:
+            status, listing = board.ask('ls path=/%s' % under, attempts=2)
+            entries = listing.get('entries') if status == 'ok' else None
+        except SystemExit:  # no answer: a full card's root (see served)
+            status, entries = 'ok', served(board, under)
         if status != 'ok':
             if under:  # a card with no videos yet has no videos/
                 continue
             raise SystemExit('ls refused: %s' % listing)
-        for path in doomed(listing['entries'], session, under):
+        for path in doomed(entries, session, under):
             reply = board.raw('rm confirm path=%s' % path)  # the word first: the hub builds named params last
             if not reply.startswith('ok'):
                 raise SystemExit('rm %s: %s' % (path, reply))
