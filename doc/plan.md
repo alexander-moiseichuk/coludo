@@ -103,6 +103,9 @@ Required hardware and the phased development roadmap. Architecture lives in
   - after a warm start mid-glide, wings level for a few seconds until the rebuilt filter has anchored its tilt and
     found the heading (the HITL reboot banked hard on a heading of 0); the control thread's gyro lost/back log line
     allocates (move it off the flight core);
+  - the GNSS elevation backup: its ground latches on the first altitude, and 7F's first outdoor fix (2026-10-15,
+    NEO-6M: 4 satellites, HDOP 4.5) put it 18 m off; sitting still, the altitude then wandered 16-28-1 m over 7
+    minutes. Latch the ground only on a good fix (or average it over the pad), and never land on it alone;
   - a fractional `course_shift` never goes into a plan B config (7C): plan B shifts an integer.
 - **Plan B firmware / toolchain (TMS-7C) — MicroPython `v1.29.0` OFFICIAL** (moved off `preview.414.g533a154c8a`
   on 2026-09-04; the full board suite is **57/57** on it, no delta). The repo `mpy-cross` is still
