@@ -154,6 +154,11 @@ impl RemoteBeacon {
         Ok(())
     }
 
+    /// Whether the access point is on the air now (the status LED's blue).
+    pub fn on_air(&self) -> bool {
+        self.radio.is_some() && self.on
+    }
+
     /// What the beacon does now, for the status line: `off`, or its name and `on` or `silent`, and where its report
     /// came from: `live` from the link, `card` read back after a restart.
     pub fn state(&self) -> String {

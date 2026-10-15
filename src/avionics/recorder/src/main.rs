@@ -28,6 +28,7 @@
 //!   page, the glider's own; the last report on the card is replayed after a restart.
 
 mod console;
+mod led;
 mod remote;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -511,6 +512,10 @@ fn main() -> anyhow::Result<()> {
     unsafe { esp_idf_svc::sys::vTaskPrioritySet(std::ptr::null_mut(), LINK_PRIORITY) };
     let peripherals = Peripherals::take()?;
     let pins = peripherals.pins;
+    // the status LED first: it shows the box alive from here on, whatever comes after
+    if let Err(error) = led::spawn(pins.gpio8) {
+        log::warn!("led :: not started: {error}");
+    }
     let mut card = None;
     let mut mounted_at: Option<Instant> = None;
     let try_mount = |card: &mut Option<Box<dyn std::any::Any>>, mounted_at: &mut Option<Instant>| {
@@ -578,6 +583,10 @@ fn main() -> anyhow::Result<()> {
         }
         if flushed.elapsed() >= FLUSH_EVERY {
             flushed = Instant::now();
+            led::MOUNTED.store(card.is_some(), std::sync::atomic::Ordering::Relaxed);
+            led::CARD_ERRORS.store(filer.counts.card_errors, std::sync::atomic::Ordering::Relaxed);
+            led::GOOD.store(filer.counts.good as u32, std::sync::atomic::Ordering::Relaxed);
+            led::BEACON.store(remote.on_air(), std::sync::atomic::Ordering::Relaxed);
             if card.is_some() {
                 filer.flush();
             } else {
