@@ -441,6 +441,7 @@ fn bring_up_m8(
     let _ = driver.change_baudrate(Hertz(at));
     let _ = driver.clear_rx();
     let _ = driver.write(&poll);
+    let _ = driver.write(&gnss::ubx::frame(gnss::ubx::MONITOR_CLASS, gnss::ubx::HARDWARE, &[]));
     let heard = listen(driver, ANSWER_WAIT);
     answers(name, &heard, events);
     if !heard.identified {
@@ -497,6 +498,7 @@ fn setup(
         gnss::drivers::neom8n::SEND_GAP_MS,
     );
     let _ = driver.write(poll);
+    let _ = driver.write(&gnss::ubx::frame(gnss::ubx::MONITOR_CLASS, gnss::ubx::HARDWARE, &[]));
     let heard = listen(driver, ANSWER_WAIT);
     answers(name, &heard, events);
     heard.frames > 0
@@ -515,6 +517,8 @@ struct Listened {
     answers: Vec<gnss::ubx::Answer>,
     /// A MON-VER among them, decoded.
     version: Option<gnss::ubx::Version>,
+    /// A MON-HW among them, decoded.
+    hardware: Option<gnss::ubx::Hardware>,
     /// Whether a MON-VER came.
     identified: bool,
 }
@@ -552,6 +556,9 @@ fn listen(driver: &UartDriver<'static>, wait: Duration) -> Listened {
                     heard.identified = true;
                     heard.version = gnss::ubx::Version::decode(&message.payload);
                 }
+                (gnss::ubx::MONITOR_CLASS, gnss::ubx::HARDWARE) => {
+                    heard.hardware = gnss::ubx::Hardware::decode(&message.payload);
+                }
                 _ => {}
             }
         }
@@ -559,7 +566,8 @@ fn listen(driver: &UartDriver<'static>, wait: Duration) -> Listened {
     heard
 }
 
-/// Logs what a listen heard: each configuration frame's answer, and the module's MON-VER.
+/// Logs what a listen heard: each configuration frame's answer, the module's MON-VER and its MON-HW (a safe boot
+/// warned and kept as an event: such a module answers and takes configuration, and never navigates).
 fn answers(name: &str, heard: &Listened, events: &mut Option<Telemetry<'static>>) {
     for answer in &heard.answers {
         acknowledge(name, *answer, events);
@@ -571,6 +579,21 @@ fn answers(name: &str, heard: &Listened, events: &mut Option<Telemetry<'static>>
             version.hardware,
             version.extensions.join(", ")
         );
+    }
+    if let Some(hardware) = &heard.hardware {
+        log::info!(
+            "{name} :: MON-HW: antenna {}, jamming {}, safe boot {}",
+            hardware.antenna_name(),
+            hardware.jamming_name(),
+            if hardware.safe_boot { "ON" } else { "off" }
+        );
+        if hardware.safe_boot {
+            note(
+                name,
+                events,
+                "SAFE BOOT: the module runs from ROM and will not navigate (its SAFEBOOT_N pin low at power-up?)",
+            );
+        }
     }
 }
 

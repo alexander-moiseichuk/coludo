@@ -39,6 +39,8 @@ pub const CONFIGURATION_CLASS: u8 = 0x06;
 pub const MONITOR_CLASS: u8 = 0x0A;
 /// UBX-MON-VER: the receiver's software, hardware and protocol versions.
 pub const VERSION: u8 = 0x04;
+/// UBX-MON-HW: the receiver's hardware status (the antenna, jamming, safe boot).
+pub const HARDWARE: u8 = 0x09;
 
 /// NAV-PVT's payload length.
 const PVT_BYTES: usize = 92;
@@ -398,6 +400,51 @@ impl Version {
     }
 }
 
+/// A UBX-MON-HW's status bytes: what a module that answers but never navigates is missing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Hardware {
+    /// The antenna supervisor's state (`aStatus`): 0 init, 1 unknown, 2 ok, 3 short, 4 open.
+    pub antenna: u8,
+    /// The receiver booted into SAFE BOOT (`flags` bit 1): it runs from ROM, talks UBX at 9600, takes configuration,
+    /// and does not navigate. A u-blox enters it when its SAFEBOOT_N pin is low at power-up.
+    pub safe_boot: bool,
+    /// The jamming monitor (`flags` bits 2-3): 0 unknown or off, 1 ok, 2 warning, 3 critical.
+    pub jamming: u8,
+}
+
+impl Hardware {
+    /// The offset of `aStatus`; `aPower` and `flags` follow it.
+    const ANTENNA_OFFSET: usize = 20;
+    const FLAGS_OFFSET: usize = 22;
+
+    /// The payload of a MON-HW (60 bytes on an M8), None when it is too short to hold the status bytes.
+    pub fn decode(payload: &[u8]) -> Option<Hardware> {
+        let flags = *payload.get(Self::FLAGS_OFFSET)?;
+        Some(Hardware {
+            antenna: payload[Self::ANTENNA_OFFSET],
+            safe_boot: flags & 0b10 != 0,
+            jamming: (flags >> 2) & 0b11,
+        })
+    }
+
+    /// The antenna state's name.
+    pub fn antenna_name(&self) -> &'static str {
+        match self.antenna {
+            0 => "init",
+            1 => "unknown",
+            2 => "ok",
+            3 => "short",
+            4 => "open",
+            _ => "?",
+        }
+    }
+
+    /// The jamming state's name.
+    pub fn jamming_name(&self) -> &'static str {
+        ["unknown", "ok", "warning", "critical"][usize::from(self.jamming & 0b11)]
+    }
+}
+
 /// The module's answer to a configuration frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Answer {
@@ -624,5 +671,23 @@ mod tests {
         // NEGATIVE: another id, a payload of the wrong size
         assert_eq!(Answer::decode(0x02, &[0x06, 0x00]), None);
         assert_eq!(Answer::decode(ACK, &[0x06]), None);
+    }
+
+    #[test]
+    fn mon_hw_tells_a_safe_boot_and_the_antenna() {
+        let mut payload = vec![0_u8; 60];
+        payload[20] = 2; // the antenna ok
+        payload[22] = 0b0000_1010; // safe boot, jamming warning
+        let hardware = Hardware::decode(&payload).unwrap();
+        assert!(hardware.safe_boot);
+        assert_eq!((hardware.antenna_name(), hardware.jamming_name()), ("ok", "warning"));
+        // a navigating module: the flags clear, the antenna open
+        payload[20] = 4;
+        payload[22] = 0b0000_0101; // rtc calibrated, jamming ok
+        let hardware = Hardware::decode(&payload).unwrap();
+        assert!(!hardware.safe_boot);
+        assert_eq!((hardware.antenna_name(), hardware.jamming_name()), ("open", "ok"));
+        // NEGATIVE: a payload too short for the flags
+        assert_eq!(Hardware::decode(&[0; 22]), None);
     }
 }
