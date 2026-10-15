@@ -9,9 +9,10 @@
   BMP581 beside it.
 - **GNSS:** the NEO-M8N (`neom8n`, 5 Hz) with the **BT-580 antenna** (the operator, 2026-10-15: lighter than the
   module's own, and on 7F's bench as strong: 44/39/39/38 dB-Hz, a fix 115 s after boot; a 5x15 mm chip antenna, ~3 g,
-  read ~10 dB weaker and never fixed). Seat the u.FL until it clicks: a loose one cost 6-8 dB on the first try. An
+  read 9-14 dB weaker and never fixed). Seat the u.FL until it clicks: a loose one cost 6-8 dB on the first try. An
   M8N whose MON-HW says `safe boot ON` never navigates (7F's first module): swap it. The NEO-6M is the backup: change
-  the `gnss` entry's `driver` to `neo6mv2`. Open: the open-sky run (time to fix, the altitude spread).
+  the `gnss` entry's `driver` to `neo6mv2`. Open: the open-sky run (time to fix, the altitude spread); the bench:
+  [`doc/benches/gnss-20261015`](../../../doc/benches/gnss-20261015/README.md).
 - **Fins:** three MG90S (`mg90s`), `fins.concurrency` **3**: the flight battery gives 20 A and the electronics are
   designed for 15 W peaks (three MG90S reversing draw ~0.8 A each, doc/sims/TMS-7-mg90s_yaw). The 3-degree fin grid
   (`step_deg` default).

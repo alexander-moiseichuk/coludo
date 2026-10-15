@@ -119,8 +119,8 @@ vectors, the simulator, and flights on the boards. MicroPython stays for the too
 - Generated references: [Rust API](doc/avionics_api.md), [plan B API](doc/glider_api.md),
   [architecture](doc/architecture.md), [telemetry](doc/telemetry.md) (`make docs`).
 - Benchmarks: [the ESP32-P4 on Rust](doc/benches/avionics-20261005/README.md), [on
-  MicroPython](doc/benches/WaveShare_esp32p4-micropython-findings.md), [the GNSS
-  bench](doc/benches/gnss-20261004/README.md).
+  MicroPython](doc/benches/WaveShare_esp32p4-micropython-findings.md), the GNSS benches ([why 10-03 never
+  fixed](doc/benches/gnss-20261004/README.md), [the NEO-M8N on the Rust stack](doc/benches/gnss-20261015/README.md)).
 - Photos and videos (`doc/photos/`, `doc/videos/`) — builds and the TMS-6 campaign; launch-day footage sits with its
   launch.
 

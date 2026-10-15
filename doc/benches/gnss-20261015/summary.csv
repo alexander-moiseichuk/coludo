@@ -1,0 +1,7 @@
+session;receiver;driver;antenna;place;start;logged_s;in_view_max;used_max;best_dbhz;top4_mean_best_dbhz;first_fix_uptime_s;fix_rows;used_on_fix;hdop_median
+000541;NEO-6M;neo6mv2 (NMEA, 5 Hz RMC + 1 Hz GGA);BT-580;outdoors, 1st spot;cold, carried out some time after boot;1470;15;8;44;42.0;360.4;403;4-8;1.61
+000544;NEO-M8N #1;neom8n (UBX NAV-PVT, 5 Hz);BT-580;bench;safe boot: never navigated (sessions 000544-000547);;;;;;;;;
+000553;NEO-M8N #2;neom8n (UBX NAV-PVT, 5 Hz);BT-580, u.FL not fully seated;outdoors, 2nd spot;the new module's first run outdoors (first powered in 000550, indoors);380;16;0;42;36.8;;0;;
+000554;NEO-M8N #2;neom8n (UBX NAV-PVT, 5 Hz);the module's own antenna;outdoors, 2nd spot;after a power-off for the swap;582;24;0;44;38.2;;0;;
+000555;NEO-M8N #2;neom8n (UBX NAV-PVT, 5 Hz);BT-580, re-seated;outdoors, 2nd spot;after a power-off for the swap;200;20;7;44;41.8;115.1;515;5-7;4.16
+000556;NEO-M8N #2;neom8n (UBX NAV-PVT, 5 Hz);5x15 mm chip, ~3 g;outdoors, 2nd spot;after a power-off for the swap;400;17;0;35;27.5;;0;;
