@@ -7,7 +7,11 @@
 - **Board:** id `TMS-8`, `layout: auto` (the v1.1 detection), the Rust avionics.
 - **Attitude:** the SEN0697 as mounted on TMS-7F (BMI323 `-y+x+z`, BMM350 `+x-y-z`, proven by hand 2026-10-08), the
   BMP581 beside it.
-- **GNSS:** the NEO-M8N (`neom8n`, 5 Hz). The NEO-6M is the backup: change the `gnss` entry's `driver` to `neo6mv2`.
+- **GNSS:** the NEO-M8N (`neom8n`, 5 Hz) with the **BT-580 antenna** (the operator, 2026-10-15: lighter than the
+  module's own, and on 7F's bench as strong: 44/39/39/38 dB-Hz, a fix 115 s after boot; a 5x15 mm chip antenna, ~3 g,
+  read ~10 dB weaker and never fixed). Seat the u.FL until it clicks: a loose one cost 6-8 dB on the first try. An
+  M8N whose MON-HW says `safe boot ON` never navigates (7F's first module): swap it. The NEO-6M is the backup: change
+  the `gnss` entry's `driver` to `neo6mv2`. Open: the open-sky run (time to fix, the altitude spread).
 - **Fins:** three MG90S (`mg90s`), `fins.concurrency` **3**: the flight battery gives 20 A and the electronics are
   designed for 15 W peaks (three MG90S reversing draw ~0.8 A each, doc/sims/TMS-7-mg90s_yaw). The 3-degree fin grid
   (`step_deg` default).
