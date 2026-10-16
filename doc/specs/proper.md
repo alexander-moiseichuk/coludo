@@ -5,8 +5,8 @@ exists to avoid. NEO-M8N #1 sat in safe boot and 7F's first NEO had a dead TX li
 board (doc/benches/gnss-20261015/README.md). The taster could probe parts, but it is a whole flight board on a
 breadboard: slow to set up, bulky, and its sensor cluster latched up when a pin was moved live.
 
-proper is a Seeed XIAO ESP32-C6 with a small display, its BOOT button and one 8-wire cable to the part. **One part at a
-time.** Pick the bus with the button (or from the command line over USB), then:
+proper is a Seeed XIAO ESP32-C6 with a small display, a rotary encoder and one 8-wire cable to the part. **One part at a
+time.** Pick the bus with the encoder (or from the command line over USB), then:
 
 | action | answers |
 |---|---|
@@ -24,6 +24,7 @@ passes here passes the code that flies it.
 |---|---|---|
 | MCU | **Seeed XIAO ESP32-C6** | not a SuperMini clone: two of our five SuperMinis were dead. 1 A buck regulator, a published schematic, BOOT button on GPIO9, yellow LED on GPIO15 |
 | display | **SH1107** 1.5" OLED, 128 x 128, I2C at **0x3C** (module GME128128-01-IIC) | 16 lines of 8 px text |
+| control | **KY-040** rotary encoder with push button | turn to scroll, push to select; the XIAO's own BOOT button is too small to use, and stays as a fallback |
 | current monitor | **INA226** module at **0x40**, shunt **0.1 Ohm (R100)** | 25 uA resolution, 0.8 A full scale (the fleet's 0.01 Ohm gives 250 uA). **VBS jumpered to IN-**, or the voltage reads 0 |
 | test-rail switch | **TI TPS2553DBVR-1** on a SOT-23-6 adapter board, current limit **100 kOhm 1%** on ILIM (234 / 266 / 303 mA) | latches off after 5-10 ms in limit; see [The test rail](#the-test-rail) |
 | capacitors | **47 uF + 100 nF** across the test rail, at the cable's header | holds the rail within ~0.2 V through a 100 mA, 100 us peak (an SD write) |
@@ -50,10 +51,13 @@ apart from the part; an RMT receiver that measures the real bus clock during a t
 | back pad MTDO | 7 | instrument bus **SCL** |
 | back pad MTMS | 4 | the switch's **FAULT** (open-drain, 10 kOhm to 3V3): its own limit tripped |
 | back pad MTDI | 5 | the **EN node**, sensed: low while D2 is high means the INA226's ALERT has pulled it down |
-| BOOT | 9 | the button (on the board) |
+| D8 | 19 | encoder **CLK** (A) |
+| D10 | 18 | encoder **DT** (B) |
+| D7 | 17 | encoder **SW** (the push; the C6's pull-up on, KY-040 modules often leave theirs unfitted) |
+| BOOT | 9 | the fallback button (on the board) |
 | yellow LED | 15 | busy / verdict (on the board, active low) |
 | 3V3, GND | - | the switch's input, the INA226, the display |
-| D6, D7, D8, D10 | 16, 17, 19, 18 | unused |
+| D6 | 16 | unused (the ROM drives it at every reset) |
 
 Why these pins, from the XIAO schematic and the C6 datasheet:
 
@@ -69,6 +73,9 @@ Why these pins, from the XIAO schematic and the C6 datasheet:
 - **GPIO4 and GPIO5**, the other two back pads, carry proper's own status lines, never the part's: their only boot role
   is the SDIO sampling edge (no SDIO here), and pad JTAG is off (JTAG runs over USB). The four pads go to the perfboard
   in one 4-wire lead; both are inputs only.
+- **The encoder** takes the three clean pins left: its CLK and DT carry the module's own 10 kOhm pull-ups to 3V3 (they
+  are proper's pins, never the part's), and the C6's pulse counter decodes the quadrature in hardware (one of its four
+  units), so a fast turn loses no step and costs no CPU.
 - **GPIO3, 14 (the antenna switch), 12, 13 (USB) and 8** stay unconfigured; Wi-Fi is not used.
 
 The full wiring, net by net: [Wiring](#wiring).
@@ -183,7 +190,11 @@ Net by net, to tick off while soldering (R and C numbers as in the drawing):
 | W6 | XIAO D3 (GPIO21) · R8 47 kOhm to OUT · J1-6 |
 | W7 | XIAO D0 (GPIO0) · J1-7 |
 | W8 | XIAO D1 (GPIO1) · J1-8 |
-| (none) | XIAO 5V, D6, D7, D8, D10: not connected |
+| ENC CLK | XIAO D8 (GPIO19) · KY-040 CLK |
+| ENC DT | XIAO D10 (GPIO18) · KY-040 DT |
+| ENC SW | XIAO D7 (GPIO17) · KY-040 SW |
+| 3V3, GND (more) | KY-040 + and GND |
+| (none) | XIAO 5V, D6: not connected |
 
 Before soldering:
 
@@ -215,14 +226,15 @@ lines are set back to no pull.
 
 ## User interface
 
-The display and the BOOT button; no PC needed.
+The display and the encoder; no PC needed.
 
-- **Click** (< 400 ms): next item. **Hold** (>= 700 ms): select. Holding BOOT through a power-up or an EN reset enters
-  download mode (it is the C6's strap); a software restart is safe.
-- **Menu**: Bus (AUTO, I2C, SPI, UART) -> Action (probe, validate, tune) -> runs. The result has pages: click for the
-  next page, hold to go back to the menu.
-- **Every screen**: the top line shows the bus, the rail (off, or its mA and V); the bottom line shows what a click and
-  a hold do.
+- **Turn**: the next or the previous item, page, or value. **Push** (< 400 ms): select. **Hold** (>= 700 ms): back.
+- **BOOT** is the fallback when the encoder is not fitted: click for the next item, hold to select. Holding BOOT
+  through a power-up or an EN reset enters download mode (it is the C6's strap); a software restart is safe.
+- **Menu**: Bus (AUTO, I2C, SPI, UART, PINS) -> Action (probe, validate, tune, power, scripts) -> runs. The result
+  has pages: turn through them, hold to go back to the menu. A value (the current limit, a clock) is set by turning.
+- **Every screen**: the top line shows the bus, the rail (off, or its mA and V); the bottom line shows what a turn, a
+  push and a hold do.
 - **Pages**:
   - probe: the part, address or baud rate, id, firmware text;
   - validate: the verdict and its reasons, then a live view: an IMU's three axes, a barometer's pressure trace, a
@@ -330,7 +342,7 @@ power
 - Scripts live in the repo, `tools/proper/scripts/<name>.gcl`; `tools/proper.py run <script>` sends them line by line
   and keeps the answers (the port by its USB serial, as every Coludo tool finds a board).
 - A few can be stored on proper itself (NVS, the flight firmware's `entry add` pattern: `script add name=<n>
-  text=<line>`, `script show`, `script clear name=<n> confirm`) so the button menu can run them without a PC.
+  text=<line>`, `script show`, `script clear name=<n> confirm`) so the menu can run them without a PC.
 - `wait ms=<ms>` and `repeat count=<n>` (the next line) are the only flow; no variables, no branches.
 
 Each finished action also prints one result line, `;`-separated like every Coludo CSV:
@@ -461,7 +473,7 @@ OK, NAK, CRC, torn and mismatched answers per step: a statistic per step, not bu
 - **GCL**: the registry and its parser move from `firmware/src/gcl.rs` into `crates/gcl` (host-tested), used by the
   firmware and proper alike; it gains the hex kind. The firmware keeps its gates (SETTING, disarmed) and origins;
   proper runs every command from the console.
-- **New code**: the SH1107 driver (over embedded-hal), the menu, the self-tests above, the tune runner, the pin layer
+- **New code**: the SH1107 driver (over embedded-hal), the menu and the encoder (PCNT quadrature), the self-tests above, the tune runner, the pin layer
   (LEDC, RMT, PCNT, ADC on the test wires), the RMT clock measure, the script store.
 - **Threads**: the UI (button and display), the runner (one action at a time), the console.
 
@@ -471,7 +483,7 @@ Each one is committed when it passes on the device.
 
 | # | milestone | done when |
 |---|---|---|
-| P1 | skeleton: the build, the display, the BOOT menu, the GCL console (`crates/gcl` shared with the firmware) | the menu walks and selects; `help` and `status` answer; the firmware's GCL cases still pass |
+| P1 | skeleton: the build, the display, the encoder and BOOT menu, the GCL console (`crates/gcl` shared with the firmware) | the menu turns, selects and goes back; `help` and `status` answer; the firmware's GCL cases still pass |
 | P2 | the test rail and power reporting: the switch, the INA226, FAULT and ALERT, the back-feed check | `power on/off/cycle/watch` with mA and V on screen and console; a 15 Ohm load (220 mA, under the switch's 234) trips the ALERT, a 10 Ohm one (330 mA) the switch; a scope on 3V3 through a deliberate short |
 | P3 | the pin layer | `pin set/get/pulse/pwm/count/measure/analog` on every wire, checked with a loop-back wire |
 | P4 | I2C probe and the `i2c` commands: the scan, the identification, the dual-mode straps | every I2C part we own identified, both straps |
@@ -479,7 +491,7 @@ Each one is committed when it passes on the device.
 | P6 | SPI probe and validate and the `spi` commands (LSM6DSO32, SD card) | the LSM6DSO32 on SPI and I2C off one cable |
 | P7 | UART: GNSS probe and validate, the sky view, the `uart` commands | NEO-6M, NEO-M8N identified; safe boot flagged |
 | P8 | tune with the measured clock | the I2C, SPI and UART ladders with error % per step |
-| P9 | scripts: `tools/proper.py run`, the stored scripts in the menu | the ADXL375 script above passes; a stored script runs from the button |
+| P9 | scripts: `tools/proper.py run`, the stored scripts in the menu | the ADXL375 script above passes; a stored script runs from the menu |
 | P10 | the current references from known-good units | REJECT on a current off its reference |
 
 ## Open
