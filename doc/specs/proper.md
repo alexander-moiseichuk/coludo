@@ -473,9 +473,10 @@ OK, NAK, CRC, torn and mismatched answers per step: a statistic per step, not bu
 - **GCL**: the registry and its parser move from `firmware/src/gcl.rs` into `crates/gcl` (host-tested), used by the
   firmware and proper alike; it gains the hex kind. The firmware keeps its gates (SETTING, disarmed) and origins;
   proper runs every command from the console.
-- **New code**: the SH1107 driver (over embedded-hal), the menu and the encoder (PCNT quadrature), the self-tests above, the tune runner, the pin layer
-  (LEDC, RMT, PCNT, ADC on the test wires), the RMT clock measure, the script store.
-- **Threads**: the UI (button and display), the runner (one action at a time), the console.
+- **New code**: the SH1107 driver (over embedded-hal), the menu and the encoder (PCNT quadrature), the self-tests
+  above, the tune runner, the pin layer (LEDC, RMT, PCNT, ADC on the test wires), the RMT clock measure, the script
+  store.
+- **Threads**: the UI (the encoder and the display), the runner (one action at a time), the console.
 
 ## Milestones
 
