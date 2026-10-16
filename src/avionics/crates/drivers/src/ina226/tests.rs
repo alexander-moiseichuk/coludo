@@ -205,6 +205,28 @@ fn settings_take_plan_b_s_defaults() {
 }
 
 #[test]
+fn either_die_revision_is_an_ina226() {
+    // POSITIVE: both of TI's dies (0x2260 USA or Japan, 0x2261 USA) pass
+    for die in [0x2260u16, 0x2261] {
+        let mock = MockBus::new();
+        mock.expect_write_read(ADDRESS, &[0xFF], &die.to_be_bytes());
+        assert_eq!(monitor(json!({}), false).identify(&mut mock.clone()), Ok(()));
+        mock.done();
+    }
+    // NEGATIVE: the INA260's device bits differ (0x2270), so it is still refused
+    let mock = MockBus::new();
+    mock.expect_write_read(ADDRESS, &[0xFF], &[0x22, 0x70]);
+    assert_eq!(
+        monitor(json!({}), false).identify(&mut mock.clone()),
+        Err(Fault::Identity {
+            expected: 0x2260,
+            read: 0x2270
+        })
+    );
+    mock.done();
+}
+
+#[test]
 fn a_wrong_die_is_named() {
     let mock = MockBus::new();
     mock.expect_write_read(ADDRESS, &[0xFF], &[0x54, 0x49]);

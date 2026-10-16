@@ -66,8 +66,12 @@ pub const REGISTER_ALERT_LIMIT: u8 = 0x07;
 /// Die id register.
 pub const REGISTER_DIE_ID: u8 = 0xFF;
 
-/// The INA226's die id.
+/// The INA226's die id: its device id bits (15:4) with revision 0.
 pub const DIE_ID: u16 = 0x2260;
+
+/// The die id's device bits. Bits 3:0 are the die revision, which differs by fab: TI's datasheet (SBOS547C, the Die ID
+/// register) lists 0x2260 (USA or Japan) and 0x2261 (USA), so an exact compare would refuse a genuine part.
+pub const DIE_ID_MASK: u16 = 0xFFF0;
 
 /// The configuration plan B writes: continuous shunt and bus, 4-sample average, 1.1 ms conversions (~9 ms an
 /// update).
@@ -283,10 +287,10 @@ impl Ina226 {
         Ok(self.convert(bus_voltage, current, power))
     }
 
-    /// Read the die id; [`Fault::Identity`] when it is not the INA226's.
+    /// Read the die id; [`Fault::Identity`] when its device bits are not the INA226's (any die revision passes).
     pub fn identify<Bus: I2c>(&self, bus: &mut Bus) -> Result<(), Fault<Bus::Error>> {
         let read = u16::from_be_bytes(self.register(bus, REGISTER_DIE_ID).map_err(Fault::Bus)?);
-        if read == DIE_ID {
+        if read & DIE_ID_MASK == DIE_ID {
             Ok(())
         } else {
             Err(Fault::Identity { expected: DIE_ID, read })

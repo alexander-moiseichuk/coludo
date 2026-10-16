@@ -197,6 +197,7 @@ def _setups() -> dict:
         _setup_case('healthy', base, False, _part()),
         _setup_case('defaults', {}, False, _part()),
         _setup_case('another_address', {'addr': 0x41}, False, _part()),
+        _setup_case('the_second_fab', base, False, _part(die=0x2261)),
         _setup_case('not_an_ina226', base, False, _part(die=0x2270)),
         _setup_case('nothing_acks', base, False, _part(refuse=(('read', 0xFF),))),
         _setup_case('configuration_naks', base, False, _part(refuse=(('write', 0x00),))),
@@ -301,6 +302,7 @@ def _probes() -> dict:
     return {'compare': {'kind': 'exact'},
             'note': "probe(): the transcript and the step that failed ('die id', 'read'), null when it passed",
             'cases': [_probe_case('passes', _part(registers=words)),
+                      _probe_case('the_second_fab', _part(die=0x2261, registers=words)),
                       _probe_case('another_die', _part(die=0x5449, registers=words)),
                       _probe_case('the_die_id_naks', _part(refuse=(('read', 0xFF),))),
                       _probe_case('the_current_naks', _part(registers=words, refuse=(('read', 0x04),)))]}
