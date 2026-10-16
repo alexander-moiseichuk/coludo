@@ -16,7 +16,9 @@ time.** Pick the bus with the encoder (or from the command line over USB), then:
 
 Firmware: `src/avionics/proper` (Rust, ESP-IDF 5.5.5, package `proper`), the flight recorder's target
 (`riscv32imac-esp-espidf`). It runs the flight drivers themselves (`crates/drivers`, `crates/gnss`), so a part that
-passes here passes the code that flies it.
+passes here passes the code that flies it, and it is a bench for those drivers: a driver change meets a real part
+here before it meets a board, and a part's odd answer becomes a host test of the driver (see
+[Software](#software)).
 
 ## Hardware
 
@@ -273,6 +275,7 @@ Three layers, from the action down to one pin. The display shows what runs, whic
 | `tune low=<hz> high=<hz>` | as the menu, within a range of clock steps |
 | `scan` | the I2C scan only, every address with its answer |
 | `status` | the rail, the bus, the last verdict |
+| `trace on\|off` | log every bus transaction, in the shape `drivers::mock::MockBus` replays |
 
 `validate` runs its steps in order; each step is also a command of its own, to repeat or debug one:
 `identify`, `setup`, `read count=<n>` (the driver's reads with its verdict counters), `selftest`, `cycle` (power cycle
@@ -412,7 +415,8 @@ probe first, then for the identified part:
    verdicts: CRC refusals (ICP-10111, SDP810), torn and implausible bursts (BMP280, BMP581), stale data, the LSM6DSO32's
    reserved-bit and all-zero rejects, the BMI323's invalid samples, the BMM350's not-measuring frames, the VL53's
    boot gate.
-2. **The datasheet self-tests the flight drivers do not run** (new code, proper only):
+2. **The datasheet self-tests the flight drivers do not run yet** (new code in `crates/drivers`, each with its host
+   test: proper calls them, and the flight firmware's `probe` can):
 
 | part | check |
 |---|---|
@@ -473,8 +477,12 @@ OK, NAK, CRC, torn and mismatched answers per step: a statistic per step, not bu
 - **GCL**: the registry and its parser move from `firmware/src/gcl.rs` into `crates/gcl` (host-tested), used by the
   firmware and proper alike; it gains the hex kind. The firmware keeps its gates (SETTING, disarmed) and origins;
   proper runs every command from the console.
-- **New code**: the SH1107 driver (over embedded-hal), the menu and the encoder (PCNT quadrature), the self-tests
-  above, the tune runner, the pin layer (LEDC, RMT, PCNT, ADC on the test wires), the RMT clock measure, the script
+- **Driver testability**: proper never wraps or forks a driver: a missing step (a self-test) is added to the driver
+  in `crates/drivers` with its host test, so the flight firmware gains it too. `trace on` logs every bus transaction
+  of an action in the shape `drivers::mock::MockBus` replays, so a real part's odd answer (a wrong id, a torn burst,
+  a NAK pattern) is pasted into the driver's tests as it happened.
+- **New code** in proper: the SH1107 driver (over embedded-hal), the menu and the encoder (PCNT quadrature), the tune
+  runner, the pin layer (LEDC, RMT, PCNT, ADC on the test wires), the RMT clock measure, the script
   store.
 - **Threads**: the UI (the encoder and the display), the runner (one action at a time), the console.
 
