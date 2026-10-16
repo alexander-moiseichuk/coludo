@@ -134,7 +134,7 @@ and the main-board PCBs.
 **Source** (`src/`)
 - [`src/avionics/`](src/avionics/README.md) — the flight firmware in Rust: the ESP32-P4 board firmware, the
   host-tested crates, the SITL, and the C6 flight recorder.
-- `src/glider/` — plan B, the MicroPython flight firmware (frozen at tag `micropython_plan_B_3`, still
+- `src/glider/` — plan B, the MicroPython flight firmware (frozen at tag `micropython_plan_B_4`, still
   flown by TMS-7C), the reference the port was checked against, and the simulator's physics (`sim_model.py`).
 - `src/control/` — the Control Center ground station (Python) and its browser dashboard.
 - [`src/logger/`](src/logger/README.md) — the standalone nose logger (ESP32-C6 + SEN0697 + LiPo, MicroPython), flown

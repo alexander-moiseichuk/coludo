@@ -64,7 +64,7 @@ Required hardware and the phased development roadmap. Architecture lives in
   TMS-7F was not assembled in time. The next launch flies **TMS-8**
   ([`launches/20261205/TMS-8`](../launches/20261205/TMS-8/README.md)). The ladder: see below.
 - **Phase 6 — the Rust avionics (`src/avionics`, branch `lmoiseichuk/phase6_rustification`) — done 2026-10-14.**
-  The flight firmware left MicroPython: plan B (`src/glider`, frozen at tag `micropython_plan_B_3`) ported to Rust on
+  The flight firmware left MicroPython: plan B (`src/glider`, frozen at tag `micropython_plan_B_4`) ported to Rust on
   the same board, milestone by milestone, against golden vectors and plan B's own code (the plan and every
   milestone's status: [`specs/avionics-port.md`](specs/avionics-port.md)).
   - **Every milestone done** (M1-M16, M18-M21; M17 became M11b): the CC surface, config, the flash ring with its

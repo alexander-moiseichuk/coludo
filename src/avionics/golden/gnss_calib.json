@@ -5712,12 +5712,12 @@
   "tol": 0.0001
  },
  "meta": {
-  "commit": "f5e46558d4a1cf4166cf212935d6f98885345340",
+  "commit": "79be970662348a407a70a2b4e691f5af8f25eb69",
   "generator": "gnss_calib",
-  "glider_tree": "6e4c83223975b8448637a16ae975ebc37ce9cf38",
+  "glider_tree": "e6169f5770d4fd23fcfa798bb6aa4562539609a7",
   "python": "3.12",
   "source": "src/glider/tasks/gnss_calib.py",
-  "tag": "micropython_plan_B_3"
+  "tag": "micropython_plan_B_4"
  },
  "note": "per case: input {min_samples, steps}, a step per pass of plan B's run(): {stage, armed, speed and course as read() answers them: [value, source or null when stale, age]}; output the state after each pass: {drift: [east, north] m/s, samples since the restart, frozen}"
 }

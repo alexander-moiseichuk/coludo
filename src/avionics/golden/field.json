@@ -8632,12 +8632,12 @@
   "tol": 1e-06
  },
  "meta": {
-  "commit": "f5e46558d4a1cf4166cf212935d6f98885345340",
+  "commit": "79be970662348a407a70a2b4e691f5af8f25eb69",
   "generator": "field",
-  "glider_tree": "6e4c83223975b8448637a16ae975ebc37ce9cf38",
+  "glider_tree": "e6169f5770d4fd23fcfa798bb6aa4562539609a7",
   "python": "3.12",
   "source": "src/glider/tasks/field.py, src/glider/mission.py",
-  "tag": "micropython_plan_B_3"
+  "tag": "micropython_plan_B_4"
  },
  "note": "per case: input {launch (the launch.config the Mission loads), settings (the field entry), max_range_m, steps}, a step per _tick(): {now_ms, stage, armed (the operator arms before the tick; false keeps the arming the field made), fix [lat, lon] fresh or null, accel [x, y, z] g fresh or null}; output after each tick: {site, zone [[lat, lon], [lat, lon]] degrees or null, armed, arms (the arm() calls so far)}"
 }

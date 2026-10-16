@@ -5,9 +5,10 @@ milestone is DONE: M1-M16 and M18-M21, with M1b, M7b and M11b (M17 moved to M11b
 date. Open: the field-day proofs (`doc/field_checks.md`: M11's outdoor GNSS checks, the beacons' range and battery
 time, M7b's pad run) and M16's open-sky fix.
 Branch `lmoiseichuk/phase6_rustification`.
-Plan B is frozen at tag `micropython_plan_B_3`, and 7C still flies it: `micropython_plan_B_2` (its one sanctioned
-change, the ICP re-init by bus membership for 7C's SEN0697, §7.2 Q9) plus the host sim's TMS-8 airframe profile
-and boost drag (`sim_model.py`).
+Plan B is frozen at tag `micropython_plan_B_4`: `micropython_plan_B_2` (its first sanctioned change, the ICP re-init
+by bus membership for 7C's SEN0697, §7.2 Q9; 7C still flies it), the host sim's TMS-8 airframe profile and boost drag
+(`sim_model.py`, `micropython_plan_B_3`), and the INA226 die revisions (2026-10-16: the die id's device bits, so the
+second fab's 0x2261 passes as TI's datasheet allows; the same fix in `crates/drivers`).
 
 This document is the build plan for moving the flight firmware from `src/glider` to the Rust firmware in
 `src/avionics`. Four things stay as they are on the wire and on disk, and the Rust board must match them:
@@ -121,9 +122,9 @@ Rules for every milestone:
 - Each one fits in one or two days on the taster.
 - Each ends with a commit of the passed stage. A failed experiment gets an enable commit plus a revert commit
   carrying the reason.
-- `src/glider`'s flight code is never edited, with one sanctioned exception: the ICP re-init by bus membership for
-  7C's SEN0697 (M5, §7.2 Q9). `sim_model.py`, the one physics (R12), changes with the sim, and the golden tag moves
-  with it (now `micropython_plan_B_3`). The generator only reads `src/glider`.
+- `src/glider`'s flight code is never edited, with two sanctioned exceptions: the ICP re-init by bus membership for
+  7C's SEN0697 (M5, §7.2 Q9) and the INA226's die revisions (2026-10-16). `sim_model.py`, the one physics (R12),
+  changes with the sim, and the golden tag moves with it (now `micropython_plan_B_4`). The generator only reads `src/glider`.
 
 The taster is v1.1. Its scan in `test_layout.py:27` (`_TASTER`, derived from its 2026-09-16 verdict plus the ES8311
 anchor, not a recorded scan) is i2c:0 {0x15, 0x18, 0x40, 0x47, 0x69} and i2c:1 {0x25, 0x29, 0x63}. Its first VL53L1X
@@ -474,8 +475,9 @@ to the SD in the background, and a board without a card keeps the newest ~26 min
   is rare, so there is no per-device fast path.
 - **Plan B patch** (the one sanctioned `src/glider` change, §7.2 Q9): the same membership-based re-init in
   `drivers/icp10111.py`, so 7C's SEN0697 (BMI323, BMM350, BMP581) is re-armed after the ICP's general call.
-  DONE: commit 76c138c, tag `micropython_plan_B_2`. The golden fixtures come from `micropython_plan_B_3` since
-  2026-10-13 (plan_B_2 plus the sim's physics; no fixture's content changed). Owed: one run of
+  DONE: commit 76c138c, tag `micropython_plan_B_2`. The golden fixtures come from `micropython_plan_B_4` since
+  2026-10-16 (`_3` = plan_B_2 plus the sim's physics, 2026-10-13, no fixture's content changed; `_4` adds the INA226
+  die revisions: only `drivers_ina226.json` gained cases). Owed: one run of
   plan B's patched test (`test_icp10111.py`) on a MicroPython board when one is free (7C, after its post-crash
   validation); it does not block M5.
 - **SPI2** on 48/47/46, mode 3, one handle per CS. Discard-N on first use.
@@ -2935,7 +2937,7 @@ be fatal or not.
    sweeps (`random.Random(seed)`). **Inputs are written into the fixture and never re-derived in Rust.**
 2. **Fixture schema:**
    ```json
-   {"meta": {"source": "src/glider/pid.py", "tag": "micropython_plan_B_3", "commit": "<sha>",
+   {"meta": {"source": "src/glider/pid.py", "tag": "micropython_plan_B_4", "commit": "<sha>",
              "glider_tree": "<git rev-parse HEAD:src/glider>", "python": "3.12.x", "generator": "pid"},
     "compare": {"kind": "exact|abs|rel|angle_deg|bytes_hex", "tol": 0.02},
     "cases": [{"name": "...", "input": {...}, "output": {...}}]}

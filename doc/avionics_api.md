@@ -3381,7 +3381,7 @@ The lowercase hex of `bytes`: how a port hands bytes to a `bytes_hex` comparison
 
 ### Constants
 
-- `const PLAN_B_TAG: &str = "micropython_plan_B_3"` — The git tag plan B is frozen at, which every fixture names in `meta.tag` (golden/generate.py `_TAG`). The tests assert it through this one constant, so moving the tag on purpose is one edit here, not one per crate.
+- `const PLAN_B_TAG: &str = "micropython_plan_B_4"` — The git tag plan B is frozen at, which every fixture names in `meta.tag` (golden/generate.py `_TAG`). The tests assert it through this one constant, so moving the tag on purpose is one edit here, not one per crate.
 
 ## `golden::dispatch`
 
@@ -4944,7 +4944,7 @@ One INA226 on a bus.
 - `fn alert_ma(&self) -> i64` — The over-current trip in mA while the hardware alert is armed, else 0 (plan B's inspect and log value).
 - `fn convert(&self, bus_voltage: u16, current: i16, power: u16) -> Measurement` — Convert the three raw registers to milli-units (ina226._read's arithmetic): bus voltage (u16), current (s16) and power (u16).
 - `fn read<Bus: I2c>(&self, bus: &mut Bus) -> Result<Measurement, Fault<Bus::Error>>` — Read the live bus voltage, current and power (ina226._read): THREE separate 2-byte reads, bus voltage, current, power, in plan B's order (see the module notes for why never one).
-- `fn identify<Bus: I2c>(&self, bus: &mut Bus) -> Result<(), Fault<Bus::Error>>` — Read the die id; [`Fault::Identity`] when it is not the INA226's.
+- `fn identify<Bus: I2c>(&self, bus: &mut Bus) -> Result<(), Fault<Bus::Error>>` — Read the die id; [`Fault::Identity`] when its device bits are not the INA226's (any die revision passes).
 - `fn probe<Bus: I2c>(&self, bus: &mut Bus) -> Result<Measurement, Fault<Bus::Error>>` — The on-demand self-test (ina226.probe): the die id reads back, then one live read.
 - `fn diagnose<Bus: I2c>(&self, bus: &mut Bus) -> String` — Classify a failed setup at the wire level (ina226.diagnose through i2cbus): read the die id's high byte, 0x22, and sort it with [`id_classify`].
 
@@ -4975,7 +4975,8 @@ not fit the register, a negative trip included (plan B then fell back to polling
 - `const REGISTER_MASK_ENABLE: u8 = 0x06` — Mask/Enable register: which condition drives ALERT, plus the read-back flags.
 - `const REGISTER_ALERT_LIMIT: u8 = 0x07` — Alert limit register: the trip, in the selected condition's LSBs.
 - `const REGISTER_DIE_ID: u8 = 0xFF` — Die id register.
-- `const DIE_ID: u16 = 0x2260` — The INA226's die id.
+- `const DIE_ID: u16 = 0x2260` — The INA226's die id: its device id bits (15:4) with revision 0.
+- `const DIE_ID_MASK: u16 = 0xFFF0` — The die id's device bits. Bits 3:0 are the die revision, which differs by fab: TI's datasheet (SBOS547C, the Die ID register) lists 0x2260 (USA or Japan) and 0x2261 (USA), so an exact compare would refuse a genuine part.
 - `const CONFIGURATION: u16 = 0x4327` — The configuration plan B writes: continuous shunt and bus, 4-sample average, 1.1 ms conversions (~9 ms an update).
 - `const MASK_ENABLE_SOL: u16 = 0x8000` — Mask/Enable SOL: ALERT on Shunt Over-Voltage, which is over-current independent of the rail voltage. Transient (the latch bit LEN stays clear), so the line drops again with the current.
 - `const CALIBRATION_NUMERATOR: i128 = 167_772_160` — The calibration numerator for milli-unit inputs: 0.00512 x 2^15 x 1e6.
@@ -5821,6 +5822,31 @@ Errors: the thread would not spawn.
 - `static FILING: Mutex<String> = Mutex::new(String::new())` — The session the filer files now (crate `Filer`): `rm` refuses it.
 - `static FORGET: AtomicBool = AtomicBool::new(false)` — Set by `rm`: the filer forgets what it knew of the card's directories and files (crate `Filer`), since the files it had looked at may be gone.
 
+## `flight_recorder::led`
+
+The status LED: the SuperMini's WS2812 on GPIO8, so a glance tells the box's state with no console (a box whose
+console is starved by its link, or never plugged in, still shows it). Its plain LED is on GPIO15, the card's MISO,
+and stays untouched. One pattern a second, from what the link's loop publishes here:
+- green, once: the card mounted, the link quiet; twice: lines arrived in that second (filing);
+- red, twice: no card (the mount fails; it is tried again every 10 s);
+- yellow, long: card errors in the last second;
+- blue, once more: the beacon is on the air.
+
+Its own thread, one priority above the link's loop, so a flood on the link never stops it; it sleeps between
+slots and sends the LED only a change. A WS2812 bit is 3 + 9 ticks (0) or 9 + 3 (1) of 0.1 us, green-red-blue,
+most significant bit first (ESP-IDF's led_strip timing).
+
+### `pub fn spawn(pin: impl OutputPin + Send + 'static) -> anyhow::Result<()>`
+
+Starts the LED on `pin` (GPIO8): its thread, or why it could not (the recorder runs on without it).
+
+### Constants
+
+- `static MOUNTED: AtomicBool = AtomicBool::new(false)` — A card is mounted.
+- `static CARD_ERRORS: AtomicU32 = AtomicU32::new(0)` — Card errors so far.
+- `static GOOD: AtomicU32 = AtomicU32::new(0)` — Good lines so far, wrapping (only its change is read).
+- `static BEACON: AtomicBool = AtomicBool::new(false)` — The beacon is on the air.
+
 ## `flight_recorder::remote`
 
 The remote beacon (M20, doc/specs/avionics-port.md M19/M20; crates/beacon): the glider writes a report to
@@ -5840,6 +5866,7 @@ The remote beacon: the last report, and the access point it asks for.
 - `fn new(modem: Modem<'static>, event_loop: EspSystemEventLoop, nvs: Option<EspDefaultNvsPartition>) -> Self` — Off, until a report turns it on; the Wi-Fi driver is made from `modem`, `event_loop` and `nvs` then.
 - `fn report(&mut self, report: Report, received: Option<Instant>)` — The glider's `report`, received now (`received` Some) or read back from the card (None).
 - `fn step(&mut self)` — The access point as the last report's radio asks: off for an empty name; on, or silent, by its cycle, staying on while a phone is connected (spec M20: a searcher who found it keeps it); started again only when what goes on the air changed (name, password, channel, TX cap), never for the same one again: a new cycle applies as it is. Called from the link's loop, often.
+- `fn on_air(&self) -> bool` — Whether the access point is on the air now (the status LED's blue).
 - `fn state(&self) -> String` — What the beacon does now, for the status line: `off`, or its name and `on` or `silent`, and where its report came from: `live` from the link, `card` read back after a restart.
 
 ### `pub fn last_report(root: &str) -> Option<Report>`
@@ -6182,6 +6209,14 @@ One UBX-MON-VER: the module's software and hardware versions and its extension s
 
 - `fn decode(payload: &[u8]) -> Option<Version>` — The payload of a MON-VER, None when its length is not 40 plus whole extensions.
 
+### `pub struct Hardware`
+
+A UBX-MON-HW's status bytes: what a module that answers but never navigates is missing.
+
+- `fn decode(payload: &[u8]) -> Option<Hardware>` — The payload of a MON-HW (60 bytes on an M8), None when it is too short to hold the status bytes.
+- `fn antenna_name(&self) -> &'static str` — The antenna state's name.
+- `fn jamming_name(&self) -> &'static str` — The jamming state's name.
+
 ### `pub enum Answer`
 
 The module's answer to a configuration frame.
@@ -6211,6 +6246,7 @@ one the drivers do not send.
 - `const CONFIGURATION_CLASS: u8 = 0x06` — UBX-CFG, the configuration class.
 - `const MONITOR_CLASS: u8 = 0x0A` — UBX-MON, the monitoring class.
 - `const VERSION: u8 = 0x04` — UBX-MON-VER: the receiver's software, hardware and protocol versions.
+- `const HARDWARE: u8 = 0x09` — UBX-MON-HW: the receiver's hardware status (the antenna, jamming, safe boot).
 - `const MAXIMUM_PAYLOAD: usize = 1280` — The longest payload [`Frames`] keeps: NAV-SAT with 100 satellites is 1208 bytes; a longer length is noise.
 
 # `mission` — `src/avionics/crates/mission`

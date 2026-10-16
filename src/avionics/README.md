@@ -1,7 +1,7 @@
 # Coludo avionics
 
 The Rust flight firmware (Phase 6). It ports plan B, the MicroPython firmware in `src/glider`, frozen at tag
-`micropython_plan_B_3`. One cargo workspace (`Cargo.toml`):
+`micropython_plan_B_4`. One cargo workspace (`Cargo.toml`):
 
 - `firmware/` -- the ESP32-P4 flight firmware (ESP-IDF, Rust std): the binary `avionics`, bench binaries in `src/bin/`.
 - `crates/` -- portable crates, most named after the plan B module they port. Tested on the host; ESP-IDF only
