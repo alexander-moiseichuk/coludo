@@ -142,8 +142,10 @@ Required hardware and the phased development roadmap. Architecture lives in
   v3 build becomes due when the v1.3 boards run short: after the four gliders of 2026-12-05 (two of them on spare v1.3
   boards) pessimistically three v1.3 boards remain, enough for January; from February the Coludo 2.0 boards carry the
   WaveShare P4 of v3.2 (the operator, 2026-10-17: staying on WaveShare is easier than the FireBeetle 2).
-- **DFRobot DFR1237 (FireBeetle 2 ESP32-P4 kit) -- the fallback, not the plan**: a test board if neither the v1.3 nor
-  the v3.2 WaveShare boards are working (the ESP32-S31 was considered and is too new). Two on hand: P4 v1.3 (P4NRW32,
+- **DFRobot DFR1237 (FireBeetle 2 ESP32-P4 kit) -- a CI test board, and the fallback**: on-device tests and benches
+  that need no Wi-Fi (the C6 and its link left out), and a test board if neither the v1.3 nor the v3.2 WaveShare
+  boards work. For CI it needs only the 16 MB partition table and the console on its USB-Serial/JTAG. Further out,
+  the ESP32-S31 looks like the best option, but it is too new for now. Two on hand: P4 v1.3 (P4NRW32,
   32 MB PSRAM in the package), a 16 MB Winbond flash, its C6 (ESP32-C6-MINI-1-N4) wired exactly like the WaveShare's
   (SDIO slot 1, 4-bit, CLK 18, CMD 19, D0-D3 14-17, EN 54), so our esp_hosted settings carry over; the main board is
   25.4 x 60 mm (~10 g, to weigh). Its C6 ships Espressif's esp-hosted-mcu slave in a pre-release 0.0.22 build whose
