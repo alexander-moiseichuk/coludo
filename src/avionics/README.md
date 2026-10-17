@@ -33,7 +33,9 @@ On panda, where the boards sit on USB, in `src/avionics`:
     PORT=/dev/ttyACMn recorder/flash.sh target/cheeta/riscv32imac-esp-espidf/release/flight_recorder
 
 `firmware/flash.sh` writes the bootloader, the partition table, otadata and `ota_0`, and blanks `ota_1`'s header.
-The settings and the ring survive. The C6 goes on a direct USB port, its port found by its USB serial (see
+The settings and the ring survive. It reads the board's silicon first and refuses anything but **ESP32-P4 revision
+v1.x**, which this build is for (`ESP32P4_SELECTS_REV_LESS_V3`): the fleet holds five v1.3 boards and five v3.2 boards
+bought in October 2026, and IDF builds for the two lines are mutually exclusive. A v3 board needs its own build. The C6 goes on a direct USB port, its port found by its USB serial (see
 `recorder/flash.sh`). OTA instead, from the repo root: `tools/ota.py --console /dev/ttyACM0 <ELF>` (USB console)
 or `tools/ota.py <board> <ip> <ELF>` (Wi-Fi), with the board in SETTING and disarmed.
 
