@@ -29,9 +29,8 @@ here before it meets a board, and a part's odd answer becomes a host test of the
 | control | **KY-040** rotary encoder with push button | turn to scroll, push to select; the XIAO's own BOOT button is too small to use, and stays as a fallback |
 | J1 | the test cable's header, **1x9 female, 2.54 mm**, on the board's top edge: 5 V, the part's GND, 3.3 V, then the six signal wires | see [The test cable](#the-test-cable) |
 | INA226 | module at **0x40**, shunt **0.1 Ohm (R100)**, in the **part's GND return**: J1-2 -> shunt -> GND | the part's whole current, on 5 V and 3.3 V alike; 25 uA steps, 0.82 A full scale |
-| SW1 | a 2-position switch in the 5 V line to J1-1, rated **1 A or more** (a mini toggle such as the MTS-102; the common SS12D00 slide is only 0.5 A) | on only for a servo |
 | capacitors | **47 uF + 100 nF** across J1's 3.3 V, **100 uF + 100 nF** across J1's 5 V, both to GND (the system's, not the part's) | see [Power and measurement](#power-and-measurement) |
-| resistors | 2 x **2.2 kOhm** (wires 4 and 5 to 3.3 V), **47 kOhm** (wire 7 to 3.3 V), 2 x **10 kOhm** (the 5 V divider to D2) | see [Wiring](#wiring) |
+| resistors | 2 x **2.2 kOhm** (wires 4 and 5 to 3.3 V), **47 kOhm** (wire 7 to 3.3 V) | see [Wiring](#wiring) |
 | build | perfboard, the XIAO on female headers | the INA226 and J1 need a board; flying wires on the XIAO would not hold |
 
 The C6 rather than a C3: the same target and toolchain the flight recorder already builds on cheeta (the C3 is
@@ -51,7 +50,6 @@ and its D0..D6 row the bottom (the drawing in [Wiring](#wiring)).
 | D7 | 17 | test wire 7: CS |
 | D0 | 0 | test wire 8: INT |
 | D1 | 1 | test wire 9: XSHUT, RST, a servo's signal |
-| D2 | 2 | **5 V sense** (ADC1): J1-1 through a 10k/10k divider: SW1's position |
 | D3 | 21 | encoder **CLK** (A) |
 | D4 | 22 | encoder **DT** (B) |
 | D5 | 23 | encoder **SW** (the push; the C6's pull-up on, KY-040 modules often leave theirs unfitted) |
@@ -60,10 +58,10 @@ and its D0..D6 row the bottom (the drawing in [Wiring](#wiring)).
 | back pad MTMS | 4 | the INA226's **ALERT** (open-drain, latched): the part passed its current limit |
 | BOOT | 9 | the fallback button (on the board) |
 | yellow LED | 15 | busy / verdict (on the board, active low) |
-| 5V | - | J1-1 through SW1 (the host's USB VBUS) |
+| 5V | - | J1-1 (the host's USB VBUS) |
 | 3V3 | - | J1-3, the INA226, the display, the encoder |
 | GND | - | the system's ground: the INA226's IN-, the capacitors, the display, the encoder |
-| D6, back pad MTDI | 16, 5 | unused (the ROM drives D6 at every reset) |
+| D2, D6, back pad MTDI | 2, 16, 5 | unused (the ROM drives D6 at every reset) |
 
 Why these pins, from the XIAO schematic and the C6 datasheet:
 
@@ -89,7 +87,7 @@ cable tests a breakout on SPI and on I2C at both of its addresses without rewiri
 
 | wire | XIAO | I2C | SPI | UART | servo |
 |---|---|---|---|---|---|
-| 1 | 5V, through SW1 | - | - | - | 5 V (red) |
+| 1 | 5V | - | - | - | 5 V (red) |
 | 2 | the part's GND, through the shunt | GND | GND | GND | GND (brown) |
 | 3 | 3V3 | 3.3 V | 3.3 V | 3.3 V | - |
 | 4 | D10 | SDA | MOSI (SDA/SDI on the silk) | TX: to the part's RX | - |
@@ -101,8 +99,8 @@ cable tests a breakout on SPI and on I2C at both of its addresses without rewiri
 
 - **J1-2 is the part's only ground.** The part must not reach GND any other way (a module also on a PC's USB, a probe
   clip's ground): that current would bypass the shunt.
-- **Wire 1 has 5 V only with SW1 on.** 3.3 V has its own wire (3), so a sensor on wire 3 gets 3.3 V whatever SW1
-  says; D2 sees SW1's position, and proper shows "5V ON" in the top line and asks before any bus but `servo`.
+- **Wire 1 is the XIAO's 5V, live whenever proper is on.** 3.3 V has its own wire (3): a 3.3 V part goes on wire 3,
+  never on wire 1; only a servo uses wire 1.
 - **Wires 4 and 5 carry 2.2 kOhm pull-ups** to 3.3 V, sized for the 1 MHz tune steps on short wires. They are harmless
   on SPI and UART lines (both idle high). The C6's internal pull-ups stay off: 45 kOhm is too weak above 100 kHz.
 - **Wire 7 carries 47 kOhm** to 3.3 V: CS is high the moment the part powers up, so a dual-mode part (LSM6DSO32,
@@ -126,7 +124,8 @@ The part runs from the XIAO's own 3V3 and 5V; one INA226 in its ground return me
 - **R100**: 25 uA steps, 0.82 A full scale (the MG90S peaks at ~0.79 A; nothing heavier is planned). CAL = 2048,
   Current_LSB 25 uA.
 - **VBS reads J1-3**, the 3.3 V supply, so the INA226's power figure is right for 3.3 V parts; for a servo the
-  firmware multiplies the current by the 5 V that D2 reads.
+  firmware multiplies the current by a nominal 5 V (USB VBUS sags a few percent under a servo's peak; the current, which
+  the servo checks judge, is exact either way).
 - **`power zero`** (J1 empty) measures the INA226's own offset (up to 10 uV, 100 uA on R100) and keeps it in NVS;
   every reading after subtracts it.
 - **The ALERT** (latched, on MTMS) trips at the part's limit (`power limit ma=`, default 150; 1000 for a servo): the
@@ -153,7 +152,7 @@ What the simplicity costs, and how proper works around it:
 
 The part's current is measured all the time, and shown everywhere:
 
-- **Every screen's top line**: the part's milliamps and its supply's volts (3.3 V; "5V ON" with SW1 on), live (5 Hz).
+- **Every screen's top line**: the part's milliamps and the 3.3 V supply's volts, live (5 Hz).
 - **The power page** (from any result, or the menu): the current over time (the 128 px trace, auto-scaled to the
   action's length), now / minimum / average / maximum, the peak at plug-in, and the energy since plug-in (mAh and mJ).
 - **Every result** carries the part's current at rest, while measuring, and its peak, next to its reference (P11);
@@ -175,14 +174,12 @@ Net by net, to tick off while soldering (R and C numbers as in the drawing):
 | net | connects |
 |---|---|
 | 3V3 | XIAO 3V3 · J1-3 · C1 47 uF and C2 100 nF to GND, at J1 · R1, R2 2.2 kOhm · R3 47 kOhm · INA226 VCC and VBS · OLED VCC · KY-040 + |
-| 5V | XIAO 5V · SW1 |
-| 5V_SW | SW1 · J1-1 · C3 100 uF and C4 100 nF to GND, at J1 · R4 10 kOhm (the divider's top) |
+| 5V | XIAO 5V · J1-1 · C3 100 uF and C4 100 nF to GND, at J1 |
 | PGND (the part's ground) | J1-2 · INA226 IN+ (nothing else) |
-| GND | XIAO GND · INA226 IN- and GND · C1..C4 · R5 · OLED GND · KY-040 GND |
+| GND | XIAO GND · INA226 IN- and GND · C1..C4 · OLED GND · KY-040 GND |
 | SDA_I | XIAO back pad MTCK (GPIO6) · INA226 SDA · OLED SDA |
 | SCL_I | XIAO back pad MTDO (GPIO7) · INA226 SCL · OLED SCL |
 | ALERT | INA226 ALE · XIAO back pad MTMS (GPIO4) (the module's pull-up, or the C6's) |
-| 5V_SENSE | R4 10 kOhm (from 5V_SW) · R5 10 kOhm (to GND) · XIAO D2 (GPIO2) |
 | W4 | XIAO D10 (GPIO18) · R1 2.2 kOhm to 3V3 · J1-4 |
 | W5 | XIAO D9 (GPIO20) · R2 2.2 kOhm to 3V3 · J1-5 |
 | W6 | XIAO D8 (GPIO19) · J1-6 |
@@ -192,7 +189,7 @@ Net by net, to tick off while soldering (R and C numbers as in the drawing):
 | ENC CLK | XIAO D3 (GPIO21) · KY-040 CLK |
 | ENC DT | XIAO D4 (GPIO22) · KY-040 DT |
 | ENC SW | XIAO D5 (GPIO23) · KY-040 SW |
-| (none) | XIAO D6, back pad MTDI: not connected |
+| (none) | XIAO D2, D6, back pad MTDI: not connected |
 
 Before soldering:
 
@@ -200,13 +197,12 @@ Before soldering:
   is ground, and the bus voltage would read 0); A0 and A1 to GND (0x40); the stock R100 shunt. Its ALE pull-up, if it
   has one, can stay.
 - **PGND stays apart from GND**: J1-2 reaches GND only through the shunt. C1..C4 go to GND, not to J1-2.
-- **SW1** rated 1 A or more; C3 (100 uF, electrolytic) the right way round.
+- **C3** (100 uF, electrolytic) the right way round.
 - **The XIAO on female headers**, so it can come off; the back pads with thin wire (the EN pad is next to them).
 - **The OLED on 3V3**, never 5V.
 
-Before the first power-up, with a meter: 3V3 and 5V_SW to GND not shorted; J1-2 to GND ~0.1 Ohm (the shunt) and to
-3V3 open; SW1 off: J1-1 open to 5V. Then on USB with no firmware yet: J1-3 at 3.3 V, J1-1 at 0 V (SW1 off) and at
-~5 V (SW1 on), D2 at half of it.
+Before the first power-up, with a meter: 3V3 and 5V to GND not shorted; J1-2 to GND ~0.1 Ohm (the shunt) and to 3V3
+open. Then on USB with no firmware yet: J1-3 at 3.3 V, J1-1 at ~5 V.
 
 ## Buses
 
@@ -232,7 +228,7 @@ The display and the encoder; no PC needed.
   through a power-up or an EN reset enters download mode (it is the C6's strap); a software restart is safe.
 - **Menu**: Bus (AUTO, I2C, SPI, UART, SERVO, PINS) -> Action (probe, validate, tune, power, scripts) -> runs. The result
   has pages: turn through them, hold to go back to the menu. A value (the current limit, a clock) is set by turning.
-- **Every screen**: the top line shows the bus, the part's mA and V ("5V ON" with SW1 on); the bottom line shows what a turn, a
+- **Every screen**: the top line shows the bus, the part's mA and V; the bottom line shows what a turn, a
   push and a hold do.
 - **Pages**:
   - probe: the part, address or baud rate, id, firmware text;
@@ -249,7 +245,7 @@ The display and the encoder; no PC needed.
 2. **I2C**: the scan and read-only id reads.
 3. **SPI**: only when nothing answered. SPI on wires 4 and 5 toggles an I2C part's SDA and SCL, and could form a write.
 
-AUTO never picks SERVO, and with SW1 on it asks first.
+AUTO never picks SERVO.
 
 ## Command line: GCL
 
@@ -269,12 +265,12 @@ Three layers, from the action down to one pin. The display shows what runs, whic
 
 | command | does |
 |---|---|
-| `bus auto\|i2c\|spi\|uart\|servo\|pins` | select what the wires are (the display follows); `servo` expects SW1 on, the others off; `pins` leaves every wire to the pin commands |
+| `bus auto\|i2c\|spi\|uart\|servo\|pins` | select what the wires are (the display follows); `pins` leaves every wire to the pin commands |
 | `probe` | as the menu |
 | `validate part=<name>` | as the menu; `part` skips the identification (`validate part=icp10111`) |
 | `tune low=<hz> high=<hz>` | as the menu, within a range of clock steps |
 | `scan` | the I2C scan only, every address with its answer |
-| `status` | the part's current, SW1's 5 V, the bus, the last verdict |
+| `status` | the part's current, the bus, the last verdict |
 | `trace on\|off` | log every bus transaction, in the shape `drivers::mock::MockBus` replays |
 
 `validate` runs its steps in order; each step is also a command of its own, to repeat or debug one:
@@ -285,7 +281,7 @@ unplug and a replug, sees both in the current, identifies again).
 
 | command | does |
 |---|---|
-| `power` | the part's figures: `ok power ma=12.40 mv=3301 mw=40.9 peak_ma=86.0 mah=0.012 five_v=off` |
+| `power` | the part's figures: `ok power ma=12.40 mv=3301 mw=40.9 peak_ma=86.0 mah=0.012` |
 | `power watch period_ms=<ms> seconds=<s>` | one figures line per period |
 | `power limit ma=<ma>` | the ALERT's threshold (default 150; 1000 for a servo): past it the firmware stops driving the part |
 | `power zero` | with J1 empty: the INA226's own offset, kept in NVS and subtracted from every reading after |
@@ -433,7 +429,7 @@ probe first, then for the identified part:
 | VL53L1X / L4CX | a valid range (status 0) off a target at a known distance |
 | GNSS (u-blox) | no safe boot; the antenna state; a poll answered (proves the module's RX); CFG-NAV5 written and read back (never saved) |
 | SD card | mount, write, read back, CRC, the sustained write rate |
-| SG90 / MG90S | the flight drivers' probe sweep judged by the power the INA226 reads (its current times D2's 5 V) (`drivers::sg90`, `drivers::mg90s`: SG90 500-3500 mW, MG90S 600-5000 mW); current at rest (a stalled or stripped gear holds current), the energy per 90 degrees against the type's reference (MG90S ~295 mJ), no hunting at a held position (periodic spikes: a worn pot) |
+| SG90 / MG90S | the flight drivers' probe sweep judged by the power the INA226 reads (its current times 5 V) (`drivers::sg90`, `drivers::mg90s`: SG90 500-3500 mW, MG90S 600-5000 mW); current at rest (a stalled or stripped gear holds current), the energy per 90 degrees against the type's reference (MG90S ~295 mJ), no hunting at a held position (periodic spikes: a worn pot) |
 
 3. **The current**: at rest and while measuring, against the reference for that part type (learned from known-good
    units, P11); the inrush peak.
@@ -497,7 +493,7 @@ Each one is committed when it passes on the device.
 | # | milestone | done when |
 |---|---|---|
 | P1 | skeleton: the build, the display, the encoder and BOOT menu, the GCL console (`crates/gcl` shared with the firmware) | the menu turns, selects and goes back; `help` and `status` answer; the firmware's GCL cases still pass |
-| P2 | power: the INA226 in the part's GND return, `power zero`, the ALERT, SW1 and the 5 V sense | known loads read within 1 %: 330 Ohm on 3.3 V (10 mA), 33 Ohm on 5 V (150 mA), 3.3 kOhm (1 mA); a 22 Ohm load on 3.3 V (150 mA) trips the ALERT; SW1's position seen on D2 |
+| P2 | power: the INA226 in the part's GND return, `power zero`, the ALERT | known loads read within 1 %: 330 Ohm on 3.3 V (10 mA), 33 Ohm on 5 V (150 mA), 3.3 kOhm (1 mA); a 22 Ohm load on 3.3 V (150 mA) trips the ALERT |
 | P3 | the pin layer | `pin set/get/pulse/pwm/count/measure/analog` on every wire, checked with a loop-back wire |
 | P4 | I2C probe and the `i2c` commands: the scan, the identification, the dual-mode straps | every I2C part we own identified, both straps |
 | P5 | I2C validate: the drivers, the self-tests, the live views | PASS on known-good parts; a REJECT shown on a known-bad one |
