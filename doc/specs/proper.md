@@ -30,7 +30,8 @@ here before it meets a board, and a part's odd answer becomes a host test of the
 | J1 | the test cable's header, **1x9 female, 2.54 mm**, on the board's top edge: 5 V, the part's GND, 3.3 V, then the six signal wires | see [The test cable](#the-test-cable) |
 | INA226 | module at **0x40**, shunt **0.1 Ohm (R100)**, in the **part's GND return**: J1-2 -> shunt -> GND | the part's whole current, on 5 V and 3.3 V alike; 25 uA steps, 0.82 A full scale |
 | capacitors | **47 uF + 100 nF** across J1's 3.3 V, **100 uF + 100 nF** across J1's 5 V, both to GND (the system's, not the part's) | see [Power and measurement](#power-and-measurement) |
-| resistors | 2 x **2.2 kOhm** (wires 4 and 5 to 3.3 V), **47 kOhm** (wire 7 to 3.3 V), 2 x **10 kOhm** (the 5 V divider to D2) | see [Wiring](#wiring) |
+| resistors | 2 x **2.2 kOhm** (wires 4 and 5 to 3.3 V), **47 kOhm** (wire 7 to 3.3 V), 2 x **10 kOhm** (the 5 V divider to D2), 2 x **200 kOhm** + **100 nF** (the battery divider to MTDI) | see [Wiring](#wiring) |
+| battery | a **1S LiPo** on the XIAO's back pads (BAT+, BAT-), **SW1 in BAT+** (switch the plus, never the minus) | for GNSS outdoors; the XIAO charges it from USB at 120 mA (its red CHG LED) |
 | build | perfboard, the XIAO on female headers | the INA226 and J1 need a board; flying wires on the XIAO would not hold |
 
 The C6 rather than a C3: the same target and toolchain the flight recorder already builds on cheeta (the C3 is
@@ -50,7 +51,7 @@ and its D0..D6 row the bottom (the drawing in [Wiring](#wiring)).
 | D7 | 17 | test wire 7: CS |
 | D0 | 0 | test wire 8: INT |
 | D1 | 1 | test wire 9: XSHUT, RST, a servo's signal |
-| D2 | 2 | **5 V sense** (ADC1): J1-1 through a 10k/10k divider |
+| D2 | 2 | **5 V sense** (ADC1): J1-1 through a 10k/10k divider; 0 V on the battery (no USB) |
 | D3 | 21 | encoder **CLK** (A) |
 | D4 | 22 | encoder **DT** (B) |
 | D5 | 23 | encoder **SW** (the push; the C6's pull-up on, KY-040 modules often leave theirs unfitted) |
@@ -62,7 +63,8 @@ and its D0..D6 row the bottom (the drawing in [Wiring](#wiring)).
 | 5V | - | J1-1 (the host's USB VBUS) |
 | 3V3 | - | J1-3, the INA226, the display, the encoder |
 | GND | - | the system's ground: the INA226's IN-, the capacitors, the display, the encoder |
-| D6, back pad MTDI | 16, 5 | unused (the ROM drives D6 at every reset) |
+| back pad MTDI | 5 | **battery sense** (ADC1): the cell after SW1 through a 200k/200k divider, 100 nF at the pin |
+| D6 | 16 | unused (the ROM drives it at every reset) |
 
 Why these pins, from the XIAO schematic and the C6 datasheet:
 
@@ -143,6 +145,13 @@ The part runs from the XIAO's own 3V3 and 5V; one INA226 in its ground return me
   what a device may load VBUS with at plug-in, and hosts tolerate about that much.
 - **The 5 V is the host's USB VBUS**: a USB 2.0 port gives 500 mA, a USB 3.0 port 900 mA. A servo's 0.8 A start
   needs a USB 3.0 port or a powered hub; on a weaker port the XIAO browns out and proper restarts.
+- **On the battery** (GNSS outdoors) there is no 5 V: the XIAO's 5V pin is the USB VBUS, and its diode keeps the cell
+  off it, so J1-1 is dead and servos need USB. Everything on 3.3 V runs, and the INA226 measures the part as before.
+  D2 reading 0 V tells proper it runs on the cell; MTDI reads the cell (half of it, the 200k/200k divider: 10 uA, only
+  while SW1 is on). Budget: the C6 with its radio off ~30 mA, the OLED 10-20 mA, a GNSS 25-67 mA, so ~100 mA: a
+  1000 mAh cell gives 8-10 hours, a 500 mAh one 4-5.
+- **No PC outdoors**: every result is also kept on proper (NVS, the last 32), and `results` lists them over USB back
+  home, as the result lines below.
 
 What the simplicity costs, and how proper works around it:
 
@@ -160,7 +169,7 @@ What the simplicity costs, and how proper works around it:
 The part's current is measured all the time, and shown everywhere:
 
 - **Every screen's top line**: the part's milliamps and its supply's volts (the 3.3 V, or the 5 V for a servo), live
-  (5 Hz).
+  (5 Hz), and the battery's charge when there is no USB.
 - **The power page** (from any result, or the menu): the current over time (the 128 px trace, auto-scaled to the
   action's length), now / minimum / average / maximum, the peak at plug-in, and the energy since plug-in (mAh and mJ).
 - **Every result** carries the part's current at rest, while measuring, and its peak, next to its reference (P11);
@@ -184,11 +193,15 @@ Net by net, to tick off while soldering (R and C numbers as in the drawing):
 | 3V3 | XIAO 3V3 · J1-3 · C1 47 uF and C2 100 nF to GND, at J1 · R1, R2 2.2 kOhm · R3 47 kOhm · INA226 VCC and VBS · OLED VCC · KY-040 + |
 | 5V | XIAO 5V · J1-1 · C3 100 uF and C4 100 nF to GND, at J1 · R4 10 kOhm (the divider's top) |
 | PGND (the part's ground) | J1-2 · INA226 IN+ (nothing else) |
-| GND | XIAO GND · INA226 IN- and GND · C1..C4 · R5 · OLED GND · KY-040 GND |
+| GND | XIAO GND · INA226 IN- and GND · C1..C4 · R5 · R7 · C5 · OLED GND · KY-040 GND |
 | SDA_I | XIAO back pad MTCK (GPIO6) · INA226 SDA · OLED SDA |
 | SCL_I | XIAO back pad MTDO (GPIO7) · INA226 SCL · OLED SCL |
 | ALERT | INA226 ALE · XIAO back pad MTMS (GPIO4) (the module's pull-up, or the C6's) |
 | 5V_SENSE | R4 10 kOhm (from 5V) · R5 10 kOhm (to GND) · XIAO D2 (GPIO2) |
+| CELL | the cell's + · SW1 |
+| BAT | SW1 · XIAO back pad BAT+ · R6 200 kOhm (the battery divider's top) |
+| BAT- | the cell's - · XIAO back pad BAT- |
+| BAT_SENSE | R6 200 kOhm (from BAT) · R7 200 kOhm (to GND) · C5 100 nF (to GND) · XIAO back pad MTDI (GPIO5) |
 | W4 | XIAO D10 (GPIO18) · R1 2.2 kOhm to 3V3 · J1-4 |
 | W5 | XIAO D9 (GPIO20) · R2 2.2 kOhm to 3V3 · J1-5 |
 | W6 | XIAO D8 (GPIO19) · J1-6 |
@@ -198,7 +211,7 @@ Net by net, to tick off while soldering (R and C numbers as in the drawing):
 | ENC CLK | XIAO D3 (GPIO21) · KY-040 CLK |
 | ENC DT | XIAO D4 (GPIO22) · KY-040 DT |
 | ENC SW | XIAO D5 (GPIO23) · KY-040 SW |
-| (none) | XIAO D6, back pad MTDI: not connected |
+| (none) | XIAO D6: not connected |
 
 Before soldering:
 
@@ -209,6 +222,9 @@ Before soldering:
 - **C3** (100 uF, electrolytic) the right way round.
 - **The XIAO on female headers**, so it can come off; the back pads with thin wire (the EN pad is next to them).
 - **The OLED on 3V3**, never 5V.
+- **The battery**: SW1 in BAT+ (the plus, never the minus); the cell's polarity checked twice before it meets the pads
+  (the XIAO has no reverse protection on them); the battery divider after SW1, so an idle proper draws nothing. The
+  cell charges from USB only with SW1 on.
 
 Before the first power-up, with a meter: 3V3 and 5V to GND not shorted; J1-2 to GND ~0.1 Ohm (the shunt) and to 3V3
 open. Then on USB with no firmware yet: J1-3 at ~3.3 V, J1-1 at ~5 V, D2 at half of J1-1.
@@ -279,7 +295,8 @@ Three layers, from the action down to one pin. The display shows what runs, whic
 | `validate part=<name>` | as the menu; `part` skips the identification (`validate part=icp10111`) |
 | `tune low=<hz> high=<hz>` | as the menu, within a range of clock steps |
 | `scan` | the I2C scan only, every address with its answer |
-| `status` | the part's current, the bus, the last verdict |
+| `status` | the part's current, the bus, the last verdict, USB or the battery and its volts |
+| `results` | the results kept on proper (the last 32), newest first, as result lines |
 | `trace on\|off` | log every bus transaction, in the shape `drivers::mock::MockBus` replays |
 
 `validate` runs its steps in order; each step is also a command of its own, to repeat or debug one:
