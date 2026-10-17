@@ -251,8 +251,9 @@ The display and the encoder; no PC needed.
 - **Turn**: the next or the previous item, page, or value. **Push** (< 400 ms): select. **Hold** (>= 700 ms): back.
 - **BOOT** is the fallback when the encoder is not fitted: click for the next item, hold to select. Holding BOOT
   through a power-up or an EN reset enters download mode (it is the C6's strap); a software restart is safe.
-- **Menu**: Bus (AUTO, I2C, SPI, UART, SERVO, PINS) -> Action (probe, validate, tune, power, scripts) -> runs. The result
-  has pages: turn through them, hold to go back to the menu. A value (the current limit, a clock) is set by turning.
+- **Menu**: Bus (AUTO, I2C, SPI, UART, SERVO, PINS) -> Part (any, or one of the known parts on that bus) -> the
+  **wiring hint** -> Action (probe, validate, tune, power, scripts) -> runs. The result has pages: turn through them,
+  hold to go back to the menu. A value (the current limit, a clock) is set by turning.
 - **Every screen**: the top line shows the bus, the part's mA and V; the bottom line shows what a turn, a
   push and a hold do.
 - **Pages**:
@@ -263,6 +264,35 @@ The display and the encoder; no PC needed.
   - tune: one bar per clock step (its error %), the highest clean step, the margin over the fleet's setting;
   - a servo: its current through a sweep, the energy per move, the end stops found.
 - **The yellow LED**: lit while a test runs; after it, off for PASS, slow blink for MARGINAL, fast blink for REJECT.
+
+### The wiring hint
+
+Before an action runs, the display shows what to connect where, so the cable is wired from the screen and not from
+memory. One line per J1 wire, the wires the part does not need listed as unused (21 columns of a 6 x 8 font):
+
+```text
+ICP-10111 · SEN0517
+J1  part      colour
+ 2  GND       black
+ 3  VCC       red
+ 4  D (SDA)   blue
+ 5  C (SCL)   green
+    1 6 7 8 9 unused
+5V on 1: servos only
+push: run  hold: back
+```
+
+- **For a bus** (no part chosen): the bus's roles, the optional wires marked: I2C needs 2, 3, 4, 5, and 6 (SDO,
+  the address strap), 7 (CS held high), 8 (INT), 9 (XSHUT) only when the part has them.
+- **For a known part**: the breakout's own pin names as printed on it, from a table in proper with one entry per part
+  and breakout (the drivers' parts and their modules): the SEN0697's VCC GND SCL SDA INT1, the LSM6DSO32 breakout's
+  bottom row (VIN GND SCL SDA DO CS I1, never the top AUX row), the SDP810's bare pins (1 SCL, 2 VDD, 3 GND, 4 SDA,
+  counted from the "1" mark), a GNSS module's VCC GND TX RX PPS (its TX on our RX, wire 5), an SD module's 3V3 GND
+  MOSI SCK MISO CS, a servo's brown red orange (wires 2, 1, 9).
+- **The colours are the operator's own**: `cable colour wire=<n> name=<text>` keeps each wire's colour in NVS, and the
+  hint shows it beside the wire, so the screen speaks the colours of the cable on the bench.
+- **On the power page and after an ALERT** the hint comes back with the wire to check first.
+- **The console** prints the same hint: `wiring` (the selected bus or part) or `wiring part=<name>`.
 
 **AUTO** tries the buses from the safest to the most invasive:
 
@@ -296,6 +326,8 @@ Three layers, from the action down to one pin. The display shows what runs, whic
 | `tune low=<hz> high=<hz>` | as the menu, within a range of clock steps |
 | `scan` | the I2C scan only, every address with its answer |
 | `status` | the part's current, the bus, the last verdict, USB or the battery and its volts |
+| `wiring part=<name>` | the wiring hint, as on the display (the selected bus or part without `part`) |
+| `cable colour wire=<n> name=<text>` | the colour of a J1 wire, kept in NVS for the hint; `cable` lists them |
 | `results` | the results kept on proper (the last 32), newest first, as result lines |
 | `trace on\|off` | log every bus transaction, in the shape `drivers::mock::MockBus` replays |
 
@@ -518,10 +550,10 @@ Each one is committed when it passes on the device.
 
 | # | milestone | done when |
 |---|---|---|
-| P1 | skeleton: the build, the display, the encoder and BOOT menu, the GCL console (`crates/gcl` shared with the firmware) | the menu turns, selects and goes back; `help` and `status` answer; the firmware's GCL cases still pass |
+| P1 | skeleton: the build, the display, the encoder and BOOT menu, the wiring hint for each bus and the cable's colours, the GCL console (`crates/gcl` shared with the firmware) | the menu turns, selects and goes back; `help` and `status` answer; the firmware's GCL cases still pass |
 | P2 | power: the INA226 in the part's GND return, `power zero`, the ALERT, the 5 V sense | both supplies within 1 % of a meter; known loads read within 1 %: 330 Ohm on 3.3 V (10 mA), 33 Ohm on 5 V (150 mA), 3.3 kOhm (1 mA); a 22 Ohm load on 3.3 V (150 mA) trips the ALERT |
 | P3 | the pin layer | `pin set/get/pulse/pwm/count/measure/analog` on every wire, checked with a loop-back wire |
-| P4 | I2C probe and the `i2c` commands: the scan, the identification, the dual-mode straps | every I2C part we own identified, both straps |
+| P4 | I2C probe and the `i2c` commands: the scan, the identification, the dual-mode straps, the I2C parts' wiring hints | every I2C part we own identified, both straps |
 | P5 | I2C validate: the drivers, the self-tests, the live views | PASS on known-good parts; a REJECT shown on a known-bad one |
 | P6 | SPI probe and validate and the `spi` commands (LSM6DSO32, SD card) | the LSM6DSO32 on SPI and I2C off one cable |
 | P7 | UART: GNSS probe and validate, the sky view, the `uart` commands | NEO-6M, NEO-M8N identified; safe boot flagged |
