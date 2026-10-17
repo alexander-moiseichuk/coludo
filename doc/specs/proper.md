@@ -123,9 +123,11 @@ The part runs from the XIAO's own 3V3 and 5V; one INA226 in its ground return me
   away, so the signals do not notice.
 - **R100**: 25 uA steps, 0.82 A full scale (the MG90S peaks at ~0.79 A; nothing heavier is planned). CAL = 2048,
   Current_LSB 25 uA.
-- **VBS reads J1-3**, the 3.3 V supply, so the INA226's power figure is right for 3.3 V parts; for a servo the
-  firmware multiplies the current by a nominal 5 V (USB VBUS sags a few percent under a servo's peak; the current, which
-  the servo checks judge, is exact either way).
+- **VBS reads J1-1, the 5 V**: that is the host's USB VBUS, which moves (4.75-5.25 V in the USB spec, and it sags
+  under a servo's peak), measured in 1.25 mV steps. The 3.3 V is the XIAO's buck output, regulated to 1-2 %, so it is
+  taken as 3.30 V. The firmware works the power out per bus (the INA226's own power register assumes VBS's node): a
+  servo's from the current and the measured 5 V, every other part's from the current and 3.30 V. A sagging VBUS shows
+  on the power page and in the result.
 - **`power zero`** (J1 empty) measures the INA226's own offset (up to 10 uV, 100 uA on R100) and keeps it in NVS;
   every reading after subtracts it.
 - **The ALERT** (latched, on MTMS) trips at the part's limit (`power limit ma=`, default 150; 1000 for a servo): the
@@ -152,7 +154,7 @@ What the simplicity costs, and how proper works around it:
 
 The part's current is measured all the time, and shown everywhere:
 
-- **Every screen's top line**: the part's milliamps and the 3.3 V supply's volts, live (5 Hz).
+- **Every screen's top line**: the part's milliamps and the USB 5 V, live (5 Hz).
 - **The power page** (from any result, or the menu): the current over time (the 128 px trace, auto-scaled to the
   action's length), now / minimum / average / maximum, the peak at plug-in, and the energy since plug-in (mAh and mJ).
 - **Every result** carries the part's current at rest, while measuring, and its peak, next to its reference (P11);
@@ -173,8 +175,8 @@ Net by net, to tick off while soldering (R and C numbers as in the drawing):
 
 | net | connects |
 |---|---|
-| 3V3 | XIAO 3V3 · J1-3 · C1 47 uF and C2 100 nF to GND, at J1 · R1, R2 2.2 kOhm · R3 47 kOhm · INA226 VCC and VBS · OLED VCC · KY-040 + |
-| 5V | XIAO 5V · J1-1 · C3 100 uF and C4 100 nF to GND, at J1 |
+| 3V3 | XIAO 3V3 · J1-3 · C1 47 uF and C2 100 nF to GND, at J1 · R1, R2 2.2 kOhm · R3 47 kOhm · INA226 VCC · OLED VCC · KY-040 + |
+| 5V | XIAO 5V · J1-1 · C3 100 uF and C4 100 nF to GND, at J1 · INA226 VBS |
 | PGND (the part's ground) | J1-2 · INA226 IN+ (nothing else) |
 | GND | XIAO GND · INA226 IN- and GND · C1..C4 · OLED GND · KY-040 GND |
 | SDA_I | XIAO back pad MTCK (GPIO6) · INA226 SDA · OLED SDA |
@@ -193,7 +195,7 @@ Net by net, to tick off while soldering (R and C numbers as in the drawing):
 
 Before soldering:
 
-- **The INA226 module, low side**: IN+ to J1-2, IN- to GND; **VBS to J1-3** (3.3 V), not to IN- (on the low side IN-
+- **The INA226 module, low side**: IN+ to J1-2, IN- to GND; **VBS to J1-1** (5 V), not to IN- (on the low side IN-
   is ground, and the bus voltage would read 0); A0 and A1 to GND (0x40); the stock R100 shunt. Its ALE pull-up, if it
   has one, can stay.
 - **PGND stays apart from GND**: J1-2 reaches GND only through the shunt. C1..C4 go to GND, not to J1-2.
@@ -281,7 +283,7 @@ unplug and a replug, sees both in the current, identifies again).
 
 | command | does |
 |---|---|
-| `power` | the part's figures: `ok power ma=12.40 mv=3301 mw=40.9 peak_ma=86.0 mah=0.012` |
+| `power` | the part's figures: `ok power ma=12.40 mw=40.9 peak_ma=86.0 mah=0.012 vbus_mv=5012` |
 | `power watch period_ms=<ms> seconds=<s>` | one figures line per period |
 | `power limit ma=<ma>` | the ALERT's threshold (default 150; 1000 for a servo): past it the firmware stops driving the part |
 | `power zero` | with J1 empty: the INA226's own offset, kept in NVS and subtracted from every reading after |
@@ -429,7 +431,7 @@ probe first, then for the identified part:
 | VL53L1X / L4CX | a valid range (status 0) off a target at a known distance |
 | GNSS (u-blox) | no safe boot; the antenna state; a poll answered (proves the module's RX); CFG-NAV5 written and read back (never saved) |
 | SD card | mount, write, read back, CRC, the sustained write rate |
-| SG90 / MG90S | the flight drivers' probe sweep judged by the power the INA226 reads (its current times 5 V) (`drivers::sg90`, `drivers::mg90s`: SG90 500-3500 mW, MG90S 600-5000 mW); current at rest (a stalled or stripped gear holds current), the energy per 90 degrees against the type's reference (MG90S ~295 mJ), no hunting at a held position (periodic spikes: a worn pot) |
+| SG90 / MG90S | the flight drivers' probe sweep judged by the power the INA226 reads (its current times the measured 5 V) (`drivers::sg90`, `drivers::mg90s`: SG90 500-3500 mW, MG90S 600-5000 mW); current at rest (a stalled or stripped gear holds current), the energy per 90 degrees against the type's reference (MG90S ~295 mJ), no hunting at a held position (periodic spikes: a worn pot) |
 
 3. **The current**: at rest and while measuring, against the reference for that part type (learned from known-good
    units, P11); the inrush peak.
