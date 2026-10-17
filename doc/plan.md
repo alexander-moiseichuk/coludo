@@ -132,15 +132,17 @@ Required hardware and the phased development roadmap. Architecture lives in
 - **Rust firmware / toolchain (the taster, TMS-7F)** — nightly Rust (`src/avionics/firmware/rust-toolchain.toml`: the
   P4 target is Tier 3; the host crates build on stable) on ESP-IDF `v5.5.5`, pinned (6.0.0-6.0.2 broke SD + esp_hosted
   together). Flashed by `src/avionics/firmware/flash.sh` over USB, or by `tools/ota.py` (the console or Wi-Fi).
-- **ESP32-P4 silicon v3.2 -- postponed until after 2026-12-05.** The fleet's WaveShare P4-WIFI6 boards of revision
+- **ESP32-P4 silicon v3.2 -- the v3 build is January's work, for the February boards.** The fleet's WaveShare P4-WIFI6 boards of revision
   v1.3 are the taster, 7C and 7F and three spares; five bought in October 2026 are v3.2 (ROM eco7, 32 MB flash). Two
   more P4 boards of v1.3 carry only 16 MB of flash (Winbond) on the P4's own USB, too small for the partition table. The
   firmware is built for v1.x only (`ESP32P4_SELECTS_REV_LESS_V3`); IDF builds the two lines exclusively, and
   `flash.sh` refuses a v3 board, and any board without 32 MB of flash. A v3 build brings 400 MHz (360 now) and the camera ISP's library (none for v1.x), but
   nothing TMS-8 needs, and it costs a second build flavour plus its validation (the restart workaround, the PSRAM and
   flash timing, the C6's shipped esp_hosted against our pinned 2.7.0, a HITL health run). v1.3 is end of life, so the
-  v3 build becomes due when the v1.3 boards run short.
-- **DFRobot DFR1237 (FireBeetle 2 ESP32-P4 kit) -- postponed with the v3 boards.** Two on hand: P4 v1.3 (P4NRW32,
+  v3 build becomes due when the v1.3 boards run short: after the four gliders of 2026-12-05 (two of them on spare v1.3
+  boards) pessimistically three v1.3 boards remain, enough for January; from February the Coludo 2.0 boards carry the
+  WaveShare P4 of v3.2 (the operator, 2026-10-17: staying on WaveShare is easier than the FireBeetle 2).
+- **DFRobot DFR1237 (FireBeetle 2 ESP32-P4 kit) -- the fallback, not the plan.** Two on hand: P4 v1.3 (P4NRW32,
   32 MB PSRAM in the package), a 16 MB Winbond flash, its C6 (ESP32-C6-MINI-1-N4) wired exactly like the WaveShare's
   (SDIO slot 1, 4-bit, CLK 18, CMD 19, D0-D3 14-17, EN 54), so our esp_hosted settings carry over; the main board is
   25.4 x 60 mm (~10 g, to weigh). Its C6 ships Espressif's esp-hosted-mcu slave in a pre-release 0.0.22 build whose
@@ -817,6 +819,18 @@ review, the merge-to-one-board analysis and the bus-split decision live in
   impact — the decision needs one real capture logging through separation first. The first real capture
   (2026-10-03, TMS-7 on an F15 at 228 g): a **14.9 g** boost peak, 93 % of the BMI323's ±16 g, and shocks of at
   least 19 g (50 Hz filtering flattens them). None has logged through a separation yet.
+
+### Coludo 2.0 board (February 2027 onward)
+
+The operator's plan (2026-10-17), for the launches after January:
+
+- **Wider**, to sit better in the TMS-8 frame, with the small parts moved apart for easier hand soldering.
+- **The WaveShare P4 of silicon v3.2** (five on the shelf), so the firmware's v3 build is due in January.
+- **GNSS: the NEO-6M or the NEO-M8N** footprint and wiring; the ATGM336H is dropped (it never fixed well: 10-03 and the
+  10-04 bench).
+- **Three control channels, each servo on its own current monitor**: an INA3221 (three channels on one I2C address),
+  accurate enough for a servo's current (the INA226 stays where a single rail needs fine steps). Needs an INA3221
+  driver in `crates/drivers`, tested on proper.
 
 ## Required hardware
 
