@@ -140,6 +140,16 @@ Required hardware and the phased development roadmap. Architecture lives in
   nothing TMS-8 needs, and it costs a second build flavour plus its validation (the restart workaround, the PSRAM and
   flash timing, the C6's shipped esp_hosted against our pinned 2.7.0, a HITL health run). v1.3 is end of life, so the
   v3 build becomes due when the v1.3 boards run short.
+- **DFRobot DFR1237 (FireBeetle 2 ESP32-P4 kit) -- postponed with the v3 boards.** Two on hand: P4 v1.3 (P4NRW32,
+  32 MB PSRAM in the package), a 16 MB Winbond flash, its C6 (ESP32-C6-MINI-1-N4) wired exactly like the WaveShare's
+  (SDIO slot 1, 4-bit, CLK 18, CMD 19, D0-D3 14-17, EN 54), so our esp_hosted settings carry over; the main board is
+  25.4 x 60 mm (~10 g, to weigh). Its C6 ships Espressif's esp-hosted-mcu slave in a pre-release 0.0.22 build whose
+  command numbers match our 2.7.0. A port needs: a 16 MB partition table (the ring 6.75 MiB, ~7 min at the flight
+  rate), the ring's size taken from its partition, `flash.sh` choosing the board's build, the console on the P4's
+  USB-Serial/JTAG (no CH343) or a USB-TTL on GPIO37/38, the layout declared (no ES8311 anchor), a pin map (46/47 and
+  26/27 are not broken out), and the SDIO lines' pull-ups (none on the board; another project's link stalled under
+  load without them). Check the C6 first: a 2025-10-31 batch has its image at the wrong offset (it boot-loops); it is
+  reflashed through the underside pads (IO9, TX, RX, GND) or, once it boots, over SDIO by the P4.
 
 ## Phase 5 — field testing
 
