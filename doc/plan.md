@@ -132,10 +132,11 @@ Required hardware and the phased development roadmap. Architecture lives in
 - **Rust firmware / toolchain (the taster, TMS-7F)** — nightly Rust (`src/avionics/firmware/rust-toolchain.toml`: the
   P4 target is Tier 3; the host crates build on stable) on ESP-IDF `v5.5.5`, pinned (6.0.0-6.0.2 broke SD + esp_hosted
   together). Flashed by `src/avionics/firmware/flash.sh` over USB, or by `tools/ota.py` (the console or Wi-Fi).
-- **ESP32-P4 silicon v3.2 -- postponed until after 2026-12-05.** The fleet holds five WaveShare P4 boards of revision
-  v1.3 (every board flown or on the bench) and five bought in October 2026 of v3.2 (ROM eco7, 32 MB flash). The
+- **ESP32-P4 silicon v3.2 -- postponed until after 2026-12-05.** The fleet's WaveShare P4-WIFI6 boards of revision
+  v1.3 are the taster, 7C and 7F and three spares; five bought in October 2026 are v3.2 (ROM eco7, 32 MB flash). Two
+  more P4 boards of v1.3 carry only 16 MB of flash (Winbond) on the P4's own USB, too small for the partition table. The
   firmware is built for v1.x only (`ESP32P4_SELECTS_REV_LESS_V3`); IDF builds the two lines exclusively, and
-  `flash.sh` refuses a v3 board. A v3 build brings 400 MHz (360 now) and the camera ISP's library (none for v1.x), but
+  `flash.sh` refuses a v3 board, and any board without 32 MB of flash. A v3 build brings 400 MHz (360 now) and the camera ISP's library (none for v1.x), but
   nothing TMS-8 needs, and it costs a second build flavour plus its validation (the restart workaround, the PSRAM and
   flash timing, the C6's shipped esp_hosted against our pinned 2.7.0, a HITL health run). v1.3 is end of life, so the
   v3 build becomes due when the v1.3 boards run short.
