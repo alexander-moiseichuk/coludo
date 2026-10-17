@@ -252,7 +252,7 @@ The display and the encoder; no PC needed.
 - **BOOT** is the fallback when the encoder is not fitted: click for the next item, hold to select. Holding BOOT
   through a power-up or an EN reset enters download mode (it is the C6's strap); a software restart is safe.
 - **Menu**: Bus (AUTO, I2C, SPI, UART, SERVO, PINS) -> Part (any, or one of the known parts on that bus) -> the
-  **wiring hint** -> Action (probe, validate, tune, power, scripts) -> runs. The result has pages: turn through them,
+  **wiring checklist** -> Action (probe, validate, tune, power, scripts) -> runs. The result has pages: turn through them,
   hold to go back to the menu. A value (the current limit, a clock) is set by turning.
 - **Every screen**: the top line shows the bus, the part's mA and V; the bottom line shows what a turn, a
   push and a hold do.
@@ -265,34 +265,58 @@ The display and the encoder; no PC needed.
   - a servo: its current through a sweep, the energy per move, the end stops found.
 - **The yellow LED**: lit while a test runs; after it, off for PASS, slow blink for MARGINAL, fast blink for REJECT.
 
-### The wiring hint
+### The wiring checklist
 
-Before an action runs, the display shows what to connect where, so the cable is wired from the screen and not from
-memory. One line per J1 wire, the wires the part does not need listed as unused (21 columns of a 6 x 8 font):
+Once a bus (or SERVO, or PINS) is chosen and the part is plugged in, the display shows a **checklist** of the wires
+that mode uses: each J1 wire, where it goes on the part, and whether it is confirmed. The action runs only after the
+list is confirmed, so a wire in the wrong hole is caught before a test reads it as a dead part. proper **ticks what it
+can prove itself**, and the operator confirms the rest with a push:
 
 ```text
-ICP-10111 · SEN0517
-J1  part      colour
- 2  GND       black
- 3  VCC       red
- 4  D (SDA)   blue
- 5  C (SCL)   green
-    1 6 7 8 9 unused
-5V on 1: servos only
-push: run  hold: back
+SERVO        wiring
+1 5V  > red     ?
+2 GND > brown   ok 6mA
+9 SIG > orange  ok +0.1A
+push: confirm all
 ```
 
-- **For a bus** (no part chosen): the bus's roles, the optional wires marked: I2C needs 2, 3, 4, 5, and 6 (SDO,
-  the address strap), 7 (CS held high), 8 (INT), 9 (XSHUT) only when the part has them.
-- **For a known part**: the breakout's own pin names as printed on it, from a table in proper with one entry per part
-  and breakout (the drivers' parts and their modules): the SEN0697's VCC GND SCL SDA INT1, the LSM6DSO32 breakout's
-  bottom row (VIN GND SCL SDA DO CS I1, never the top AUX row), the SDP810's bare pins (1 SCL, 2 VDD, 3 GND, 4 SDA,
-  counted from the "1" mark), a GNSS module's VCC GND TX RX PPS (its TX on our RX, wire 5), an SD module's 3V3 GND
-  MOSI SCK MISO CS, a servo's brown red orange (wires 2, 1, 9).
+```text
+I2C  ICP-10111 SEN0517
+2 GND > GND     ok 1.8mA
+3 3V3 > VCC     ok
+4 SDA > D       ok high
+5 SCL > C       ok high
+  ACK @0x63     ok
+all proven: push=run
+```
+
+What proper proves by itself, wire by wire (`ok` with the evidence, `??` while waiting, `NO` with a one-line hint):
+
+| wire | proven by |
+|---|---|
+| 2 GND and the supply (1 or 3) | the INA226 sees the part draw current once it is plugged in (the part's ground is only J1-2, so a current means wire 2 is in) |
+| 4, 5 for I2C | both lines read high at rest (the pull-ups reach them), then the part ACKs its address; a line held low names the wire |
+| 6 SDO, 7 CS on a dual-mode part | the part answers at the other address with SDO flipped (after the replug the strap needs); CS when the SPI id reads right |
+| 4, 5, 6, 7 for SPI | an id read that is neither 0x00 (CS not asserting) nor 0xFF (nothing drives MISO), as the drivers classify it |
+| 5 for UART (the part's TX) | checksum-valid bytes arrive; 4 (our TX into the part's RX) when the part answers a poll (MON-VER) |
+| 6 PPS | `pin count` sees one edge a second once the GNSS has a fix (`??` until then, never `NO`) |
+| 8 INT | edges at the data rate once the driver routes data-ready to it |
+| 9 XSHUT / RST | the part leaves the bus while the line is held low and comes back after |
+| 1 5V and 9 for a servo | the current rises when the pulses start (the servo holds its position) |
+
+- **For a bus with no part chosen** the list shows the bus's roles, the optional wires marked (I2C: 2, 3, 4, 5 always;
+  6, 7, 8, 9 only when the part has them).
+- **For a known part** each line names the breakout's own pin, from a table in proper with one entry per part and
+  breakout: the SEN0697's VCC GND SCL SDA INT1, the LSM6DSO32 breakout's bottom row (VIN GND SCL SDA DO CS I1, never
+  the top AUX row), the SDP810's bare pins (1 SCL, 2 VDD, 3 GND, 4 SDA, counted from the "1" mark), a GNSS module's
+  VCC GND TX RX PPS (its TX on our RX, wire 5), an SD module's 3V3 GND MOSI SCK MISO CS, a servo's brown red orange.
 - **The colours are the operator's own**: `cable colour wire=<n> name=<text>` keeps each wire's colour in NVS, and the
-  hint shows it beside the wire, so the screen speaks the colours of the cable on the bench.
-- **On the power page and after an ALERT** the hint comes back with the wire to check first.
-- **The console** prints the same hint: `wiring` (the selected bus or part) or `wiring part=<name>`.
+  list shows it after the wire, so the screen speaks the colours of the cable on the bench.
+- **A wire in the wrong place** shows as `NO` with the likely cause (SDA low: wire 4 on the wrong pin or the part
+  unpowered; 0xFF on SPI: wire 6 not on MISO), and the action waits.
+- **After an ALERT** the list comes back with the supply wires first.
+- **The console** prints the same list with its states: `wiring` (the selected bus or part) or `wiring part=<name>`;
+  `wiring confirm` stands for the push.
 
 **AUTO** tries the buses from the safest to the most invasive:
 
@@ -326,8 +350,8 @@ Three layers, from the action down to one pin. The display shows what runs, whic
 | `tune low=<hz> high=<hz>` | as the menu, within a range of clock steps |
 | `scan` | the I2C scan only, every address with its answer |
 | `status` | the part's current, the bus, the last verdict, USB or the battery and its volts |
-| `wiring part=<name>` | the wiring hint, as on the display (the selected bus or part without `part`) |
-| `cable colour wire=<n> name=<text>` | the colour of a J1 wire, kept in NVS for the hint; `cable` lists them |
+| `wiring part=<name>` | the wiring checklist with its states, as on the display (the selected bus or part without `part`); `wiring confirm` stands for the push |
+| `cable colour wire=<n> name=<text>` | the colour of a J1 wire, kept in NVS for the checklist; `cable` lists them |
 | `results` | the results kept on proper (the last 32), newest first, as result lines |
 | `trace on\|off` | log every bus transaction, in the shape `drivers::mock::MockBus` replays |
 
@@ -550,10 +574,10 @@ Each one is committed when it passes on the device.
 
 | # | milestone | done when |
 |---|---|---|
-| P1 | skeleton: the build, the display, the encoder and BOOT menu, the wiring hint for each bus and the cable's colours, the GCL console (`crates/gcl` shared with the firmware) | the menu turns, selects and goes back; `help` and `status` answer; the firmware's GCL cases still pass |
+| P1 | skeleton: the build, the display, the encoder and BOOT menu, the wiring checklist for each bus (the supply proven by the INA226) and the cable's colours, the GCL console (`crates/gcl` shared with the firmware) | the menu turns, selects and goes back; `help` and `status` answer; the firmware's GCL cases still pass |
 | P2 | power: the INA226 in the part's GND return, `power zero`, the ALERT, the 5 V sense | both supplies within 1 % of a meter; known loads read within 1 %: 330 Ohm on 3.3 V (10 mA), 33 Ohm on 5 V (150 mA), 3.3 kOhm (1 mA); a 22 Ohm load on 3.3 V (150 mA) trips the ALERT |
 | P3 | the pin layer | `pin set/get/pulse/pwm/count/measure/analog` on every wire, checked with a loop-back wire |
-| P4 | I2C probe and the `i2c` commands: the scan, the identification, the dual-mode straps, the I2C parts' wiring hints | every I2C part we own identified, both straps |
+| P4 | I2C probe and the `i2c` commands: the scan, the identification, the dual-mode straps, the I2C parts' checklists (lines high, the ACK) | every I2C part we own identified, both straps |
 | P5 | I2C validate: the drivers, the self-tests, the live views | PASS on known-good parts; a REJECT shown on a known-bad one |
 | P6 | SPI probe and validate and the `spi` commands (LSM6DSO32, SD card) | the LSM6DSO32 on SPI and I2C off one cable |
 | P7 | UART: GNSS probe and validate, the sky view, the `uart` commands | NEO-6M, NEO-M8N identified; safe boot flagged |
