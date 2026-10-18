@@ -1555,8 +1555,8 @@
 <rect x="150" y="850" width="270" height="120" rx="8" fill="#eaf2f8" stroke="#1f618d" stroke-width="1.4"/>
 <text x="285" y="870" font-size="12" text-anchor="middle" font-weight="bold" fill="#1f618d">battery (GNSS outdoors)</text>
 <text x="164" y="892" font-size="11" text-anchor="start" font-weight="normal" fill="#333">LiPo + → SW1 → pad BAT+ (net BAT)</text>
-<text x="164" y="909" font-size="11" text-anchor="start" font-weight="normal" fill="#333">BAT → R6 200 kΩ → BAT_SENSE → pad MTDI</text>
-<text x="164" y="926" font-size="11" text-anchor="start" font-weight="normal" fill="#333">BAT_SENSE → R7 200 kΩ and C5 100 nF → GND</text>
+<text x="164" y="909" font-size="11" text-anchor="start" font-weight="normal" fill="#333">BAT → R6 220 kΩ → BAT_SENSE → pad MTDI</text>
+<text x="164" y="926" font-size="11" text-anchor="start" font-weight="normal" fill="#333">BAT_SENSE → R7 220 kΩ and C5 100 nF → GND</text>
 <text x="164" y="950" font-size="10" text-anchor="start" font-weight="normal" fill="#555">LiPo − → pad BAT−; on the cell, J1-1 has no 5 V</text>
 <rect x="480" y="830" width="340" height="130" rx="10" fill="#eef8f0" stroke="#1e8449" stroke-width="2"/>
 <text x="670.0" y="892" font-size="14" text-anchor="middle" font-weight="bold" fill="#222">INA226 · 0x40 · R100</text>
