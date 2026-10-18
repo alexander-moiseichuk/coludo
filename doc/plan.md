@@ -113,7 +113,13 @@ Required hardware and the phased development roadmap. Architecture lives in
   - the GNSS: TMS-8 flies the NEO-M8N with the BT-580 antenna
     ([`benches/gnss-20261015`](benches/gnss-20261015/README.md)); still to run under open sky, from a cold
     power-up: the time to first fix and the altitude spread, and the 5x15 mm chip antenna (~3 g) beside it;
-  - a fractional `course_shift` never goes into a plan B config (7C): plan B shifts an integer.
+  - a fractional `course_shift` never goes into a plan B config (7C): plan B shifts an integer;
+  - a landing without the GNSS (the operator, 2026-10-17). Today a GNSS lost on the pad leaves the guidance at
+    tier 3: a heading from the launch point (the arm's, or the pad's last fix) toward the zone, flown on a heading
+    that only the GNSS track ever pulled onto north. The SITL with `--faults gnss@2` and a 20 s pad misses by
+    ~1.1 km (median of 20 seeds). It needs north from the magnetometer (first un-mirror the simulator's, above), then
+    dead reckoning from the pad: the filter's heading, the pitot's airspeed (or the polar's), and a wind (the last
+    estimate, or the operator's figure entered on the pad). The same SITL scenario measures it.
 - **Plan B firmware / toolchain (TMS-7C) — MicroPython `v1.29.0` OFFICIAL** (moved off `preview.414.g533a154c8a`
   on 2026-09-04; the full board suite is **57/57** on it, no delta). The repo `mpy-cross` is still
   `preview.417` and stays there deliberately: the contract between compiler and runtime is the **mpy
