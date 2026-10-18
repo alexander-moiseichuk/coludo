@@ -137,6 +137,39 @@ The boards, `7452e2c`, the measured IMU, a 40 s pad, an unknown pad heading:
 Every board run reached DONE. The warm start recovered GLIDING with the pad's bias as the filter's seed (`gyro 0 bias
 (-0.505, 0.174, 0.212) deg/s kept as the filter's seed`) and landed in the zone.
 
+## The re-check after the port review (2026-10-17, `2675b39`)
+
+The port review's fixes (the pad's launch point, the stall rule over an armed hold, the card commands' gates, the
+refusal of an off-clock bus, the probe's stage look, the re-zero window at DONE, the refused fins frame) flown again
+on the closing's ground.
+
+**SITL (`sitl_review_ab.csv`):** the closing matrix's 48 cells, flown by `7452e2c` and by `2675b39` built with the
+new `--profile sitl` (overflow traps on) under one harness: **48 of 48 identical**, no failure, no overflow trap. The
+medians moved from `sitl_closing.csv` for both builds alike (the harness's pad heading has had its own seed since):
+unknown vertical 55.1 m (8 of 15 in the zone), unknown 6-DoF 57.4 m (5 of 15), known vertical 49.1 m (5 of 9),
+known 6-DoF 74.8 m (4 of 9).
+
+**The boards (`hitl_runs_review.csv`)**, the closing's figures in brackets:
+
+| board | run | miss | aloft | burn: path min / most lean | control |
+|---|---|---|---|---|---|
+| taster | the filter, vertical | 90.3 m (33.5, in) | 95.6 s (88.6) | | 0 overruns, late at most 40 us (39) |
+| taster | the filter, 6-DoF | 68.1 m (84.4) | 65.0 s (64.7) | 89.6 / 0.6 deg (89.6 / 0.6) | 0 overruns, 54 us (50) |
+| taster | the filter, a panic mid-glide | 169.3 m (14.5, in) | 48.8 s (55.9) | | 0 overruns, 4 us (4); warm gate: recover gliding |
+| TMS-7F | the filter, vertical | 91.2 m (95.1) | 96.0 s (94.7) | | 0 overruns, 37 us (41) |
+| TMS-7F | the filter, 6-DoF | 69.9 m (83.7) | 65.6 s (65.5) | 89.8 / 0.3 deg (89.7 / 0.4) | 0 overruns, 31 us (33) |
+
+- No deviation that comes from the firmware: every run reached DONE, the boost repeats to a tenth of a degree, the
+  lateness within 5 us. The landings are one seed each (the taster's vertical went 33.5 -> 90 m, 7F's 95 -> 91 m).
+  The one flight-path change, the pad's launch point, acts only when the mission holds none, and every HITL run sets
+  one (a warm start restores it from the crumb). The panic run's miss sits in the reboot runs' spread (14.5 m at the
+  closing, 201 m on `bd01987`): the panic lands 1-6 s into the glide at random, and the rebuilt filter's first
+  seconds are a phase 7 item.
+- One harness fault: `--clean` ran before the sim's frames started, so the `hitl` channel sat unfed on the pad
+  through every `rm`, the board counted lapses and its attitude rows paused (7F, 357 old sessions: 384 s and 38,389
+  lapses; the taster 290 and 213, against 62 and 124 at the closing). Fixed in `49d07dc`: the re-flown taster
+  vertical counts 28 (87.8 m, 75.4 s, 47 us). No run has a row gap over 30 ms between BOOSTING and DONE.
+
 ## Caveats
 
 - The sim's separation jumps the attitude (sim_model begin_glide); `--no-attitude` hands the filter the truth for
@@ -161,3 +194,5 @@ Every board run reached DONE. The warm start recovered GLIDING with the pad's bi
 - `hitl_runs.csv`, `hitl_runs_final.csv`: the board flights, with the filter's free-running rows.
 - `sitl_closing.csv`: the closing matrix, `course_shift` 5 against 7.5, the pad heading unknown and known.
 - `hitl_runs_closing.csv`: the closing board runs on `7452e2c` beside the earlier ones, with the control timing.
+- `sitl_review_ab.csv`: the closing matrix flown by `7452e2c` and by `2675b39` with the overflow traps on.
+- `hitl_runs_review.csv`: the board runs on `2675b39`, and the taster's vertical again on the pad-fed harness.
