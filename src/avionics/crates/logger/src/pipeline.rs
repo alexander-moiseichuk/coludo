@@ -176,6 +176,14 @@ impl<F: Flash> Logger<F> {
         self.estimator.summary()
     }
 
+    /// Whether the logger has come to rest after its launch: still, and something moved since the launch (the
+    /// beacon's moment; a launch marked on a still bench lands only once it has moved and settled).
+    pub fn landed(&self) -> bool {
+        self.launch.launched().is_some_and(|launched| {
+            self.activity.still() && self.activity.last_motion().is_some_and(|motion| motion >= launched)
+        })
+    }
+
     /// The motion's first frame: the clock of [`Logger::summary`] (the launch's, once there is one).
     pub fn origin(&self) -> Option<u32> {
         self.estimator.origin()
@@ -218,9 +226,17 @@ impl<F: Flash> Logger<F> {
             }
         }
         if let Some(launched) = self.launch.launched() {
-            let quiet = self.activity.quiet(sample.frame);
+            // only the motion since the launch counts: a launch marked on a still bench (the console's) has none
+            // yet, and the stillness before it is no landing (operator's bench test, 2026-10-18: it completed 47 s
+            // after the mark, before the shake began)
+            let moved = self.activity.last_motion().filter(|&motion| motion >= launched);
+            if let Some(motion) = moved
+                && self.activity.still()
+            {
+                self.estimator.rested(motion);
+            }
+            let quiet = moved.map_or(0, |motion| sample.frame.wrapping_sub(motion));
             if complete(launched, sample.frame, quiet, self.period_us) {
-                self.estimator.rested(sample.frame.wrapping_sub(quiet));
                 self.stop(Event::Complete);
             }
         }
@@ -583,6 +599,59 @@ mod tests {
         // negative: a second stop changes nothing
         logger.stop(Event::Button);
         assert_eq!(logger.phase(), Phase::Stopped(Event::Complete));
+    }
+
+    #[test]
+    fn a_launch_marked_on_a_still_bench_waits_for_its_motion() {
+        // the operator's bench test of 2026-10-18 (boot 14): the launch marked while the logger lay still, the shake
+        // only later; it completed 47 s after the mark, from the stillness before it, and the shake went unrecorded
+        let mut logger = logger(64);
+        let pad = frames(12.0, PERIOD_US);
+        run(&mut logger, 1, pad, rest);
+        logger.force_launch();
+        let wait = frames(70.0, PERIOD_US);
+        run(&mut logger, pad + 1, wait, rest);
+        assert_eq!(
+            logger.phase(),
+            Phase::Flight,
+            "70 s still after the mark, nothing moved: no landing yet"
+        );
+        assert!(!logger.landed(), "no beacon before the motion");
+        let shake = frames(3.0, PERIOD_US);
+        let start = pad + wait + 1;
+        run(&mut logger, start, shake, |frame| {
+            let mut sample = rest(frame);
+            sample.imu[0] = ((frame % 40) as i16 - 20) * 300;
+            sample.imu[4] = ((frame % 64) as i16 - 32) * 400;
+            sample
+        });
+        run(&mut logger, start + shake, frames(4.0, PERIOD_US), rest);
+        assert!(!logger.landed(), "4 s calm is not yet still");
+        run(
+            &mut logger,
+            start + shake + frames(4.0, PERIOD_US),
+            frames(2.0, PERIOD_US),
+            rest,
+        );
+        assert!(logger.landed(), "still after the motion: the beacon's moment");
+        assert_eq!(logger.phase(), Phase::Flight);
+        run(
+            &mut logger,
+            start + shake + frames(6.0, PERIOD_US),
+            frames(55.0, PERIOD_US),
+            rest,
+        );
+        assert_eq!(
+            logger.phase(),
+            Phase::Stopped(Event::Complete),
+            "60 s after the last motion"
+        );
+        // the clock is the shake's (the first motion after the mark), the rest its end, the strapdown stopped there
+        let summary = logger.summary();
+        let rest_s = summary.rest_s.unwrap();
+        assert!((2.0..4.0).contains(&rest_s), "{summary:?}");
+        assert_eq!(summary.point.map(|point| point.stop), Some(crate::position::Stop::Rest));
+        assert!(summary.point.unwrap().seconds < rest_s + 6.0, "{summary:?}");
     }
 
     #[test]

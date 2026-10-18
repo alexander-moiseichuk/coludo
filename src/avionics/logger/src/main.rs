@@ -240,11 +240,11 @@ fn main() -> anyhow::Result<()> {
                 logger.sample(sample);
             }
             logger.tick(now_ms());
-            let landed = logger.phase() == Phase::Flight && logger.still();
+            let landed = logger.phase() == Phase::Flight && logger.landed();
             (logger.phase(), logger.take_flights(), logger.summary(), landed)
         };
-        // the beacon at the first stillness after a launch (5 s quiet), while the flight completes: a searcher
-        // finds it at once, not a minute and a silent cycle later
+        // the beacon at the first stillness after the launch's motion (5 s quiet), while the flight completes: a
+        // searcher finds it at once, not a minute and a silent cycle later
         if landed && !beacon.wanted() {
             log::info!("logger :: still after the launch: the beacon on");
             beacon.want(true);

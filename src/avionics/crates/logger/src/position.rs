@@ -51,6 +51,8 @@ pub enum Stop {
     GyroRail,
     /// [`TRACK_LIMIT_S`] passed with neither.
     Limit,
+    /// The logger came to rest after the launch with the strapdown still running (no ejection seen).
+    Rest,
 }
 
 /// Where the strapdown left the logger, metres from the pad: x and y along the logger's pad +x and +y projected onto
@@ -116,6 +118,7 @@ impl Summary {
         bytes[2] = match point.map(|point| point.stop) {
             Some(Stop::GyroRail) => 1,
             Some(Stop::Limit) => 2,
+            Some(Stop::Rest) => 3,
             _ => 0,
         };
         let values = [
@@ -152,6 +155,7 @@ impl Summary {
             stop: match bytes[2] {
                 1 => Stop::GyroRail,
                 2 => Stop::Limit,
+                3 => Stop::Rest,
                 _ => Stop::Ejection,
             },
             y_axis: flags & 1 << 4 != 0,
@@ -256,7 +260,9 @@ impl Estimator {
         let gyro = [3, 4, 5].map(|axis| f32::from(sample.imu[axis]) / COUNTS_PER_DPS);
         if self.track.is_none() {
             if self.point.is_none() {
-                if (moving || launched) && self.pad_weight > 0.0 {
+                // the first motion starts it, before a launch or after one marked on a still bench: the position is
+                // "since the active data began", and the pad's means stay fresh until then
+                if moving && self.pad_weight > 0.0 {
                     self.start(sample.frame, sample);
                 } else {
                     self.pad(&accel, &gyro, sample, gap);
@@ -398,11 +404,12 @@ impl Estimator {
         }
     }
 
-    /// The flight came to rest at `frame` (the first frame of the stillness that completed it).
+    /// The flight came to rest at `frame` (its last motion): the rest kept once, the strapdown stopped there if it
+    /// still ran (a bench flight, or a flight with no ejection seen), so it cannot drift on the ground.
     pub fn rested(&mut self, frame: u32) {
         self.rest.get_or_insert(frame);
         if self.track.is_some() {
-            self.finish(Stop::Limit);
+            self.finish(Stop::Rest);
         }
     }
 
@@ -413,9 +420,10 @@ impl Estimator {
 
     /// What the page shows.
     pub fn summary(&self) -> Summary {
+        // never before the origin: a rest taken from a frame before the motion began reads as the origin itself
         let since = |frame: u32| -> f32 {
             self.origin
-                .map_or(0.0, |origin| frame.wrapping_sub(origin) as f32 * self.period_s)
+                .map_or(0.0, |origin| frame.saturating_sub(origin) as f32 * self.period_s)
         };
         Summary {
             now_s: since(self.now),
@@ -692,6 +700,6 @@ mod tests {
         assert!((at - 10.0).abs() < 0.5, "{at}");
         assert!((summary.rest_s.unwrap() - 20.0).abs() < 0.01);
         // the track never met an ejection: stopped at the rest
-        assert_eq!(summary.point.map(|point| point.stop), Some(Stop::Limit));
+        assert_eq!(summary.point.map(|point| point.stop), Some(Stop::Rest));
     }
 }

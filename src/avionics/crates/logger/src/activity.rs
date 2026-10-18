@@ -123,6 +123,11 @@ impl Activity {
         self.still
     }
 
+    /// The last frame that moved, if any did.
+    pub fn last_motion(&self) -> Option<u32> {
+        self.last_motion
+    }
+
     /// Frames since the last motion at `frame` (since the first frame when nothing moved yet).
     pub fn quiet(&self, frame: u32) -> u32 {
         frame.wrapping_sub(self.last_motion.or(self.first).unwrap_or(frame))

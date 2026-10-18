@@ -38,6 +38,7 @@ pub fn page(title: &str, boot: u32, summary: &Summary, note: Option<&str>) -> St
                 Stop::Ejection => "the ejection",
                 Stop::GyroRail => "the gyro hit its rail (the attitude was lost)",
                 Stop::Limit => "the end of the strapdown",
+                Stop::Rest => "the rest after the landing (no ejection seen)",
             };
             let _ = write!(
                 page,
