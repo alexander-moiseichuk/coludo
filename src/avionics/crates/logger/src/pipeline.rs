@@ -273,6 +273,8 @@ impl<F: Flash> Logger<F> {
     /// The launch, from the console (a bench test of the flight path): as if confirmed at the latest frame.
     pub fn force_launch(&mut self) {
         if self.phase == Phase::Recording {
+            // the detector told too: the flight complete (60 s still) and the apogee follow its launch
+            self.launch.force(self.frame);
             self.launched_at(self.frame);
         }
     }
@@ -569,6 +571,11 @@ mod tests {
         run(&mut logger, 1, frames(2.0, PERIOD_US), rest);
         logger.force_launch();
         assert_eq!(logger.phase(), Phase::Flight);
+        assert_eq!(
+            logger.launched(),
+            Some(frames(2.0, PERIOD_US)),
+            "the detector knows the launch"
+        );
         run(&mut logger, frames(2.0, PERIOD_US) + 1, frames(1.0, PERIOD_US), rest);
         logger.force_complete();
         assert_eq!(logger.phase(), Phase::Stopped(Event::Complete));
@@ -576,5 +583,38 @@ mod tests {
         // negative: a second stop changes nothing
         logger.stop(Event::Button);
         assert_eq!(logger.phase(), Phase::Stopped(Event::Complete));
+    }
+
+    #[test]
+    fn a_console_launch_completes_by_itself_after_a_still_minute() {
+        // the bench flight: the launch from the console, a shake, then the logger lies still
+        let mut logger = logger(64);
+        let pad = frames(6.0, PERIOD_US);
+        run(&mut logger, 1, pad, rest);
+        logger.force_launch();
+        let shake = frames(3.0, PERIOD_US);
+        run(&mut logger, pad + 1, shake, |frame| {
+            let mut sample = rest(frame);
+            sample.imu[0] = ((frame % 40) as i16 - 20) * 300; // +-3 g back and forth
+            sample.imu[4] = ((frame % 64) as i16 - 32) * 400;
+            sample.pressure -= ((frame % 200) as i32) * 64;
+            sample
+        });
+        assert_eq!(logger.phase(), Phase::Flight);
+        run(&mut logger, pad + shake + 1, frames(59.0, PERIOD_US), rest);
+        assert_eq!(logger.phase(), Phase::Flight, "59 s still is not yet a landing");
+        run(
+            &mut logger,
+            pad + shake + frames(59.0, PERIOD_US) + 1,
+            frames(2.0, PERIOD_US),
+            rest,
+        );
+        assert_eq!(
+            logger.phase(),
+            Phase::Stopped(Event::Complete),
+            "60 s still completes it"
+        );
+        let summary = logger.summary();
+        assert!(summary.apogee.is_some() && summary.rest_s.is_some(), "{summary:?}");
     }
 }

@@ -244,6 +244,14 @@ impl Launch {
         self.launched
     }
 
+    /// A launch at `frame` from the console (a bench test of the flight path), as if confirmed there; a launch
+    /// already confirmed stays.
+    pub fn force(&mut self, frame: u32) {
+        self.launched.get_or_insert(frame);
+        self.run = None;
+        self.candidate = None;
+    }
+
     /// One frame; Some(the frame the 3 g began) on the frame that confirms the launch, once.
     pub fn observe(&mut self, sample: &Sample) -> Option<u32> {
         if self.launched.is_some() {

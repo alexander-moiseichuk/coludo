@@ -13,7 +13,8 @@ flight_plots.py read as they read the MicroPython logger's.
 A segment is `segment <boot> <number> <period_us> <mcu_ms>`, its rows `<ms>;<ax>;<ay>;<az>;<gx>;<gy>;<gz>;<pressure>;
 <temperature>`, its events `event <name> <ms>`, and `end <rows> <crc32>` (zlib's CRC-32 over the rows, each with its
 `\\n`). The console's text is not byte-exact (it turns `\\n` into `\\r\\n`, and a USB hub drops bytes), so every segment
-is checked, and one that fails is asked for again (`export <boot> <number>`).
+is checked, and one that fails, or never arrives (the closing `export :: <n> segments` counts them), is asked
+for again (`export <boot> <number>`).
 
 Consecutive segments of a boot go into one CLG3 file until it holds 12,000 records (~15 s at the full rate), as the old
 logger's segments held ~15 s. The CLG3 header's period is the millisecond the timestamps resolve (1 at 800 Hz); its
@@ -39,7 +40,7 @@ _LOG_LINE: re.Pattern = re.compile(r'^[EWIDV] \(\d+\) ')
 _RECORD: struct.Struct = struct.Struct('<I6hii')
 _HEADER: struct.Struct = struct.Struct('<4sHHHHII')
 _FILE_RECORDS: int = 12000
-_RETRIES: int = 5
+_RETRIES: int = 20  # behind the bench hub ~1 try in 3 of a full-rate segment came back whole (2026-10-18)
 _TIMEOUT_S: float = 120.0
 
 
@@ -182,7 +183,8 @@ def logger_port(port: str) -> Console:
     candidates = [port] if port else find_ports()
     for candidate in candidates:
         console = Console(candidate)
-        if 'status :: boot' in console.ask('status', 3.0):
+        # three tries: a reply can be lost on the way, as any line can
+        if any('status :: boot' in console.ask('status', 3.0) for _try in range(3)):
             return console
         console.close()
     raise SystemExit('no nose logger answered on %s -- name its port with --port' % (candidates or 'no port'))
@@ -190,7 +192,12 @@ def logger_port(port: str) -> Console:
 
 def pull(console: Console, boot: int, out: str) -> tuple:
     """`boot`'s segments read, checked and asked again where they failed; its CLG3 files and events written."""
-    segments, failed = parse_segments(console.ask('export %d' % boot))
+    text = console.ask('export %d' % boot)
+    segments, failed = parse_segments(text)
+    # a segment whose whole text the way lost never began: the closing count names it
+    total = re.search(r'^export :: (\d+) segments', text.replace('\r', ''), re.M)
+    if total:
+        failed += [number for number in range(int(total.group(1))) if number not in segments]
     for number in sorted(set(failed)):
         for _attempt in range(_RETRIES):
             again, _ = parse_segments(console.ask('export %d %d' % (boot, number)))
