@@ -9,6 +9,47 @@ It talks to nothing. No radio in flight, no link to the main board — a sandwic
 **ESP32-C6 SuperMini + LiPo + SEN0697**, recording from power-up to power-off and saving to flash as it
 goes. USB is the development and read-out path; the status LED is the liveness check.
 
+## The Rust logger (2026-10-18)
+
+The firmware is now Rust: [`src/avionics/logger`](../avionics/logger) (the C6 glue) over
+[`src/avionics/crates/logger`](../avionics/crates/logger) (everything that needs no hardware, tested on the host). The
+design is [`doc/specs/logger.md`](../../doc/specs/logger.md). The wiring below is unchanged. The MicroPython
+`main.py` stays as the fallback until the Rust logger has flown. What changed:
+
+- **800 Hz** (was 50): the BMI323's FIFO with each frame's sensor time, so a frame lost in a flash stall still costs
+  its period. The BMP581 at 100 Hz x4. The first rate measured on the bench: 800.55 Hz, 0 FIFO overflows.
+- **All of the free flash**: the 2.4 MB `log` partition after the app, a log of 4 KiB sectors (was the 1.94 MB
+  filesystem). Before a launch it is a ring, half of it erased ahead so a flight runs with no erase. Flights are never
+  erased; when the flash holds nothing but flights the logger does not record.
+- **Similar records skipped**: every frame while moving, delta-coded (~10 bytes); one a second while still, as before.
+  The 160 ms before the first moving frame are kept as well. About 4 minutes of motion fit.
+- **The same launch and stop rules**: 3 g held 0.3 s plus a 20 m climb within 5 s, then 60 s still or 10 min. The
+  2026-10-03 flight, replayed through the Rust rules, launches and ejects where flight.py found it.
+- **The beacon**: when the flight is complete the logger stops and beacons **`glider_logger`** (open, channel 9, the
+  highest power, 60 s on / 60 s off; the glider's captive portal at 192.168.4.1). Its page gives the position since
+  the launch in metres, from an on-board strapdown up to the ejection, plus the apogee, the descent and the rest. It
+  says plainly that the drift under the chute is not measured. A reset comes back to the beacon; **BOOT** records
+  again.
+- **The read-out** is text over the USB console, with no REPL and no file copy:
+  `python3 src/logger/pull.py -o launches/<date>/<airframe>/logger` writes the old `bBBBBB_sSSSS.bin` CLG3 files, and
+  `decode.py`, `flight.py` and `flight_plots.py` read them as before. Every segment is CRC-checked and asked for again
+  when the USB damaged it. Then `clean confirm` on the console.
+- **Flashing**: `PORT=/dev/ttyACMn src/avionics/logger/flash.sh <elf>` (build on cheeta:
+  `cd src/avionics/logger && cargo +nightly-2026-10-05 build --release`). Behind a USB hub the C6's own USB drops
+  long transfers, so flash.sh falls back to verified 16 KB pieces (slow but sure).
+- **The console** (`status`, `list`, `export`, `clean confirm`, `stop`, `start`, `beacon on|off`, `position`, and
+  `launch` / `land` for bench tests of the flight path) runs alongside the recording, so the old read-out-mode dance
+  is gone.
+
+| state | plain LED (GPIO15) | WS2812 (GPIO8) |
+|---|---|---|
+| recording | three long flashes, then a 0.5 s heartbeat | green, once a second |
+| in flight | the heartbeat | red, twice a second |
+| stopped | three short flashes, then solid | yellow, once a second; blue while the beacon is on the air |
+| no sensors | the heartbeat | red, long |
+
+The rest of this file describes the MicroPython logger, whose wiring and reasoning the Rust one keeps.
+
 ## The part
 
 **SEN0697** (DFRobot Fermion, *Gravity 3126*) carries three Bosch dice on one board:
