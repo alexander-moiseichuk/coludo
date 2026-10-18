@@ -15,8 +15,8 @@
 //!  * The limit is at least two tick periods: one late tick is jitter, not a stall, so a `stall_ms` below that
 //!    cannot restart a healthy board.
 //!  * A control thread that has never ticked is a failed bring-up, not a stall: the rule judges only one that has.
-//!  * Whether the board controls a flight is the caller's to say: armed, launched, in an airborne stage. Plan B
-//!    judged only while its flight task controlled the fins, so never on a passive flight.
+//!  * Whether the board controls a flight is the caller's to say: armed in an airborne stage, an operator's bench hold
+//!    included (plan B's: its flight task PID-engaged, armed with a control stage's setpoint, which a hold is too).
 
 /// How many tick periods the limit is at least: one late tick is jitter, two missed ones are not.
 const TICKS_OF_JITTER: f32 = 2.0;
@@ -65,7 +65,7 @@ impl Stall {
     ///   `ticked`.
     /// * `ticked` - whether a tick has stored `last_tick_ms` this boot (`last_tick_ms` means nothing before), loaded
     ///   first.
-    /// * `controlling` - whether the board controls a flight now: armed, launched and in an airborne stage.
+    /// * `controlling` - whether the board controls a flight now: armed and in an airborne stage (a bench hold too).
     ///
     /// Returns true for a stall, which restarts the board; false otherwise, a `now_ms` read before `last_tick_ms`
     /// included.
