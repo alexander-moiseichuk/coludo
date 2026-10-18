@@ -23,6 +23,7 @@ the gyro's +/-2000 dps range.
 """
 
 import argparse
+import bisect
 import csv
 import itertools
 import math
@@ -48,8 +49,8 @@ _STILL_S: float = 2.0           # for this long
 _EJECTION_G: float = 3.0        # the first shock this size a second after burnout is the ejection charge
 _GYRO_RAIL_DPS: float = 1999.0  # BMI323 full scale is +/-2000 dps
 _TOUCHDOWN_M: float = 0.5       # touchdown: back within this of the elevation it comes to rest at
-_MEDIAN: int = 5                # samples in the spike filter on the baro height (an impact glitches it)
-_APOGEE_MEDIAN: int = 25        # ~0.5 s: the baro apogee is read from this smoothing, never one sample
+_MEDIAN_S: float = 0.1          # the spike filter on the baro height (an impact glitches it): 5 samples at 50 Hz
+_APOGEE_MEDIAN_S: float = 0.5   # the baro apogee is read from this smoothing, never one sample: 25 at 50 Hz
 _RATE_S: float = 2.0            # descent-rate regression window
 _BAND_S: float = 10.0           # descent reported per slice of this length
 _DRAG_MIN_MS: float = 30.0      # the drag constant is fitted from coast samples faster than this
@@ -270,13 +271,36 @@ def _at_travel(track: list, metres: float):
 
 
 def _median_filter(values: list, width: int) -> list:
-    """Running median over `width` samples (None-tolerant), centred."""
+    """
+    Running median over `width` samples (None-tolerant), centred.
+
+    A sorted window slides along (bisect in, bisect out), so an 800 Hz flight's 400-sample apogee window costs a
+    list move per sample rather than a sort.
+    """
     half = width // 2
+    window = sorted(v for v in values[:half] if v is not None)
     out = []
     for index in range(len(values)):
-        window = [v for v in values[max(0, index - half):index + half + 1] if v is not None]
-        out.append(statistics.median(window) if window else None)
+        entering = index + half
+        if entering < len(values) and values[entering] is not None:
+            bisect.insort(window, values[entering])
+        leaving = index - half - 1
+        if leaving >= 0 and values[leaving] is not None:
+            del window[bisect.bisect_left(window, values[leaving])]
+        size = len(window)
+        if not size:
+            out.append(None)
+        elif size % 2:
+            out.append(window[size // 2])
+        else:
+            out.append((window[size // 2 - 1] + window[size // 2]) / 2.0)
     return out
+
+
+def _samples_in(samples: list, seconds: float) -> int:
+    """How many samples span `seconds` at the flight's typical spacing (its median step), at least one."""
+    steps = [b.t - a.t for a, b in zip(samples, samples[1:]) if b.t > a.t]
+    return max(1, round(seconds / statistics.median(steps))) if steps else 1
 
 
 def _slope(points: list) -> float:
@@ -353,14 +377,14 @@ def analyse(samples: list, mass: float = None, propellant: float = None) -> dict
     inertial_apogee = (last[1] + climbing ** 2 / (2.0 * _GRAVITY), last[0] + climbing / _GRAVITY)
 
     heights = [s.height for s in samples]
-    smooth = _median_filter(heights, _APOGEE_MEDIAN)
+    smooth = _median_filter(heights, _samples_in(samples, _APOGEE_MEDIAN_S))
     window = [i for i in range(burnout, len(samples)) if samples[i].t <= samples[ejection].t + 5.0
               and smooth[i] is not None]
     top = max(window, key=lambda i: smooth[i])
     rest = _rest(samples, ejection)
     elevation = statistics.median(s.height for s in samples[rest:]
                                   if s.height is not None and s.t <= samples[rest].t + _STILL_S)
-    filtered = _median_filter(heights, _MEDIAN)
+    filtered = _median_filter(heights, _samples_in(samples, _MEDIAN_S))
     above = [i for i in range(ejection, rest) if filtered[i] is not None and
              filtered[i] > elevation + _TOUCHDOWN_M]
     touchdown = above[-1] + 1
