@@ -11,9 +11,9 @@
 //! tested on the host; this file only moves bytes.
 //!
 //! At the first stillness after a launch the beacon comes up (crate::radio); after the completed flight the logger
-//! stops and saves its page (crate::settings), the beacon on. A reset
-//! comes back to the beacon, recording nothing, until BOOT is pressed: BOOT while stopped records again (a restart),
-//! BOOT while recording stops.
+//! stops and saves its page (crate::settings), the beacon on. A software reset (a panic, a watchdog, the USB reset of
+//! a read-out) comes back to the beacon, recording nothing; the power switch cycled records again (the next glider's
+//! flight). BOOT while stopped records again (a restart), BOOT while recording stops.
 
 mod console;
 mod led;
@@ -122,13 +122,28 @@ fn main() -> anyhow::Result<()> {
     let nvs = EspDefaultNvsPartition::take()?;
     let settings = Settings::open(nvs.clone())?;
     let boot = settings.next_boot();
-    let beaconing = settings.beacon();
+    // a completed flight beacons across a software reset (a panic, a watchdog, the USB reset of a read-out), but the
+    // power switch cycled records again: the next glider's flight (operator 2026-10-18, as the old logger's RTC flag)
+    // SAFETY: a plain query of why the chip booted.
+    let reason = unsafe { esp_idf_svc::sys::esp_reset_reason() };
+    let powered_up = matches!(
+        reason,
+        esp_idf_svc::sys::esp_reset_reason_t_ESP_RST_POWERON
+            | esp_idf_svc::sys::esp_reset_reason_t_ESP_RST_BROWNOUT
+            | esp_idf_svc::sys::esp_reset_reason_t_ESP_RST_PWR_GLITCH
+    );
+    let beaconing = settings.beacon() && !powered_up;
+    if settings.beacon() && powered_up {
+        settings.set_beacon(false);
+        log::info!("logger :: powered up after a completed flight: recording again (the flight stays protected)");
+    }
     let partition = Partition::find()?;
     let address = partition.address();
     let store = Store::scan(partition, settings.flights())
         .map_err(|error| anyhow::anyhow!("the log partition's scan: {error}"))?;
     log::info!(
-        "logger :: boot {boot}: the log partition at {address:#x}, {} sectors, {} erased, {} protected, {} flights{}",
+        "logger :: boot {boot} (reset reason {reason}): the log partition at {address:#x}, {} sectors, {} erased, {} \
+         protected, {} flights{}",
         store.slots().len(),
         store.erased(),
         store.protected(),

@@ -29,8 +29,8 @@ design is [`doc/specs/logger.md`](../../doc/specs/logger.md). The wiring below i
   channel 9, the highest power; on for its first 5 minutes, then 60 s on / 60 s off; the glider's captive portal at
   192.168.4.1), and 60 s still completes the flight and stops the recording. Its page gives the position since
   the launch in metres, from an on-board strapdown up to the ejection, plus the apogee, the descent and the rest. It
-  says plainly that the drift under the chute is not measured. A reset comes back to the beacon; **BOOT** records
-  again.
+  says plainly that the drift under the chute is not measured. A software reset (or plugging USB in for the read-out)
+  comes back to the beacon; **switching the power off and on records again** (the next glider), as does **BOOT**.
 - **The read-out** is text over the USB console, with no REPL and no file copy:
   `python3 src/logger/pull.py -o launches/<date>/<airframe>/logger` writes the old `bBBBBB_sSSSS.bin` CLG3 files, and
   `decode.py`, `flight.py` and `flight_plots.py` read them as before. Every segment is CRC-checked and asked for again

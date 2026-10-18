@@ -5,7 +5,8 @@
 //!
 //! - `boot`: the boot number, +1 every boot (each sector's header names it);
 //! - `flights`: the protected flights, (boot, first sequence) as two little-endian u32 each;
-//! - `beacon`: 1 after a completed flight: the next boot beacons and records nothing until BOOT;
+//! - `beacon`: 1 after a completed flight: a boot after a software reset beacons and records nothing until BOOT, a
+//!   power-up clears it and records (main.rs);
 //! - `summary`: the flight's page (crates/logger `Summary::to_bytes`), so the beacon's page outlives a reset.
 
 use esp_idf_svc::nvs::{EspDefaultNvs, EspDefaultNvsPartition};

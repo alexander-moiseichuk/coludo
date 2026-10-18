@@ -130,8 +130,11 @@ the highest TX power (IDF's 84 quarter-dBm, clamped to the C6's maximum). It sta
 then cycles 60 s on, 60 s silent, and it stays on while a phone is connected. When the flight is complete (60 s
 still) recording stops; the beacon goes on. The operator's bench test (2026-10-18) is why it does not wait for the
 complete minute: raised only then, and at once on a 60/60 cycle, it took minutes to find. It uses the glider's portal (`crates/beacon` `esp`): 192.168.4.1, every
-DNS name answered, every path redirected. A reset keeps it: NVS records "stopped after a flight". The logger then
-boots straight back to the beacon and does not record until BOOT is pressed.
+DNS name answered, every path redirected. A software reset keeps it (a panic, a watchdog, the USB reset of a read-out): NVS records "stopped after a
+flight", and such a boot goes straight back to the beacon and records nothing until BOOT. **Cycling the power switch
+records again**, the completed flight protected, so the next glider's flight is recorded (the operator, 2026-10-18;
+the old logger did the same with its RTC flag). The boot's reset reason tells the two apart: power-on, brownout and
+power glitch record, every other reason beacons.
 
 **The position since the launch, in metres.** The IMU sees the flight only until its attitude is lost, and the
 estimate says so:
