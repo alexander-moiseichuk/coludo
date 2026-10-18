@@ -125,9 +125,11 @@ allows joins of up to the 1 s heartbeat at any period, and the median windows ar
 
 ## The beacon and its page
 
-When the flight is complete, recording stops and the beacon comes up: SSID **`glider_logger`**, open, **channel 9**,
-the highest TX power (IDF's 84 quarter-dBm, clamped to the C6's maximum). It is on for 60 s, then silent for 60 s,
-and it stays on while a phone is connected. It uses the glider's portal (`crates/beacon` `esp`): 192.168.4.1, every
+At the first stillness after a launch (5 s quiet) the beacon comes up: SSID **`glider_logger`**, open, **channel 9**,
+the highest TX power (IDF's 84 quarter-dBm, clamped to the C6's maximum). It stays on the air for its first 5 minutes,
+then cycles 60 s on, 60 s silent, and it stays on while a phone is connected. When the flight is complete (60 s
+still) recording stops; the beacon goes on. The operator's bench test (2026-10-18) is why it does not wait for the
+complete minute: raised only then, and at once on a 60/60 cycle, it took minutes to find. It uses the glider's portal (`crates/beacon` `esp`): 192.168.4.1, every
 DNS name answered, every path redirected. A reset keeps it: NVS records "stopped after a flight". The logger then
 boots straight back to the beacon and does not record until BOOT is pressed.
 

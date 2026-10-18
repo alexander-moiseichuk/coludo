@@ -25,8 +25,9 @@ design is [`doc/specs/logger.md`](../../doc/specs/logger.md). The wiring below i
   The 160 ms before the first moving frame are kept as well. About 4 minutes of motion fit.
 - **The same launch and stop rules**: 3 g held 0.3 s plus a 20 m climb within 5 s, then 60 s still or 10 min. The
   2026-10-03 flight, replayed through the Rust rules, launches and ejects where flight.py found it.
-- **The beacon**: when the flight is complete the logger stops and beacons **`glider_logger`** (open, channel 9, the
-  highest power, 60 s on / 60 s off; the glider's captive portal at 192.168.4.1). Its page gives the position since
+- **The beacon**: at the first stillness after a launch (5 s quiet) the logger beacons **`glider_logger`** (open,
+  channel 9, the highest power; on for its first 5 minutes, then 60 s on / 60 s off; the glider's captive portal at
+  192.168.4.1), and 60 s still completes the flight and stops the recording. Its page gives the position since
   the launch in metres, from an on-board strapdown up to the ejection, plus the apogee, the descent and the rest. It
   says plainly that the drift under the chute is not measured. A reset comes back to the beacon; **BOOT** records
   again.

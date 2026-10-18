@@ -10,7 +10,8 @@
 //! (crate::console), the beacon (crate::radio), the task watchdog. Everything the logger decides is in the crate and
 //! tested on the host; this file only moves bytes.
 //!
-//! After a completed flight the logger stops, saves its page (crate::settings) and beacons `glider_logger`. A reset
+//! At the first stillness after a launch the beacon comes up (crate::radio); after the completed flight the logger
+//! stops and saves its page (crate::settings), the beacon on. A reset
 //! comes back to the beacon, recording nothing, until BOOT is pressed: BOOT while stopped records again (a restart),
 //! BOOT while recording stops.
 
@@ -233,14 +234,21 @@ fn main() -> anyhow::Result<()> {
                 }
             }
         }
-        let (phase, flights, summary) = {
+        let (phase, flights, summary, landed) = {
             let mut logger = shared.lock().unwrap_or_else(PoisonError::into_inner);
             for sample in batch.drain(..) {
                 logger.sample(sample);
             }
             logger.tick(now_ms());
-            (logger.phase(), logger.take_flights(), logger.summary())
+            let landed = logger.phase() == Phase::Flight && logger.still();
+            (logger.phase(), logger.take_flights(), logger.summary(), landed)
         };
+        // the beacon at the first stillness after a launch (5 s quiet), while the flight completes: a searcher
+        // finds it at once, not a minute and a silent cycle later
+        if landed && !beacon.wanted() {
+            log::info!("logger :: still after the launch: the beacon on");
+            beacon.want(true);
+        }
         if let Some(flights) = flights {
             settings
                 .lock()

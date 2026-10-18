@@ -2,7 +2,9 @@
 //!
 //! The beacon after the flight (doc/specs/logger.md "The beacon and its page"): an open access point
 //! **`glider_logger`** on **channel 9** at the highest TX power (crates/beacon `esp` clamps 21 dBm to the C6's
-//! ceiling), on the air 60 s, silent 60 s, and kept on while a phone is joined. It is the glider's captive portal:
+//! ceiling). It comes up at the first stillness after a launch (main.rs), stays on the air its first 5 minutes, then
+//! 60 s on, 60 s silent, and is kept on while a phone is joined: the operator's bench test (2026-10-18) took minutes
+//! to find it when it waited for the flight's complete minute and then ran 60/60 at once. It is the glider's captive portal:
 //! 192.168.4.1, every DNS name answered with it, every path redirected to the page (crates/logger `page`).
 //!
 //! The Wi-Fi driver is made the first time the beacon goes on: a logger that never flew never starts its radio.
@@ -32,6 +34,9 @@ const POWER_DBM: u8 = 21;
 const ON_S: u32 = 60;
 const OFF_S: u32 = 60;
 
+/// The first stretch on the air, seconds: the searcher's best chance, before the cycle saves the battery.
+const FIRST_ON_S: u32 = 300;
+
 /// The DNS responder's priority: below the sampling loop.
 const DNS_PRIORITY: u8 = 2;
 
@@ -50,6 +55,8 @@ pub struct Beacon {
     shown: Shown,
     /// Wanted on (its cycle runs).
     wanted: bool,
+    /// In its first stretch on the air ([`FIRST_ON_S`]).
+    first: bool,
     /// On the air now.
     on: bool,
     /// When it last went on the air, or silent.
@@ -71,6 +78,7 @@ impl Beacon {
             server: None,
             shown,
             wanted: false,
+            first: false,
             on: false,
             since: Instant::now(),
         }
@@ -92,6 +100,7 @@ impl Beacon {
     pub fn want(&mut self, on: bool) {
         if on && !self.wanted {
             self.wanted = true;
+            self.first = true;
             self.start();
         } else if !on && self.wanted {
             self.wanted = false;
@@ -101,19 +110,26 @@ impl Beacon {
         }
     }
 
+    /// Whether it is wanted on (its cycle runs).
+    pub fn wanted(&self) -> bool {
+        self.wanted
+    }
+
     /// Whether it is on the air now.
     pub fn on_air(&self) -> bool {
         self.on
     }
 
-    /// The cycle, called from the sampling loop: silent after [`ON_S`] unless a phone is joined, on again after
-    /// [`OFF_S`].
+    /// The cycle, called from the sampling loop: silent after [`ON_S`] ([`FIRST_ON_S`] the first time) unless a
+    /// phone is joined, on again after [`OFF_S`].
     pub fn step(&mut self) {
         if !self.wanted {
             return;
         }
         let elapsed = self.since.elapsed().as_secs();
-        if self.on && elapsed >= u64::from(ON_S) && !self.phone_joined() {
+        let on_for = if self.first { FIRST_ON_S } else { ON_S };
+        if self.on && elapsed >= u64::from(on_for) && !self.phone_joined() {
+            self.first = false;
             self.stop("silent for its cycle");
         } else if !self.on && elapsed >= u64::from(OFF_S) {
             self.start();
@@ -134,7 +150,10 @@ impl Beacon {
         match self.bring_up() {
             Ok(()) => {
                 self.on = true;
-                log::info!("beacon :: {SSID} on channel {CHANNEL}, on {ON_S} s / silent {OFF_S} s");
+                log::info!(
+                    "beacon :: {SSID} on channel {CHANNEL}, on {} s, then {ON_S} s on / {OFF_S} s silent",
+                    if self.first { FIRST_ON_S } else { ON_S }
+                );
             }
             // tried again after the silence, as if it had run: one that never starts must not spin
             Err(error) => log::warn!("beacon :: {SSID} did not start: {error}"),
