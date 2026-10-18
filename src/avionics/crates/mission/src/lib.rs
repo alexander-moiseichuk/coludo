@@ -296,9 +296,11 @@ impl Mission {
 
     /// Pins the live GNSS `fix` as the launch point (mission.py `freeze_launch`) at arm, the last moment the board is
     /// known to be on the pad: mid-flight the fix can drop, and the launch point must not drop with it. Plan B froze
-    /// again at BOOSTING entry; here only the warm-start crumb's identity does (firmware warm.rs), since an arm in
-    /// SETTING needs a launch point (the mission probe) and so always pins one first. An operator-set position always wins, and with no fix nothing changes. In memory only,
-    /// as plan B's: the pinned point is the operator's from here, so a later freeze keeps it.
+    /// again at BOOSTING entry; here the warm-start crumb's identity does (firmware warm.rs), and the flight loop
+    /// keeps the last fix it saw in SETTING (controller `Pad`): the arm reads the fix again when it commits, seconds
+    /// after its probe found one, and a fix stale at that instant pins nothing. An operator-set position always wins,
+    /// and with no fix nothing changes. In memory only, as plan B's: the pinned point is the operator's from here, so a
+    /// later freeze keeps it.
     ///
     /// Returns the point pinned, None when nothing changed.
     pub fn freeze_launch(&mut self, fix: Option<Position>) -> Option<Position> {
