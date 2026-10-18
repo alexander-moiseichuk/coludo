@@ -95,6 +95,77 @@ pub struct Summary {
     pub height: Option<f32>,
 }
 
+/// The bytes of a [`Summary`] kept across a reset (the firmware's NVS): a version, the flags, the stop, ten f32.
+pub const SUMMARY_BYTES: usize = 3 + 10 * 4;
+
+/// The version of [`Summary::to_bytes`].
+const SUMMARY_VERSION: u8 = 1;
+
+impl Summary {
+    /// The summary as bytes, kept across a reset so the beacon's page outlives one.
+    pub fn to_bytes(&self) -> [u8; SUMMARY_BYTES] {
+        let mut bytes = [0u8; SUMMARY_BYTES];
+        bytes[0] = SUMMARY_VERSION;
+        let point = self.point;
+        let flags = u8::from(point.is_some())
+            | u8::from(self.apogee.is_some()) << 1
+            | u8::from(self.rest_s.is_some()) << 2
+            | u8::from(self.height.is_some()) << 3
+            | u8::from(point.is_some_and(|point| point.y_axis)) << 4;
+        bytes[1] = flags;
+        bytes[2] = match point.map(|point| point.stop) {
+            Some(Stop::GyroRail) => 1,
+            Some(Stop::Limit) => 2,
+            _ => 0,
+        };
+        let values = [
+            self.now_s,
+            point.map_or(0.0, |point| point.seconds),
+            point.map_or(0.0, |point| point.forward),
+            point.map_or(0.0, |point| point.left),
+            point.map_or(0.0, |point| point.up),
+            point.map_or(0.0, |point| point.climbing),
+            self.apogee.map_or(0.0, |(height, _)| height),
+            self.apogee.map_or(0.0, |(_, at)| at),
+            self.rest_s.unwrap_or(0.0),
+            self.height.unwrap_or(0.0),
+        ];
+        for (index, value) in values.iter().enumerate() {
+            bytes[3 + 4 * index..7 + 4 * index].copy_from_slice(&value.to_le_bytes());
+        }
+        bytes
+    }
+
+    /// A summary [`Summary::to_bytes`] wrote; None for bytes of another size or version.
+    pub fn from_bytes(bytes: &[u8]) -> Option<Summary> {
+        if bytes.len() != SUMMARY_BYTES || bytes[0] != SUMMARY_VERSION {
+            return None;
+        }
+        let flags = bytes[1];
+        let value = |index: usize| f32::from_le_bytes(bytes[3 + 4 * index..7 + 4 * index].try_into().unwrap_or([0; 4]));
+        let point = (flags & 1 != 0).then(|| Point {
+            seconds: value(1),
+            forward: value(2),
+            left: value(3),
+            up: value(4),
+            climbing: value(5),
+            stop: match bytes[2] {
+                1 => Stop::GyroRail,
+                2 => Stop::Limit,
+                _ => Stop::Ejection,
+            },
+            y_axis: flags & 1 << 4 != 0,
+        });
+        Some(Summary {
+            now_s: value(0),
+            point,
+            apogee: (flags & 1 << 1 != 0).then(|| (value(6), value(7))),
+            rest_s: (flags & 1 << 2 != 0).then(|| value(8)),
+            height: (flags & 1 << 3 != 0).then(|| value(9)),
+        })
+    }
+}
+
 /// The strapdown's state.
 #[derive(Clone, Copy, Debug)]
 struct Track {
@@ -566,6 +637,35 @@ mod tests {
             true,
         );
         assert_eq!(estimator.summary().point.map(|point| point.stop), Some(Stop::GyroRail));
+    }
+
+    #[test]
+    fn a_summary_survives_a_reset_as_bytes() {
+        let summary = Summary {
+            now_s: 300.5,
+            point: Some(Point {
+                seconds: 8.5,
+                forward: -104.9,
+                left: 129.3,
+                up: 463.6,
+                climbing: 4.6,
+                stop: Stop::GyroRail,
+                y_axis: true,
+            }),
+            apogee: Some((479.3, 9.66)),
+            rest_s: Some(77.9),
+            height: None,
+        };
+        assert_eq!(Summary::from_bytes(&summary.to_bytes()), Some(summary));
+        assert_eq!(
+            Summary::from_bytes(&Summary::default().to_bytes()),
+            Some(Summary::default())
+        );
+        // negative: another size or version
+        assert_eq!(Summary::from_bytes(&summary.to_bytes()[1..]), None);
+        let mut newer = summary.to_bytes();
+        newer[0] = 2;
+        assert_eq!(Summary::from_bytes(&newer), None);
     }
 
     #[test]

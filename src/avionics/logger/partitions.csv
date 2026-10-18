@@ -1,0 +1,10 @@
+# Coludo project, copyright under MIT license, Alexander Moiseichuk
+#
+# The SuperMini's 4 MB flash (doc/specs/logger.md "The store"): the app's slot sized to its image with margin, and the
+# rest of the flash the `log` partition the records go to (a data partition of a custom subtype, 0x40).
+#
+# Name,   Type, SubType, Offset,   Size
+nvs,      data, nvs,     0x9000,   0x6000
+phy_init, data, phy,     0xf000,   0x1000
+factory,  app,  factory, 0x10000,  0x180000
+log,      data, 0x40,    0x190000, 0x270000

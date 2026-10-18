@@ -33,8 +33,9 @@ The host's end is `src/logger/pull.py`. The MicroPython `main.py` stays in the t
 - **The bus.** The I2C FIFO burst moves 12 bytes a frame. At 800 Hz that is about 30 % of a 400 kHz bus, barometer
   included. 1600 Hz would be about 55 %, and 3200 Hz does not fit.
 - **The stalls.** The C6 has one core. A flash program or erase stops it: 4 KiB erases take 13-45 ms typically, and
-  hundreds of ms at the rated worst. The BMI323 FIFO (2 KiB, 170 frames) covers **212 ms at 800 Hz**, and only
-  106 ms at 1600 Hz.
+  hundreds of ms at the rated worst. The BMI323 FIFO (2 KiB; 146 frames of accel, gyro and the sensor time) covers
+  **182 ms at 800 Hz**, and only 91 ms at 1600 Hz. The sensor time in each frame advances the frame index, so a
+  frame the FIFO lost still costs its period, and the timeline stays the sensor's.
 - **The old format.** A CLG3 record carries a millisecond timestamp. At 800 Hz (1.25 ms) every record still gets a
   timestamp of its own, so the old tools read the data as they are. At 1600 Hz two records would share one.
 
@@ -65,15 +66,15 @@ The partition table (`src/avionics/logger/partitions.csv`) has the app's slot si
 `log` data partition from there to the end of the 4 MB flash. The partition is a log of 4 KiB sectors (one NOR erase
 unit each), written in order of a sequence number that grows across boots.
 
-- **The sector header** (48 bytes): magic `CLG5`, layout version, a protected byte (outside the CRC, so it can be
-  programmed 0xFF -> 0x00 after the sector is written), the sequence number, the boot, the frame period in us, the
-  first frame's index, the MCU clock in ms, a **keyframe** (the six IMU words, the pressure, the temperature),
-  CRC-32. Each sector decodes on its own.
-- **Chunks** after the header: a length byte (1-250), the records, then a CRC-16. One chunk is one flash write,
+- **The sector header** (56 bytes, `crates/logger/src/sector.rs`): magic `CLG5`, layout version, a protected byte
+  (outside the CRC, so it can be programmed 0xFF -> 0x00 after the sector is written), the sequence number, the boot,
+  the frame period in us, the MCU clock at the boot's frame 0 and at the sector's opening (ms), a **keyframe** (its
+  frame index, the six IMU words, the pressure, the temperature), CRC-32. Each sector decodes on its own.
+- **Chunks** after the header: a length byte (1-250), the records, then a CRC-32. One chunk is one flash write,
   flushed when it fills or 0.5 s after its first record. A power cut tears at most the last chunk, and a reader
   stops at the first chunk that does not check out.
-- **The scan** at boot reads every sector header and finds each sector's end. A sector is reused only after a
-  read-back proves it all 0xFF; a torn erase is erased again.
+- **The scan** at boot reads every sector header. A sector is reused only after a read-back proves it all 0xFF; a
+  torn header or a torn erase is foreign, and erased first.
 - **The ring before a launch.** The eraser keeps a reserve erased ahead of the writer: half of the unprotected
   sectors. It erases one sector per 10 ms tick, and only while the logger is still, so a flight normally runs with
   no erase at all. Space comes from the oldest unprotected sector. In the rare case the reserve runs out in motion,
@@ -107,10 +108,11 @@ cross-check, as the old segments did.
 The console (`export`) prints a boot's sectors as text. Each sector is one segment, in the old CLG3 terms:
 
 ```
-segment <boot> <segment> <period_us> <mcu_ms> <count>
+segment <boot> <segment> <period_us> <mcu_ms>
 <ms>;<ax>;<ay>;<az>;<gx>;<gy>;<gz>;<pressure>;<temperature>
 ...
-end <crc32>
+event <name> <ms>
+end <count> <crc32>
 ```
 
 Each row is one old 24-byte record, `<I6hii`, in decimal: the millisecond timestamp, the raw IMU counts, and the raw

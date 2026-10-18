@@ -9,8 +9,9 @@ use std::fmt::Write as _;
 
 use crate::position::{Stop, Summary};
 
-/// The page for boot `boot`'s `summary`, named `title` (the access point's name).
-pub fn page(title: &str, boot: u32, summary: &Summary) -> String {
+/// The page for boot `boot`'s `summary`, named `title` (the access point's name), with a `note` under the title
+/// (the firmware's: a summary read back after a reset).
+pub fn page(title: &str, boot: u32, summary: &Summary, note: Option<&str>) -> String {
     let mut page = String::with_capacity(2048);
     let _ = write!(
         page,
@@ -20,6 +21,9 @@ pub fn page(title: &str, boot: u32, summary: &Summary) -> String {
          h2{{margin:20px 0 6px}}</style></head><body><h1>{title}</h1><p>boot {boot}",
         title = escape(title)
     );
+    if let Some(note) = note {
+        let _ = write!(page, " (<i>{}</i>)", escape(note));
+    }
     if summary.apogee.is_some() || summary.point.is_some() {
         let _ = write!(page, ", the launch {:.0} s ago", summary.now_s);
     } else {
@@ -112,10 +116,10 @@ mod tests {
             rest_s: Some(77.9),
             height: Some(-1.7),
         };
-        let shown = page("glider_logger", 12, &summary);
+        let shown = page("glider_logger", 12, &summary, Some("read back after a reset"));
         for part in [
             "<title>glider_logger</title>",
-            "boot 12, the launch 300 s ago",
+            "boot 12 (<i>read back after a reset</i>), the launch 300 s ago",
             "At the ejection, 8.5 s after the launch: <b>463 m up, 166 m from the pad</b>: 150 m along the \
              logger's +x as it lay on the pad, -71 m to its left (its +y); climbing 4.4 m/s.",
             "not measured",
@@ -130,7 +134,7 @@ mod tests {
 
     #[test]
     fn an_empty_flight_says_so() {
-        let shown = page("<x>", 3, &Summary::default());
+        let shown = page("<x>", 3, &Summary::default(), None);
         assert!(shown.contains("no launch seen") && shown.contains("no strapdown") && shown.contains("no apogee"));
         assert!(!shown.contains("Descent") && !shown.contains("Ground"));
         assert!(shown.contains("&lt;x&gt;"));

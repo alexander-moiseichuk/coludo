@@ -1,0 +1,23 @@
+[package]
+name = "nose_logger"
+description = "The TMS-7 nose logger in Rust (doc/specs/logger.md): an ESP32-C6 SuperMini + SEN0697 recording at 800 Hz into its own flash, its beacon after the flight"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "nose_logger"
+path = "src/main.rs"
+harness = false
+
+[dependencies]
+logger.workspace = true
+flash_ring.workspace = true  # the Flash trait the partition implements
+beacon = { workspace = true, features = ["esp"] }  # the glider's captive portal: the access point, DNS, the page server
+esp-idf-svc.workspace = true
+anyhow.workspace = true
+log.workspace = true
+
+[build-dependencies]
+embuild.workspace = true

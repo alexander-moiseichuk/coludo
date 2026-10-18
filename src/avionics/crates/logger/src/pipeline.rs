@@ -10,7 +10,7 @@
 //!   [`FLUSH_MS`] after its first record; a sector that has no room for it is closed and the next opened, its
 //!   keyframe the state the chunk's records run from;
 //! - the tick erases ahead while the logger is still, up to half the unprotected sectors, so a flight normally runs
-//!   with no erase at all (a 4 KiB erase stalls the C6's one core; the BMI323's FIFO covers 212 ms of it);
+//!   with no erase at all (a 4 KiB erase stalls the C6's one core; the BMI323's FIFO covers 182 ms of it);
 //! - a launch protects the boot from [`PREROLL_PROTECT_S`] before its 3 g, and every sector after it;
 //! - the logger stops on the flight complete, on BOOT, from the console, or when the next sector could only come
 //!   from a flight ("flash full of flights"). Each stop is an event record, then the chunk is flushed.
@@ -132,6 +132,13 @@ impl<F: Flash> Logger<F> {
             now_ms: origin_ms,
             counts: Counts::default(),
         }
+    }
+
+    /// The logger stopped for `why` from the start, writing nothing: a boot after a completed flight, which beacons
+    /// and records nothing until BOOT.
+    pub fn halted(mut self, why: Event) -> Logger<F> {
+        self.phase = Phase::Stopped(why);
+        self
     }
 
     /// Where the logger is.

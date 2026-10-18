@@ -1,0 +1,14 @@
+# The nose logger (ESP32-C6 SuperMini + SEN0697): the console on its native USB, the SuperMini's 4 MB flash.
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384
+# 1 ms ticks: the sampling loop's 10 ms is ten of them
+CONFIG_FREERTOS_HZ=1000
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+# the task watchdog watches the sampling loop (main.rs): wedged 5 s, the logger reboots under a new boot number
+CONFIG_ESP_TASK_WDT_EN=y
+CONFIG_ESP_TASK_WDT_INIT=y
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=5
+CONFIG_ESP_TASK_WDT_PANIC=y
+# only the sampling loop is watched: a long console export may keep the idle task waiting, which is no wedge
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0=n
