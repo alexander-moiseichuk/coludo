@@ -169,7 +169,7 @@ fn status(shared: &Shared, boot: u32) {
     let store = logger.store();
     line!(
         "status :: boot {boot}, {:?}, {}, launched {:?}, frames {} kept {} chunks {} sectors {} erases {} store errors {} \
-         dropped {}; flash {} sectors, {} erased, {} protected, {} flights; sensors: overflows {} bus errors {}",
+         dropped {}; flash {} sectors, {} erased, {} protected, {} flights; sensors: overflows {} bus errors {}; beacon {}",
         logger.phase(),
         if logger.still() { "still" } else { "moving" },
         logger.launched(),
@@ -186,6 +186,11 @@ fn status(shared: &Shared, boot: u32) {
         store.flights().len(),
         crate::OVERFLOWS.load(Ordering::Relaxed),
         crate::BUS_ERRORS.load(Ordering::Relaxed),
+        if crate::led::BEACON.load(Ordering::Relaxed) {
+            "on the air"
+        } else {
+            "off"
+        },
     );
 }
 
