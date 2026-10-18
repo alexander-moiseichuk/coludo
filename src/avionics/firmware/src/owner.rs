@@ -14,7 +14,7 @@
 //! stack also keeps the thread's allocations internal (crate::allocator's rule).
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicPtr, Ordering};
+use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, sync_channel};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::Duration;
@@ -149,6 +149,30 @@ pub enum Answer {
 /// The calibrations the parts wait for, by name: what `health.calibration` and `calibrate` list (plan B
 /// `Inspector.calibration_all()`). The owners keep it current; the executor reads it.
 static CALIBRATIONS: Mutex<BTreeMap<&'static str, &'static str>> = Mutex::new(BTreeMap::new());
+
+/// Each port's clock while a bustune left it off the configured one, Hz; 0 while it runs at its configured clock. Its
+/// owner stores it (after [`CONFIGURED`]) on every wake; `verify` and `arm` read it ([`off_clock`]). Two 32-bit
+/// atomics: the P4 has no 64-bit ones, and a read between the two stores is a diagnostic's, never the flight's.
+static OFF_CLOCK: [AtomicU32; 2] = [AtomicU32::new(0), AtomicU32::new(0)];
+
+/// Each port's configured clock, Hz, stored with [`OFF_CLOCK`].
+static CONFIGURED: [AtomicU32; 2] = [AtomicU32::new(0), AtomicU32::new(0)];
+
+/// The I2C ports a bustune left off their configured clock, as `verify` and `arm` name them: a rung stays until a
+/// bustune back to the configured clock or a reboot, and a slow one would fly unnoticed.
+pub fn off_clock() -> Vec<String> {
+    OFF_CLOCK
+        .iter()
+        .enumerate()
+        .filter_map(|(port, clock)| {
+            let running = clock.load(Ordering::Relaxed);
+            let configured = CONFIGURED[port].load(Ordering::Relaxed);
+            (running != 0).then(|| {
+                format!("i2c:{port} runs at {running} Hz, not its configured {configured} (bustune back, or reboot)")
+            })
+        })
+        .collect()
+}
 
 /// Records `member`'s pending calibration, or that none is pending.
 fn note_calibration(member: &Member) {
@@ -294,6 +318,14 @@ fn own(
                 Err(TryRecvError::Empty | TryRecvError::Disconnected) => break,
             }
         }
+        let figures = port.figures();
+        CONFIGURED[usize::from(id)].store(figures.configured_hz, Ordering::Relaxed);
+        let off = if figures.speed_hz == figures.configured_hz {
+            0
+        } else {
+            figures.speed_hz
+        };
+        OFF_CLOCK[usize::from(id)].store(off, Ordering::Relaxed);
         let now_us = uptime_us();
         // DONE (M11b): the IMU, the magnetometer and the pitot stop, the beacon's sources run once a second
         let done = crate::status::FLIGHT.load().stage == sequencer::Stage::Done;
@@ -348,8 +380,19 @@ pub fn task(id: u8) -> Option<sys::TaskHandle_t> {
 fn probe(port: &mut I2cPort, members: &mut [Member], delay: &mut Delay) -> Vec<Verdict> {
     members
         .iter_mut()
-        .map(|member| (member.name, member.part.probe(member.name, port, delay)))
+        .map(|member| (member.name, probe_member(member, port, delay)))
         .collect()
+}
+
+/// One member's probe, or why it was skipped: the request's stage was checked once, when it was served, and a probe
+/// sweep takes up to ~30 ms per port (a failing part a 50 ms transfer timeout), so a launch detected meanwhile stops
+/// the rest of the sweep here rather than holding the port off its parts into the boost (as the fin sweep's "not
+/// swept").
+fn probe_member(member: &mut Member, port: &mut I2cPort, delay: &mut Delay) -> Option<String> {
+    if crate::status::FLIGHT.load().stage != sequencer::Stage::Setting {
+        return Some("not probed: the board left SETTING".to_string());
+    }
+    member.part.probe(member.name, port, delay)
 }
 
 /// Why the owner must not serve `request` in the flight word's stage now, None when it may: every request is a
@@ -387,7 +430,7 @@ fn serve(port: &mut I2cPort, members: &mut [Member], delay: &mut Delay, request:
                 members
                     .iter_mut()
                     .filter(named)
-                    .map(|member| (member.name, member.part.probe(member.name, port, delay)))
+                    .map(|member| (member.name, probe_member(member, port, delay)))
                     .collect(),
             )
         }
@@ -401,7 +444,11 @@ fn serve(port: &mut I2cPort, members: &mut [Member], delay: &mut Delay, request:
         Request::Update { name, properties } => {
             Answer::Updated(members.iter_mut().find(|member| member.name == name).map(|member| {
                 let now_us = uptime_us();
-                let changed = member.update(&properties, now_us);
+                // DONE (M11b) runs the parts once a second, the ICP-10111's issue-then-read over two runs: a re-zero
+                // there (the false-launch recovery) takes the last of three such reads
+                let done = crate::status::FLIGHT.load().stage == sequencer::Stage::Done;
+                let at_least_us = if done { (3 * 2 * DONE_PERIOD_US) as u32 } else { 0 };
+                let changed = member.update(&properties, now_us, at_least_us);
                 note_calibration(member);
                 changed
             }))
@@ -551,9 +598,10 @@ pub fn ask(port: u8, request: Request, deadline: Duration) -> Result<Answer, Str
         .and_then(OnceLock::get)
         .ok_or_else(|| format!("i2c port {port} has no owner (not defined in the board config, or not started)"))?;
     let (reply, answer) = sync_channel(1);
+    // the mailbox holds two; full means an earlier request still runs (its asker may have given up on it already)
     mailbox
         .try_send(Envelope { request, reply })
-        .map_err(|_| format!("i2c port {port}'s owner is busy or gone"))?;
+        .map_err(|_| format!("i2c port {port}'s owner is busy: an earlier request still runs"))?;
     if let Some(task) = task(port) {
         // SAFETY: the owner's task lives for the program; a notify only wakes it early
         unsafe { sys::xTaskGenericNotify(task, 0, 0, sys::eNotifyAction_eIncrement, core::ptr::null_mut()) };
@@ -561,8 +609,9 @@ pub fn ask(port: u8, request: Request, deadline: Duration) -> Result<Answer, Str
     match answer.recv_timeout(deadline) {
         Ok(Answer::Refused(refusal)) => Err(refusal.to_string()),
         Ok(answer) => Ok(answer),
+        // a request is never cancelled: one that outlives its asker still applies when the owner reaches it
         Err(_) => Err(format!(
-            "i2c port {port}'s owner did not answer in {} s",
+            "i2c port {port}'s owner did not answer in {} s (the request may still apply)",
             deadline.as_secs()
         )),
     }

@@ -197,7 +197,7 @@ pub fn update_fin(name: &str, properties: &Value) -> Result<Result<Vec<&'static 
         Ok(Ok(Some(answer))) => Ok(answer),
         Ok(Ok(None)) => Err(format!("{name} is no fin on the control thread")),
         Ok(Err(refusal)) => Err(refusal.to_string()),
-        Err(_) => Err("the control thread did not answer".to_string()),
+        Err(_) => Err("the control thread did not answer (the change may still apply)".to_string()),
     }
 }
 

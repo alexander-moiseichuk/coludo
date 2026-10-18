@@ -36,6 +36,19 @@ pub(super) const MAXIMUM_SPI_HZ: u32 = 10_000_000;
 /// The clock the IMU's SPI handle runs at, Hz (0 without one).
 pub(super) static SPI_CLOCK_HZ: AtomicU32 = AtomicU32::new(0);
 
+/// The SPI bus's configured clock while a bustune left the IMU's handle off it, Hz; 0 while on it ([`spi_off_clock`]).
+static SPI_CONFIGURED_OFF: AtomicU32 = AtomicU32::new(0);
+
+/// The IMU's SPI handle off its bus's configured clock, as `verify` and `arm` name it (a bustune rung stays until a
+/// bustune back or a reboot); None while it runs at its configured clock.
+pub fn spi_off_clock() -> Option<String> {
+    let configured = SPI_CONFIGURED_OFF.load(Ordering::Relaxed);
+    (configured != 0).then(|| {
+        let running = SPI_CLOCK_HZ.load(Ordering::Relaxed);
+        format!("spi:1 runs at {running} Hz, not its configured {configured} (bustune back, or reboot)")
+    })
+}
+
 /// The primary IMU as the control thread drives it: the part, its bus handle, its databoard writers and its stream.
 pub(super) struct Imu {
     /// The entry's name: the databoard source and the stream's.
@@ -143,6 +156,8 @@ impl Imu {
             Ok(handle) => {
                 self.handle = Some(handle);
                 SPI_CLOCK_HZ.store(clock_hz, Ordering::Relaxed);
+                let configured = bus.clock_hz();
+                SPI_CONFIGURED_OFF.store(if clock_hz == configured { 0 } else { configured }, Ordering::Relaxed);
                 (self.probe(), clock_hz)
             }
             Err(error) => {
@@ -155,12 +170,14 @@ impl Imu {
                     Ok(handle) => {
                         self.handle = Some(handle);
                         SPI_CLOCK_HZ.store(configured, Ordering::Relaxed);
+                        SPI_CONFIGURED_OFF.store(0, Ordering::Relaxed);
                         (Some(format!("{clock_hz} Hz refused: {error}")), configured)
                     }
                     Err(fallback) => {
                         log::error!("{} :: no SPI handle at {configured} Hz either ({fallback})", self.name);
                         self.set_healthy(false);
                         SPI_CLOCK_HZ.store(0, Ordering::Relaxed);
+                        SPI_CONFIGURED_OFF.store(0, Ordering::Relaxed);
                         (Some(format!("no SPI handle: {fallback}")), 0)
                     }
                 }

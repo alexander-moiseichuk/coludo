@@ -200,6 +200,15 @@ pub fn probe_problems(context: &Context) -> Vec<(&'static str, String)> {
         .collect()
 }
 
+/// The buses a bustune left off their configured clock, joined; None when every bus runs at its own. `verify` and
+/// `arm` refuse on it: a rung is never saved, but it stays until a bustune back or a reboot, so a slow clock tried on
+/// the bench would otherwise fly.
+pub fn off_clock() -> Option<String> {
+    let mut off = crate::owner::off_clock();
+    off.extend(crate::control::spi_off_clock());
+    (!off.is_empty()).then(|| off.join("; "))
+}
+
 /// `verify`: the pre-flight check (plan B cc_client.py:782-845) -- every device's line; the problems: the failures (an
 /// entry the firmware cannot run yet included), the stage problem, and in SETTING the probe sweep with the mission's
 /// and the ring gate's (elsewhere `probe: not run`); `pass` when there is none; and apart from them the config's
@@ -214,6 +223,9 @@ pub fn verify(_message: &Message, context: &mut Context) -> Reply {
     // a bench mode never rides into a flight (M21)
     if let Some(problem) = crate::entry::problem() {
         problems.insert("entry-file", problem);
+    }
+    if let Some(problem) = off_clock() {
+        problems.insert("bus", problem);
     }
     match flight.stage.change_refused(false) {
         Some(airborne) => {

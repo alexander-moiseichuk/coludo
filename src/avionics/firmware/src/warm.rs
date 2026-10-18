@@ -279,7 +279,7 @@ fn apply(plan: &ApplyPlan, mission: &mut Mission, members: &mut [Vec<Member>; 2]
             };
             // its own ground from the crumb, else the pad altitude (plan B's one ground for every barometer)
             let ground_m = rebase.ground_of(index);
-            match member.update(&json!({"ground": ground_m}), now_us) {
+            match member.update(&json!({"ground": ground_m}), now_us, 0) {
                 Ok(changed) if changed.is_empty() => log::info!(
                     "warmstart :: {} not rebased to the pad: its driver publishes no elevation yet",
                     member.name
@@ -520,7 +520,8 @@ impl Keeping {
             let launch_point = set.or_else(|| {
                 let fix = crate::gnss::position(topology).filter(|_| zone.is_some())?;
                 let [latitude, longitude] = fix.degrees();
-                log::info!("mission :: launch point frozen ({latitude:.5}, {longitude:.5})");
+                // the crumb's, for a restart: the running flight keeps the arm's point, else the pad's last fix
+                log::info!("warm :: the crumb's launch point frozen ({latitude:.5}, {longitude:.5})");
                 Some(fix)
             });
             Freeze {
