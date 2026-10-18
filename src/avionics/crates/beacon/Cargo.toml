@@ -13,6 +13,6 @@ esp = ["dep:esp-idf-svc", "dep:anyhow", "dep:log"]
 
 [dependencies]
 recorder_wire.workspace = true
-esp-idf-svc = { version = "0.53", optional = true }
-anyhow = { version = "1", optional = true }
-log = { version = "0.4", optional = true }
+esp-idf-svc = { workspace = true, optional = true }
+anyhow = { workspace = true, optional = true }
+log = { workspace = true, optional = true }

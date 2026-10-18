@@ -22,7 +22,9 @@ import subprocess
 import sys
 
 _ROOT: str = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-_SITL: str = os.path.join(_ROOT, 'src', 'avionics', 'target', 'release', 'sitl')
+# the release build; `cargo build --profile sitl -p sitl` gives the same code with the overflow traps on (its binary
+# under <target>/sitl/sitl, picked with SITL=...)
+_SITL: str = os.environ.get('SITL', os.path.join(_ROOT, 'src', 'avionics', 'target', 'release', 'sitl'))
 # name, noise, wind m/s, wind from deg, spike: hitl_matrix_host.sh's table without noise50/noise100
 SCENARIOS: tuple = (
     ('noise05', 0.05, 0.0, 210.0, False), ('noise10', 0.10, 0.0, 210.0, False), ('noise25', 0.25, 0.0, 210.0, False),

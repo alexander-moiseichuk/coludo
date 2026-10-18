@@ -42,7 +42,8 @@ import sys
 import threading
 
 _ROOT: str = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-_SITL: str = os.path.join(_ROOT, 'src', 'avionics', 'target', 'release', 'sitl')
+# the release build, or SITL=<target>/sitl/sitl for the overflow-trapping profile (src/avionics/Cargo.toml)
+_SITL: str = os.environ.get('SITL', os.path.join(_ROOT, 'src', 'avionics', 'target', 'release', 'sitl'))
 _LANDED: re.Pattern = re.compile(r'^LANDED miss=([\d.]+) inside=(True|False) aloft=([\d.]+) apogee=(\d+)$', re.M)
 _BOOST: re.Pattern = re.compile(r'^BOOST path_min=(-?[\d.]+) tilt_max=([\d.]+) looped=(True|False) '
                                 r'burnout=(-?[\d.]+)$', re.M)

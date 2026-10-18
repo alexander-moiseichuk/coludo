@@ -41,6 +41,11 @@ parts = { path = "crates/parts" }
 embedded-hal = "1"
 # the logging facade every crate logs through; the firmware installs the logger
 log = "0.4"
+# the ESP-IDF binding the firmware, the C6 recorder and beacon's esp half share: lockstep with esp-idf-sys's single
+# `links = "esp_idf"` (a split version would not resolve), declared once here so a bump touches one line
+esp-idf-svc = "0.53"
+anyhow = "1"
+embuild = "0.33"
 serde = { version = "1", features = ["derive"] }
 # float_roundtrip: a JSON number parses to the exact f64 Python's json reads (config_id hashes the repr)
 serde_json = { version = "1", features = ["float_roundtrip"] }
@@ -55,6 +60,17 @@ debug = true  # symbols stay on the host (the .elf); the flashed image is unaffe
 opt-level = 3
 lto = "fat"
 codegen-units = 1
+# Off in the flight build, on purpose: a trap is a panic, and a panic mid-air is a reboot (control back after >= 1 s,
+# a warm start); a wrap is the lesser harm where the code has not already chosen. The flight math is f32, time u64/i64
+# us, and the counters say wrapping_/saturating_ where they mean it; the host tests (the dev profile) trap overflow.
+overflow-checks = false
+
+# The SITL's matrices with the overflow traps on: the release code as it flies, plus a panic on every overflow, so a
+# matrix run finds what the host tests' cases do not reach (`cargo build --release` keeps the flight profile; build
+# the SITL with `cargo build --profile sitl -p sitl`, its binary under <target>/sitl/sitl).
+[profile.sitl]
+inherits = "release"
+overflow-checks = true
 
 [profile.dev]
 debug = true
