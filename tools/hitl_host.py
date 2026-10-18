@@ -933,14 +933,16 @@ def main() -> int:
             print('GATE FAILED: no answer on udp %s:%d in %.0f s' % (args.ip, SIM_PORT, _GATE_S))
             return 1
         print('SESSION', whoami.get('session'), args.motor, 'noise', args.noise, 'wind', args.wind)
+        # the pad's frames flow from the gate on: a clean takes minutes on a full card, and a channel left unfed that
+        # long reads as the board's lapses
+        flyer = threading.Thread(target=sim.run, daemon=True)
+        flyer.start()
         if args.clean:
             removed = board_clean.clean(board, whoami.get('session'))
             print('CLEANED %d %s' % (len(removed), board.raw('df')))
         if args.video:
             segment = '' if args.video_segment is None else ' segment=%d' % args.video_segment
             print('VIDEO START %s' % board.raw('video start' + segment))
-        flyer = threading.Thread(target=sim.run, daemon=True)
-        flyer.start()
         status, armed = board.ask('arm')
         if status != 'ok':
             print('ARM REFUSED:', json.dumps(armed))
