@@ -50,7 +50,9 @@ use crate::navigation::{self, Position};
 use sequencer::Stage;
 use serde_json::{Value, json};
 
-/// Standard gravity in m/s^2: the coordinated-turn radius is R = v^2 / (g * tan(bank)).
+/// Gravity in m/s^2 as plan B's guidance writes it (9.81, as governor's `STANDARD_GRAVITY`; the attitude filter's
+/// own is the standard 9.80665, a Rust-only path): the coordinated-turn radius is R = v^2 / (g * tan(bank)).
+/// Changing either value moves the golden replays.
 const GRAVITY: f32 = 9.81;
 
 /// The dead-reckoning integration step ceiling in microseconds (0.5 s). A stage hop, a long gap or a first call

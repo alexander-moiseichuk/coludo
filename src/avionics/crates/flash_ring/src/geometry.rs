@@ -62,7 +62,7 @@ mod tests {
     use super::Geometry;
 
     #[test]
-    fn the_board_is_24_mebibytes_of_4_kibibyte_blocks() {
+    fn the_board_is_20_mebibytes_of_4_kibibyte_blocks() {
         assert_eq!(Geometry::BOARD.bytes(), 20 << 20);
         assert_eq!(Geometry::new(5120), Some(Geometry::BOARD));
         assert_eq!(Geometry::BOARD.slot_offset(2), 8192);

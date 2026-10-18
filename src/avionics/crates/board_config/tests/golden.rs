@@ -23,8 +23,9 @@ const CONFIG_LOAD: &str = include_str!("../../../golden/config_load.json");
 /// The Wi-Fi plan B's wifi driver and CC link set up from a document.
 const CONFIG_WIFI: &str = include_str!("../../../golden/config_wifi.json");
 
-/// Every launches/20261003/*/*.config, by its repository path, as the bytes git holds.
-const LAUNCH_FILES: [(&str, &str); 5] = [
+/// Every launches/20261003/*/*.config and the next launch's TMS-8 config, by its repository path, as the bytes git
+/// holds.
+const LAUNCH_FILES: [(&str, &str); 6] = [
     (
         "launches/20261003/TMS-7C/tms7c.config",
         include_str!("../../../../../launches/20261003/TMS-7C/tms7c.config"),
@@ -44,6 +45,10 @@ const LAUNCH_FILES: [(&str, &str); 5] = [
     (
         "launches/20261003/TMS-7F/tms7f.config",
         include_str!("../../../../../launches/20261003/TMS-7F/tms7f.config"),
+    ),
+    (
+        "launches/20261205/TMS-8/tms8.config",
+        include_str!("../../../../../launches/20261205/TMS-8/tms8.config"),
     ),
 ];
 

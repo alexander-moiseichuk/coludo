@@ -129,7 +129,8 @@ pub const STILL_G: f32 = 0.05;
 /// it is confident is a guess).
 pub const CENTRIPETAL_SPEED: f32 = 5.0;
 
-/// Standard gravity, m/s^2.
+/// Standard gravity, m/s^2: the exact 9.80665 (the filter has no plan B twin to match); guidance and the governor
+/// keep plan B's 9.81 for their golden parity, 0.03 % apart.
 const GRAVITY: f32 = 9.806_65;
 
 /// The longest gap, in whole milliseconds, integrated as it is (plan B `_MAX_DT_MS`). A longer one (a bus stall)

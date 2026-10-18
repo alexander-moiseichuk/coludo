@@ -13,7 +13,9 @@
 //! in `value`). A requester that gives up withdraws its request, posted -> idle, and one compare-and-swap decides
 //! that race with the claim: a withdrawal that wins means the request was never applied; one that loses means it
 //! was taken, and its answer follows within microseconds. The sequence tells a request's answer from an earlier
-//! one's.
+//! one's: it is 16 bits, so a ticket left unconsumed across 2^16 later posts on the same slot could take a later
+//! request's answer. One requester posts at a time and abandons a ticket only at its deadline (seconds), so 65,536
+//! operator requests would have to pass while one waits: unreachable, and stated here as the bound it is.
 //!
 //! Every operation is SeqCst: a request costs a handful of them, so the cost is nil, and no ordering has to be
 //! argued.
