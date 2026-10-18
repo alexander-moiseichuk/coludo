@@ -188,7 +188,21 @@ fn bind(name: &str, port: u16) -> UdpSocket {
     let mut said = false;
     loop {
         match UdpSocket::bind(("0.0.0.0", port)) {
-            Ok(socket) => return socket,
+            Ok(socket) => {
+                // the FINS frame is answered only when all three of its surfaces are fins here; a renamed or missing
+                // one flies the whole simulation at neutral fins (the host's hitl_config refuses such a config first)
+                let missing: Vec<&str> = ["servo_eleron_left", "servo_eleron_right", "servo_yaw"]
+                    .into_iter()
+                    .filter(|surface| crate::fins::inspection(surface).is_none())
+                    .collect();
+                if !missing.is_empty() {
+                    log::error!(
+                        "{name} :: the FINS frame's {} are no fins here: the simulation flies at neutral fins",
+                        missing.join(", ")
+                    );
+                }
+                return socket;
+            }
             Err(error) => {
                 if !said {
                     log::warn!("{name} :: udp:{port} not bound yet ({error}): retried every second");

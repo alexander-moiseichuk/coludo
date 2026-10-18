@@ -96,6 +96,32 @@ _HELD_S: float = 1.5
 _SETTING_TRIES: int = 3
 _OFF: tuple = ('separation', 'watchdog', 'bluetooth', 'field')  # plan B's _OFF less the radios the link rides
 _SERVO_DRIVERS: tuple = ('sg90', 'mg90s')  # the fins' drivers (firmware/src/fins.rs SERVO_DRIVERS)
+# the FINS frame's slots, the physics' roles: left elevon, right elevon, yaw (sitl SURFACES, firmware sim_link.rs)
+_FRAME_SURFACES: tuple = ('servo_eleron_left', 'servo_eleron_right', 'servo_yaw')
+# the mixer's surfaces when the config names none (crates/control mixer.rs)
+_DEFAULT_SURFACES: tuple = ('servo_yaw', 'servo_eleron_left', 'servo_eleron_right')
+
+
+def frame_fins_missing(config: dict) -> list:
+    """
+    The FINS frame's surfaces this config cannot drive: not among its mixer's surfaces, or with no enabled servo
+    entry of that name. The board and the SITL answer the frame only when all three are driven, else none: a renamed
+    or disabled fin would fly the whole simulation at neutral fins, and a matrix would score it as a control result.
+
+    Returns:
+        The missing surfaces' names, each with why; empty when the frame is whole.
+    """
+    surfaces = ((config.get('fins') or {}).get('mixer') or {}).get('surfaces')
+    names = tuple(surfaces) if isinstance(surfaces, dict) else _DEFAULT_SURFACES
+    servos = {entry.get('name') for key in ('sensors', 'components') for entry in config.get(key, [])
+              if entry.get('driver') in _SERVO_DRIVERS and entry.get('enabled', True)}
+    missing = []
+    for name in _FRAME_SURFACES:
+        if name not in names:
+            missing.append('%s: not a mixer surface (%s)' % (name, ', '.join(names)))
+        elif name not in servos:
+            missing.append('%s: no enabled sg90/mg90s entry' % name)
+    return missing
 
 
 def _plan_b_gains() -> dict:
@@ -117,7 +143,8 @@ def hitl_config(saved: dict, not_ported: set, args: argparse.Namespace) -> dict:
         The config to install: plan B config_hitl.default's changes over the board's own config.
 
     Raises:
-        ValueError - the config has no flight entry, or more than one: HITL flies exactly one loop.
+        ValueError - the config has no flight entry, or more than one: HITL flies exactly one loop; or it cannot drive
+            the FINS frame's three surfaces (frame_fins_missing).
     """
     hitl = copy.deepcopy(saved)
     flights = [entry for entry in hitl.get('components', []) if entry.get('activity') == 'flight']
@@ -170,6 +197,9 @@ def hitl_config(saved: dict, not_ported: set, args: argparse.Namespace) -> dict:
     if args.inject_hz:
         entry['inject_hz'] = args.inject_hz
     hitl.setdefault('components', []).append(entry)
+    missing = frame_fins_missing(hitl)
+    if missing:
+        raise ValueError('the simulation would fly with no fins: ' + '; '.join(missing))
     return hitl
 
 
@@ -986,7 +1016,7 @@ def main() -> int:
         # the control tick's figures over the flight (its counters live until the restore's reboot below): rate,
         # overruns, the largest lateness and work -- how fast the board reacts; and the card's: the video writer's,
         # the ring_saver's and the free space (the partition A/B, avionics-port.md "SD and flash file layout")
-        for label, line in (('CONTROL', 'control'), ('VIDEO', 'video stats'), ('RING', 'ring'), ('DF', 'df')):
+        for label, line in (('CONTROL', 'control'), ('VIDEO', 'video stats'), ('RING', 'ring')):
             try:
                 print('%s %s' % (label, board.raw(line)))
             except (transports.NoAnswer, OSError) as error:
@@ -1003,6 +1033,11 @@ def main() -> int:
                 if board.ask('health')[1].get('stage') == 'setting':
                     break
                 time.sleep(_HELD_S)
+            # `df` measures the card live, so the board answers it in SETTING only: asked once the run is back there
+            try:
+                print('DF %s' % board.raw('df'))
+            except (transports.NoAnswer, OSError) as error:
+                print('DF none (%s)' % error)
             board.ask(cc.build('set-config', ['board', json.dumps(saved)]))
             board.ask(cc.build('set-config', ['launch', json.dumps(launch)]))
             board.reboot()
