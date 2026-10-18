@@ -23,12 +23,18 @@ trap 'rm -rf "$work"' EXIT
 esptool --chip esp32c6 elf2image --flash-size 4MB -o "$work/app.bin" "$elf" >/dev/null
 python3 "$idf_path/components/partition_table/gen_esp32part.py" -q "$here/partitions.csv" "$work/partitions.bin"
 factory=$(awk -F, '$1 ~ /^factory/ {gsub(/ /, "", $4); print $4}' "$here/partitions.csv")
-if ! esptool --chip esp32c6 --port "$port" write-flash --flash-size 4MB \
+# every esptool call under a timeout: behind the hub a call can also hang for good (seen after "Running stub
+# flasher"), not only fail; a direct port writes the whole image in ~20 s
+if ! timeout 180 esptool --chip esp32c6 --port "$port" write-flash --flash-size 4MB \
     0x0 "$idf_build/bootloader/bootloader.bin" 0x8000 "$work/partitions.bin" "$factory" "$work/app.bin"; then
     echo "flash.sh: the one write failed (a hub?): writing in verified 16 KB pieces" >&2
-    sleep 2
-    esptool --chip esp32c6 --port "$port" write-flash --flash-size 4MB \
-        0x0 "$idf_build/bootloader/bootloader.bin" 0x8000 "$work/partitions.bin"
+    for attempt in $(seq 1 12); do
+        sleep 2
+        timeout 30 esptool --chip esp32c6 --port "$port" write-flash --flash-size 4MB \
+            0x0 "$idf_build/bootloader/bootloader.bin" 0x8000 "$work/partitions.bin" >"$work/piece.log" 2>&1 &&
+            [ "$(grep -c 'Hash of data verified' "$work/piece.log")" -eq 2 ] && break
+        [ "$attempt" -lt 12 ] || { tail -3 "$work/piece.log" >&2; echo "flash.sh: the bootloader failed 12 times" >&2; exit 1; }
+    done
     split -b 16384 -d -a 3 "$work/app.bin" "$work/piece_"
     for piece in "$work"/piece_*; do
         offset=$(printf '0x%x' $((factory + 10#${piece##*_} * 16384)))
@@ -42,7 +48,7 @@ if ! esptool --chip esp32c6 --port "$port" write-flash --flash-size 4MB \
         done
     done
     for attempt in 1 2 3 4 5; do
-        esptool --chip esp32c6 --port "$port" verify-flash \
+        timeout 60 esptool --chip esp32c6 --port "$port" verify-flash \
             0x0 "$idf_build/bootloader/bootloader.bin" 0x8000 "$work/partitions.bin" "$factory" "$work/app.bin" && break
         [ "$attempt" -lt 5 ] || exit 1
         sleep 3
