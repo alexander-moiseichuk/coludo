@@ -1455,7 +1455,9 @@ One `AtomicU32` per requesting thread: `sequence` (bits 16-31) | `phase` (14-15)
 in `value`). A requester that gives up withdraws its request, posted -> idle, and one compare-and-swap decides
 that race with the claim: a withdrawal that wins means the request was never applied; one that loses means it
 was taken, and its answer follows within microseconds. The sequence tells a request's answer from an earlier
-one's.
+one's: it is 16 bits, so a ticket left unconsumed across 2^16 later posts on the same slot could take a later
+request's answer. One requester posts at a time and abandons a ticket only at its deadline (seconds), so 65,536
+operator requests would have to pass while one waits: unreachable, and stated here as the bound it is.
 
 Every operation is SeqCst: a request costs a handful of them, so the cost is nil, and no ordering has to be
 argued.
@@ -6333,7 +6335,7 @@ validate as plan B does; a field set directly skips that.
 - `fn update(&mut self, properties: &Map<String, Value>) -> Vec<&'static str>` — Apply the editable mission fields of an `update mission` request (mission.py `update`, less the clock).
 - `fn merge(&mut self, properties: &Map<String, Value>) -> Vec<&'static str>` — Apply a `set-config launch` payload: [`Mission::update`], plus `sites`.
 - `fn position_set(&self) -> bool` — Whether the operator set the launch position (both coordinates): the dashboard's 'launchpad_set'.
-- `fn freeze_launch(&mut self, fix: Option<Position>) -> Option<Position>` — Pins the live GNSS `fix` as the launch point (mission.py `freeze_launch`) at arm, the last moment the board is known to be on the pad: mid-flight the fix can drop, and the launch point must not drop with it. Plan B froze again at BOOSTING entry; here only the warm-start crumb's identity does (firmware warm.rs), since an arm in SETTING needs a launch point (the mission probe) and so always pins one first. An operator-set position always wins, and with no fix nothing changes. In memory only, as plan B's: the pinned point is the operator's from here, so a later freeze keeps it.
+- `fn freeze_launch(&mut self, fix: Option<Position>) -> Option<Position>` — Pins the live GNSS `fix` as the launch point (mission.py `freeze_launch`) at arm, the last moment the board is known to be on the pad: mid-flight the fix can drop, and the launch point must not drop with it. Plan B froze again at BOOSTING entry; here the warm-start crumb's identity does (firmware warm.rs), and the flight loop keeps the last fix it saw in SETTING (controller `Pad`): the arm reads the fix again when it commits, seconds after its probe found one, and a fix stale at that instant pins nothing. An operator-set position always wins, and with no fix nothing changes. In memory only, as plan B's: the pinned point is the operator's from here, so a later freeze keeps it.
 - `fn max_range_m(&self) -> f32` — The range limit in metres from the launch point to any zone point (the board config's `field.max_range_m`).
 - `fn select_site(&mut self, fix: Position) -> Option<String>` — CC-less site selection (mission.py `select_site`): the nearest known site whose pad is within `max_range_m` of the live `fix` becomes the mission's site and zone, a later site at an equal distance winning as plan B's `<=` lets it. The launch point is left as it is: the live fix stands in for it until `arm` pins it.
 - `fn fallback_zone(&mut self, fix: Position, bearing_deg: f32, near_m: f32, width_m: f32, depth_m: f32) -> Zone` — The spiral-landing fallback (mission.py `fallback_zone`): a generous axis-aligned box the mission adopts as its zone, site 'fallback'. Its wide side (`width_m`) faces the pad, its near edge `near_m` out from `fix`, running `depth_m` away; its centre `near_m + depth_m / 2` from the fix at `bearing_deg` (the operator's clear sector). Degrees in f64, as plan B's CPython reference computes them, then rounded to the position units.
@@ -7817,6 +7819,17 @@ The quantities the flight law reads.
 - `fn new(topology: &'t Topology) -> FlightQuantities<'t>` — The law's quantities in `topology`.
 - `fn step(&self, now_us: u64, stage: Stage, armed: bool, landing: Option<Landing>, set_launch: Option<Position>, drift: [f32; 2]) -> Step` — The law's step at `now_us` in `stage` (`armed`) from the fresh quantities: the mission's `landing` zone, the set launch point `set_launch` (else the fix), and the GNSS calibration's `drift`. The course's push time is the ground stamp: the same between samples, new with each.
 
+### `pub struct Pad`
+
+The pad: the last fresh fix seen in SETTING, the launch point guidance falls back to off the ground when the
+mission holds none. The arm pins the fix to the mission when it commits, but that fix is read a sweep (seconds)
+after the arm's probe found one; stale at that instant, nothing is pinned, and a GNSS lost from the boost on would
+leave guidance no launch point at all (tier 4, the held heading, instead of tier 3, back toward the pad). Plan B
+froze the mission at BOOSTING entry instead (warmstart.py:359); the pad needs no single instant to be fresh.
+
+- `fn launch(&self, stage: Stage, set: Option<Position>) -> Option<Position>` — The launch point guidance takes in `stage`: the `set` one; off the ground, else the pad (None: the live fix, as before).
+- `fn latch(&mut self, stage: Stage, fix: Option<&Fix>)` — Latch `fix` when `stage` is SETTING (a fresh fix only: a missing one keeps the last).
+
 ### `pub struct StageSources<'t>`
 
 The stage machine's sources: each class's bound to its slots (crates/sequencer [`Binding`]), and the quantities
@@ -8052,8 +8065,8 @@ The port, against plan B:
  * The limit is at least two tick periods: one late tick is jitter, not a stall, so a `stall_ms` below that
    cannot restart a healthy board.
  * A control thread that has never ticked is a failed bring-up, not a stall: the rule judges only one that has.
- * Whether the board controls a flight is the caller's to say: armed, launched, in an airborne stage. Plan B
-   judged only while its flight task controlled the fins, so never on a passive flight.
+ * Whether the board controls a flight is the caller's to say: armed in an airborne stage, an operator's bench hold
+   included (plan B's: its flight task PID-engaged, armed with a control stage's setpoint, which a hold is too).
 
 ### `pub struct Stall`
 
@@ -8248,7 +8261,7 @@ An I2C part that came up, as its port's owner keeps it.
 - `fn new(name: &'static str, part: Part<Pin>, axes: Axes, interrupt: Option<u8>, period_ms: Option<u32>) -> Member<Pin>` — The part named `name` that came up, its state published from now on, no run yet.
 - `fn calibrate<Bus: I2c>(&mut self, port: &mut Bus, delay: &mut dyn DelayNs) -> Calibrated where Pin: OutputPin,` — Plan B's `calibrate()`: None on success, else why. The barometers capture their ground again from fresh conversions (plan B icp10111.py:337-344); the pitot captures its tare, owed to NVS; a part with nothing to calibrate succeeds when nothing is pending (plan B's default `calibration() or None`).
 - `fn apply_calibration(&mut self, blob: &[u8]) -> Option<String>` — Puts the calibration `blob` in force once the executor persisted it (D9 of the M9 plan): the BMM350's, logged in plan B's words; the BNO055's profile is in force already, so it is only marked saved. None on success, else why.
-- `fn update(&mut self, properties: &Value, now_us: u64) -> Result<Vec<&'static str>, String>` — Plan B's `update()`: the changed properties. The barometers take `ground`, and `rezero` from their own altitude channel when fresh (the ICP-10111: three periods); the pitot its zero, owed to NVS; a part with nothing writable changes nothing.
+- `fn update(&mut self, properties: &Value, now_us: u64, at_least_us: u32) -> Result<Vec<&'static str>, String>` — Plan B's `update()`: the changed properties. The barometers take `ground`, and `rezero` from their own altitude channel when fresh: three of the part's publish intervals (the ICP-10111: three periods; the BMP280/BMP581: three conversions), never less than `at_least_us` -- the owner's own pace when it runs its parts slower than they convert (DONE: once a second, where the false-launch recovery re-zeroes); the pitot its zero, owed to NVS; a part with nothing writable changes nothing.
 - `fn restore_pitot_zero(&mut self, pascal: f32) -> bool` — The warm start's pitot tare (the crumb's, Pa): put in force without persisting (a flash write mid-air is not wanted). Whether the part is a pitot that took it.
 
 ## `parts::part`
@@ -8383,6 +8396,8 @@ calibration (plan B bmm350._restore).
 _Uses: `board_config`, `control`, `controller`, `drivers`, `mission`, `recorder`, `sequencer`, `sim_link`. External: log, serde_json._
 
 ## `sitl`
+
+_Tested by its own `mod tests`._
 
 SITL (M14): the Rust flight code on the host, behind the same UDP sim-link the board serves (doc/specs/sim-link.md),
 lockstep with the host's physics. tools/hitl_host.py `--sitl` flies it as it flies a board.
@@ -8982,6 +8997,12 @@ a second map; `probe <alternative>` answers null for it, then that map.
 The failing probes of every part with a self-test and of the recorder's ring, named as plan B's verify and arm name
 them (`_named`), and a thread that did not answer, under its name.
 
+### `pub fn off_clock() -> Option<String>`
+
+The buses a bustune left off their configured clock, joined; None when every bus runs at its own. `verify` and
+`arm` refuse on it: a rung is never saved, but it stays until a bustune back or a reboot, so a slow clock tried on
+the bench would otherwise fly.
+
 ### `pub fn verify(_message: &Message, context: &mut Context) -> Reply`
 
 `verify`: the pre-flight check (plan B cc_client.py:782-845) -- every device's line; the problems: the failures (an
@@ -9336,6 +9357,11 @@ The primary IMU on SPI2 (M6): its read on each tick, its INT1 edges, its probe, 
 A `bustune spi` rung's outcome: the IMU's name, its verdict at the asked clock (None healthy, else why), and the
 clock its handle runs at afterwards (the configured one when the driver refused the asked one, 0 when neither came
 back).
+
+### `pub fn spi_off_clock() -> Option<String>`
+
+The IMU's SPI handle off its bus's configured clock, as `verify` and `arm` name it (a bustune rung stays until a
+bustune back or a reboot); None while it runs at its configured clock.
 
 ### `pub fn bustune_spi(clock_hz: u32) -> Option<Result<SpiRung, String>>`
 
@@ -10243,6 +10269,11 @@ A spawned owner waiting for its port back (from [`spawn`] to [`start`]).
 
 One part's re-arm after a general call: its name, and the fault when the re-arm failed.
 
+### `pub fn off_clock() -> Vec<String>`
+
+The I2C ports a bustune left off their configured clock, as `verify` and `arm` name them: a rung stays until a
+bustune back to the configured clock or a reboot, and a slow one would fly unnoticed.
+
 ### `pub fn calibrations() -> Vec<(&'static str, String)>`
 
 Every part's pending calibration, by name, sorted: empty when nothing is pending. The magnetometer's and the
@@ -10850,8 +10881,8 @@ base tick that never ends:
    built sdkconfig only warns, and plan B's `machine.WDT` reset), subscribes itself, and feeds it every base tick.
    A supervisor that stops looping, wedged or starved, panics the board, a reset the warm start recovers from;
  * the control thread's stall check (controller::Stall), every `period_ms` on the base tick's grid: while the board
-   controls a flight (armed, launched, in an airborne stage), a control tick older than `stall_ms` (and two tick
-   periods) restarts the board. The line `<watchdog> :: control loop stalled (stage=X) -> reset` is kept in this
+   is armed in an airborne stage (a flight, or an operator's bench hold), a control tick older than `stall_ms` (and
+   two tick periods) restarts the board. The line `<watchdog> :: control loop stalled (stage=X) -> reset` is kept in this
    session's recorder.log first, and the restart (components/safe_restart) never stops Wi-Fi: through the C6 that
    is a remote call that a parked link makes wait seconds, past the task watchdog. A boot that is a stall restart's
    own warm start never restarts for a stall again (crate::warm::stall_restart_suppressed), so a stall that comes
@@ -10871,8 +10902,11 @@ seconds, and a line printed in place would wait that out with the task watchdog 
 The port, against plan B: the task watchdog watches the supervisor alone, and the control thread through the stall
 check, where plan B's watched its whole event loop (a hung I2C bus included: here a bus transfer times out in 50
 ms, so a hung bus shows as failing reads on a live owner). It is a task entry, so a timeout's backtrace names the
-starved task. The stall check runs while the board controls a flight, a passive one included, where plan B's ran
-only while its flight task controlled the fins. A refused key fails the entry at bring-up, where plan B's arm
+starved task. The stall check runs while the board is armed in an airborne stage, plan B's rule (its flight task
+PID-engaged: armed with a control stage's setpoint), so an armed bench hold (`stage gliding`, the walk test) is
+watched too: a control thread wedged there pins the fins, and `disarm` and `stage setting` wait on that thread
+while `reboot` is refused outside SETTING. A hold saves no crumb, so its stall restart boots cold: SETTING,
+disarmed, the fins centred. A refused key fails the entry at bring-up, where plan B's arm
 refused the task its run loop crashed on.
 
 Its neighbours in the record need nothing from it: the ring_writer logs the `'session': '<s>'` status line every

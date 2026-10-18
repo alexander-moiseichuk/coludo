@@ -1149,7 +1149,8 @@ honest. TMS-7F arms on a bench copy of its config (the not-ported entries remove
   `sequencer.csv` opens with `<stage>;external` only.
 - The supervisor (core 0, a 100 ms grid) runs the checkpoint, the health row and the watchdog. It reconfigures the
   TWDT to panic and subscribes itself alone (§6); its console lines go through the printer's queue, so a long `tlm`
-  drain on the console can never starve the feed. `controlling` = armed, launched, airborne and the tick seen, judged
+  drain on the console can never starve the feed. `controlling` = armed, airborne (an armed bench hold included, plan
+  B's PID-engaged rule; 2026-10-17, it once required `launched` too) and the tick seen, judged
   by the control tick's millisecond stamp; a stall past `stall_ms` logs `watchdog :: control loop stalled
   (stage=X) -> reset`, waits for the printer (at most 100 ms) and restarts. A stall restart's own warm start
   never stall-restarts again (`warmstart::stall_restart_suppressed`), so a stall that returns every boot leaves the
@@ -2355,7 +2356,9 @@ The saver prints records by these rules, and so does the `cc` executor for the t
   - `mem_free` is free 8-bit heap (internal + PSRAM).
   - `load` is integer CPU % (busiest core, from FreeRTOS run-time stats).
   - `oom_s` is `None`, `leak_kbps` 0, `rescues` 0, `rescue_ms` 0.
-  - `land_s` comes from the elevation slope once ported, else `None`.
+  - `land_s` is `None`: nothing reads it (no CC view, flight_video skips it, flight_report never uses it), and the
+    rescue it served is gone. The memory trend is still recorded: health.csv's `mem_free` and runtime.csv's
+    internal and DMA RAM every second (flight_report's leak estimate reads them).
 - **session.csv:** header `uptime;boot;session;utc;utc_offset;board;firmware;config_id;source;cc_lat;cc_lon`.
   - Rows are written at `boot`, at every successful clock set (`cc-auto`/`dashboard`), and at `anchor` (60 s
     after Recorder start). A HEADER record goes into flash again before the boot and anchor rows, so a reader that
@@ -2428,7 +2431,7 @@ or becomes a wrapping u32 in milliseconds (M1's log tee does that).
 | `Task.note` / `strike` | `Strikes{count}` + `AtomicBool healthy` in the status block |
 | `Task.event` → `<name>_events.csv` + log | the same stream (`decimate_us = -1`), a durable record |
 | `Controller.find` / `query(waiting=True)` | static wiring: handles passed at spawn; a missing dependency fails bring-up |
-| `machine.WDT` + watchdog task (stall check) | the supervisor reconfigures the TWDT to panic (`esp_task_wdt_reconfigure`, `trigger_panic = true`, timeout `wdt_timeout_ms`, as `machine.WDT` does; by default a timeout only warns) and feeds it; control stall > `stall_ms` while controlling (armed, launched, airborne, the tick seen; judged by the tick's ms stamp, floored at two periods) → event + `esp_restart`, never again in a stall restart's own warm start (M8) |
+| `machine.WDT` + watchdog task (stall check) | the supervisor reconfigures the TWDT to panic (`esp_task_wdt_reconfigure`, `trigger_panic = true`, timeout `wdt_timeout_ms`, as `machine.WDT` does; by default a timeout only warns) and feeds it; control stall > `stall_ms` while controlling (armed in an airborne stage, plan B's PID-engaged rule, so an armed bench hold too; the tick seen; judged by the tick's ms stamp, floored at two periods) → event + `esp_restart`, never again in a stall restart's own warm start (M8) |
 | `Mission` singleton | owned by the `cc` executor (M8); the checkpoint reads a snapshot it republishes after every line under a core-0 mutex, never on the flight core |
 | `cc_client` Dispatcher in the asyncio loop | the `cc` executor thread, fed by link + console |
 | GC off / rescue / OOM forecast / `fixed.py` | not ported (§6) |
@@ -3158,8 +3161,24 @@ the firmware exports (`console schema`) keeps `doc/telemetry.md` honest.
 - **Mission `sites`** are kept on `set-config launch`. Plan B silently dropped them (`mission.py` `persisted()`).
 - **ICP general-call re-arm** re-initializes every device registered on the bus, by membership. Plan B got the
   same patch, its one sanctioned change (commit 76c138c, M5, §7.2 Q9).
-- **INA226 `rearm()`** also restores ALERT_LIM and MASK.
+- **INA226 `rearm()`** also restores ALERT_LIM and MASK (plan B's rearm left an over-current alert disarmed after a
+  general call).
+- **INA226 identity** takes either die revision, 0x2260 or 0x2261 (plan B since `micropython_plan_B_4` too).
+- **BMM350 bursts** are checked for validity, so a NO_DATA burst after a re-arm (±0x7F) never enters the calibration's
+  span extremes (plan B's kept such a burst, and the span stayed poisoned until a reboot).
 - **VL53 poll mode** checks data-ready, so a repeated range is never republished as fresh.
+- **The stall check** watches the board armed in an airborne stage, an armed bench hold included: plan B's rule (its
+  flight task PID-engaged). Until 2026-10-17 it also required `launched`, which left a wedged loop in an armed hold
+  (the walk test) pinning the fins with no way out over CC.
+- **The pad** (controller `Pad`): off the ground, guidance falls back to the last fresh fix seen in SETTING when the
+  mission pinned no launch point (the arm reads the fix again when it commits, and a fix stale at that instant pinned
+  nothing). Plan B froze the mission at BOOSTING entry instead.
+- **The re-zero at DONE** reads the barometer's altitude over 6 s (three of the owner's slowest DONE cycles: the parts
+  run once a second there, the ICP-10111's conversion over two runs); in SETTING three of the part's own publish
+  intervals, as plan B. Before 2026-10-17 the SETTING window applied at DONE too and refused ~85-95 % of re-zeroes.
+- **Card commands:** `df` and `ls` run in SETTING only (they read the card live through the writers' volume locks on
+  the CC executor); `sdtest` disarmed only, at most 100 MB and 25 s and never past the free space less 64 MB.
+- **`verify` and `arm`** refuse while a bustune left a bus off its configured clock (`problems.bus`).
 - **The crumb (M8)** is saved only while armed and launched (the machine's launch), so a held armed stage writes none,
   and it is cleared on any edge out of that state, every failed save or clear retried; plan B saves on any armed
   airborne stage. Cost: plan B's simulated HITL reboot (an outage modelled as a disarm) cannot pass the gate.

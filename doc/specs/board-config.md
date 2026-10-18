@@ -267,7 +267,8 @@ identical behaviour every time.
     valid. The reverse does not hold: **plan B refuses to arm with the entry**, because its registry has
     no `ov5647` implementation and counts the camera as a failed device. Keep the entry out of configs
     for MicroPython boards.
-- **`recorder`** — PSRAM ring sizes (`tlm_capacity`, `log_capacity`, `cell_size`), the stats
+- **`recorder`** — PSRAM ring sizes (`tlm_capacity`, `log_capacity`, `cell_size`; a Rust board validates them and
+  sizes nothing from them: its rings are fixed and its flash ring takes the partition, avionics-port.md §3.2), the stats
   cadence (`stats_ms`), the global telemetry rate **`telemetry_ms`**, and the optional **`session`**.
   > **`telemetry_ms` is the GLOBAL decimation every stream inherits**; a stream declaring its own
   > non-zero rate keeps that instead, and **`0` means no decimation at all**, not "the default".

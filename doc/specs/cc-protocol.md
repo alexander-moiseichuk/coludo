@@ -18,7 +18,9 @@ outside SETTING/DONE. `arm` and `verify` skip their fin-sweeping probes there: `
   setting` (from the console, once the link is gone) ends the rule.
 - **Changes run only in SETTING:** the active commands answer `err unsafe` at DONE too, except the barometers'
   re-zero (`calibrate <barometer>`, `update <barometer> {"rezero"|"ground"}`), which also runs at DONE: the recovery
-  from a false launch is `stage done`, the re-zero, then `stage setting`.
+  from a false launch is `stage done`, the re-zero, then `stage setting`. On a Rust board the parts run once a second at
+  DONE, so `update {"rezero"}` there reads the altitude over the last 6 s (in SETTING, three of the part's own
+  periods).
 - **Probes only in SETTING:** `arm` and `verify` sweep their probes only in SETTING, so at DONE too `verify` reports
   `problems.probe: not run`.
 
