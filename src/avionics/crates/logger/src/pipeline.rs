@@ -9,8 +9,8 @@
 //! - kept frames are encoded (crate::codec) into a chunk, which goes to the store (crate::store) when it is full or
 //!   [`FLUSH_MS`] after its first record; a sector that has no room for it is closed and the next opened, its
 //!   keyframe the state the chunk's records run from;
-//! - the tick erases ahead while the logger is still, up to half the unprotected sectors, so a flight normally runs
-//!   with no erase at all (a 4 KiB erase stalls the C6's one core; the BMI323's FIFO covers 182 ms of it);
+//! - the tick erases ahead while the logger is still, up to [`RESERVE_SECTORS`] (~37 s of full-rate motion), so a
+//!   flight's boost, coast and ejection run with no erase at all (a 4 KiB erase stalls the C6's one core; the BMI323's FIFO covers 182 ms of it);
 //! - a launch protects the boot from [`PREROLL_PROTECT_S`] before its 3 g, and every sector after it;
 //! - the logger stops on the flight complete, on BOOT, from the console, or when the next sector could only come
 //!   from a flight ("flash full of flights"). Each stop is an event record, then the chunk is flushed.
@@ -18,7 +18,7 @@
 use flash_ring::Flash;
 
 use crate::Sample;
-use crate::activity::{Activity, Keep, Launch, complete, frames};
+use crate::activity::{Activity, Keep, Launch, Rest, complete, frames};
 use crate::codec::{Event, MAXIMUM_EVENT_BYTES, MAXIMUM_SAMPLE_BYTES, State, encode, encode_event};
 use crate::position::{Estimator, Summary};
 use crate::sector::{CHUNK_OVERHEAD, Header, MAXIMUM_PAYLOAD, encode_chunk};
@@ -30,8 +30,18 @@ pub const FLUSH_MS: u32 = 500;
 /// A launch protects its boot from this long before its 3 g began, seconds.
 pub const PREROLL_PROTECT_S: f32 = 30.0;
 
+/// The erased sectors kept ahead while still: ~37 s of full-rate motion (6.8 KB/s measured) with no erase, the boost,
+/// the coast and the ejection; past them the logger erases as it goes (a 4 KiB erase ~45 ms, the FIFO 182 ms). The
+/// operator, 2026-10-18: half the unprotected space held erased had cost the ring half its history (a bench round
+/// overwritten). At most half the unprotected sectors on a small flash.
+pub const RESERVE_SECTORS: usize = 64;
+
 /// The erased sectors kept in motion, however low the reserve: a sector a little over a second at the full rate.
 const MOTION_FREE_SECTORS: usize = 4;
+
+/// The rest after a launch is a landing this long into it, seconds: the beacon comes up then (firmware), and the
+/// strapdown stops at its start.
+pub const BEACON_REST_S: f32 = 5.0;
 
 /// Something moved within this long: the strapdown's "moving" (crate::position), seconds.
 const MOVING_S: f32 = 1.0;
@@ -80,6 +90,8 @@ pub struct Logger<F: Flash> {
     activity: Activity,
     /// The launch detector.
     launch: Launch,
+    /// The landing's rest.
+    rest: Rest,
     /// The flight's position.
     estimator: Estimator,
     /// The encoder's state after the last record.
@@ -116,6 +128,7 @@ impl<F: Flash> Logger<F> {
             origin_ms,
             activity: Activity::new(period_us),
             launch: Launch::new(period_us),
+            rest: Rest::new(),
             estimator: Estimator::new(period_us),
             state: State::default(),
             chunk_base: State::default(),
@@ -179,9 +192,15 @@ impl<F: Flash> Logger<F> {
     /// Whether the logger has come to rest after its launch: still, and something moved since the launch (the
     /// beacon's moment; a launch marked on a still bench lands only once it has moved and settled).
     pub fn landed(&self) -> bool {
-        self.launch.launched().is_some_and(|launched| {
-            self.activity.still() && self.activity.last_motion().is_some_and(|motion| motion >= launched)
-        })
+        self.landing()
+            .is_some_and(|since| self.frame.wrapping_sub(since) >= frames(BEACON_REST_S, self.period_us))
+    }
+
+    /// The frame the rest after the launch began: a rest that began after the launch (one held since before a
+    /// launch marked on a still bench is none; the launch's motion has to break it first).
+    fn landing(&self) -> Option<u32> {
+        let launched = self.launch.launched()?;
+        self.rest.since().filter(|&since| since > launched)
     }
 
     /// The motion's first frame: the clock of [`Logger::summary`] (the launch's, once there is one).
@@ -225,18 +244,18 @@ impl<F: Flash> Logger<F> {
                 self.keep(&sample);
             }
         }
+        self.rest.observe(&sample);
         if let Some(launched) = self.launch.launched() {
-            // only the motion since the launch counts: a launch marked on a still bench (the console's) has none
-            // yet, and the stillness before it is no landing (operator's bench test, 2026-10-18: it completed 47 s
-            // after the mark, before the shake began)
-            let moved = self.activity.last_motion().filter(|&motion| motion >= launched);
-            if let Some(motion) = moved
-                && self.activity.still()
+            // only a rest begun after the launch counts: a launch marked on a still bench (the console's) has to be
+            // moved first (operator's bench test, 2026-10-18: it completed 47 s after the mark, before the shake)
+            let landing = self.landing();
+            let rested = landing.map_or(0, |since| sample.frame.wrapping_sub(since));
+            if let Some(since) = landing
+                && rested >= frames(BEACON_REST_S, self.period_us)
             {
-                self.estimator.rested(motion);
+                self.estimator.rested(since);
             }
-            let quiet = moved.map_or(0, |motion| sample.frame.wrapping_sub(motion));
-            if complete(launched, sample.frame, quiet, self.period_us) {
+            if complete(launched, sample.frame, rested, self.period_us) {
                 self.stop(Event::Complete);
             }
         }
@@ -256,7 +275,7 @@ impl<F: Flash> Logger<F> {
         }
         let unprotected = self.store.slots().len() - self.store.protected();
         let reserve = if self.activity.still() {
-            unprotected / 2
+            RESERVE_SECTORS.min(unprotected / 2)
         } else {
             MOTION_FREE_SECTORS.min(unprotected / 2)
         };
@@ -644,7 +663,7 @@ mod tests {
         assert_eq!(
             logger.phase(),
             Phase::Stopped(Event::Complete),
-            "60 s after the last motion"
+            "10 s after the last motion"
         );
         // the clock is the shake's (the first motion after the mark), the rest its end, the strapdown stopped there
         let summary = logger.summary();
@@ -655,7 +674,7 @@ mod tests {
     }
 
     #[test]
-    fn a_console_launch_completes_by_itself_after_a_still_minute() {
+    fn a_console_launch_completes_by_itself_after_ten_still_seconds() {
         // the bench flight: the launch from the console, a shake, then the logger lies still
         let mut logger = logger(64);
         let pad = frames(6.0, PERIOD_US);
@@ -670,18 +689,18 @@ mod tests {
             sample
         });
         assert_eq!(logger.phase(), Phase::Flight);
-        run(&mut logger, pad + shake + 1, frames(59.0, PERIOD_US), rest);
-        assert_eq!(logger.phase(), Phase::Flight, "59 s still is not yet a landing");
+        run(&mut logger, pad + shake + 1, frames(9.0, PERIOD_US), rest);
+        assert_eq!(logger.phase(), Phase::Flight, "9 s still is not yet a landing");
         run(
             &mut logger,
-            pad + shake + frames(59.0, PERIOD_US) + 1,
+            pad + shake + frames(9.0, PERIOD_US) + 1,
             frames(2.0, PERIOD_US),
             rest,
         );
         assert_eq!(
             logger.phase(),
             Phase::Stopped(Event::Complete),
-            "60 s still completes it"
+            "10 s still completes it"
         );
         let summary = logger.summary();
         assert!(summary.apogee.is_some() && summary.rest_s.is_some(), "{summary:?}");

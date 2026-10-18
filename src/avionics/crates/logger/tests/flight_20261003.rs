@@ -7,7 +7,7 @@
 //! - ignition at sensor tick 626646 ms; the boost peaked at 14.9 g at 0.32 s;
 //! - the ejection at 8.50 s (4.5 g), 463 m up, 166 m downrange, climbing 4.4 m/s;
 //! - the barometric apogee 479 m at 9.14 s;
-//! - touchdown at 77.1 s, at rest from 77.9 s.
+//! - touchdown at 77.1 s, at rest from 77.9 s; the segments end 13.6 s later, so 10 s of calm completes it.
 
 use std::path::PathBuf;
 
@@ -77,11 +77,8 @@ fn the_2026_10_03_flight_reads_as_flight_py_read_it() {
     let launched = logger.launched().expect("a launch");
     let launch_ms = ms_of(launched);
     assert!((IGNITION_MS..IGNITION_MS + 300).contains(&launch_ms), "{launch_ms}");
-    assert_eq!(
-        logger.phase(),
-        Phase::Flight,
-        "the segments end 13.6 s after touchdown: no minute of rest"
-    );
+    // the segments end 13.6 s after touchdown: 10 s of rest completes the flight
+    assert_eq!(logger.phase(), Phase::Stopped(logger::codec::Event::Complete));
     let summary = logger.summary();
     let point = summary.point.expect("the strapdown stopped");
     // the page's clock is the motion's first frame: the boost's first moving frame, a little before flight.py's
@@ -99,6 +96,9 @@ fn the_2026_10_03_flight_reads_as_flight_py_read_it() {
     assert!((point.up - 463.0).abs() < 10.0, "{point:?}");
     assert!((point.distance() - 166.0).abs() < 10.0, "{point:?}");
     assert!((point.climbing - 4.4).abs() < 1.0, "{point:?}");
+    // the rest: touchdown at 77.1 s, at rest from 77.9 s (flight.py)
+    let rest = after_ignition(summary.rest_s.expect("a rest"));
+    assert!((76.5..79.0).contains(&rest), "{rest}");
     let (apogee, at) = summary.apogee.expect("an apogee");
     assert!((apogee - 479.0).abs() < 5.0, "{apogee}");
     // the height's 0.25 s smoothing lags flight.py's centred median a little

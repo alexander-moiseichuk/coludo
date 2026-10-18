@@ -340,21 +340,41 @@ impl<F: Flash> Store<F> {
         }
     }
 
-    /// Every slot erased, the flights forgotten: after a read-out (the console's `clean confirm`).
+    /// Every slot erased, the flights forgotten: after a read-out ([`Store::forget_flights`], then
+    /// [`Store::clean_slot`] for each slot; the console takes them one at a time).
     ///
     /// Errors: an erase failed (the rest are still tried; the failed slots are foreign).
     pub fn clean(&mut self) -> Result<(), StoreError<F::Error>> {
-        self.open = None;
-        self.flights.clear();
+        self.forget_flights();
         let mut failed = None;
         for slot in 0..self.slots.len() as u32 {
-            if self.slots[slot as usize] != (Slot::Erased { verified: true })
-                && let Err(error) = self.erase(slot)
-            {
+            if let Err(error) = self.clean_slot(slot) {
                 failed = Some(error);
             }
         }
         failed.map_or(Ok(()), Err)
+    }
+
+    /// The flights forgotten, and the open sector closed: a clean's first step.
+    pub fn forget_flights(&mut self) {
+        self.open = None;
+        self.flights.clear();
+    }
+
+    /// One slot of a clean: erased, flight or not, unless already proved erased; true when it was erased now. The
+    /// console cleans slot by slot so the sampling loop, and the task watchdog it feeds, never wait on the whole
+    /// flash (~28 s for 624 sectors).
+    ///
+    /// Errors: the erase failed (the slot is foreign then).
+    pub fn clean_slot(&mut self, slot: u32) -> Result<bool, StoreError<F::Error>> {
+        if self.open.is_some_and(|open| open.slot == slot) {
+            self.open = None;
+        }
+        if self.slots[slot as usize] == (Slot::Erased { verified: true }) {
+            return Ok(false);
+        }
+        self.erase(slot)?;
+        Ok(true)
     }
 
     /// The boots that left sectors, oldest first.

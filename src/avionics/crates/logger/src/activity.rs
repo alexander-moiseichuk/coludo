@@ -7,9 +7,16 @@
 //!   axis is over 5 dps, or the pressure is ~2 m off its mark from a second ago; **still** after 5 s of none of
 //!   that. While still one frame a second is kept (the heartbeat), and the frames skipped are held in a 128-frame
 //!   ring, so the frame that moves first comes after the 160 ms before it.
-//! - [`Launch`]: |a| over 3 g held 0.3 s, confirmed by a 20 m climb within 5 s of where that 3 g began: a hard hand
-//!   shake holds 3 g too, and no hand climbs 20 m.
-//! - The flight is complete 60 s still after the launch, or 10 min after it ([`complete`]).
+//! - [`Launch`]: |a| over 3 g held 0.3 s, confirmed by a 5 m climb within 1 s of where that 3 g began (the operator,
+//!   2026-10-18; the old logger asked 20 m within 5 s). A hand holds 3 g too, for seconds when it whirls the logger
+//!   (3.6 s on the bench, 2026-10-18), so the burn's length cannot tell a motor; no hand climbs 5 m in a second, and
+//!   none of the bench's five shake sessions passes the rule, while TMS-7's 2026-10-03 flight passes it at ignition.
+//!   A launch that never climbs 5 m (flown flat) is no launch: recorded all the same, in the ring, unprotected.
+//! - [`Rest`]: the landing's own test, looser than stillness, as flight.py judges "at rest": |a| within 0.1 g of 1 g,
+//!   every gyro axis under 50 dps, the barometer steady within ~2 m. TMS-7 rocked on the ground after touchdown
+//!   (2026-10-03: 5-30 dps swings, the chute tugging it) and never read still for 10 s, while this reads it at rest
+//!   from 77.8 s (flight.py: 77.9 s). A chute descent is never at rest: it swings, and its descent breaks the band.
+//! - The flight is complete 10 s into the rest after the launch, or 3 min after it ([`complete`]).
 //!
 //! Stillness is judged against the recent past, never against a stored resting pose: a pose keeps reading "moved"
 //! once the airframe is set down another way up, and the logger would never settle.
@@ -48,17 +55,19 @@ const BOOST_G: f32 = 3.0;
 /// ... held this long, seconds ...
 const BOOST_HOLD_S: f32 = 0.3;
 
-/// ... confirmed by this climb, Pa below where the 3 g began (~20 m) ...
-const CLIMB_PA: f32 = 240.0;
+/// ... confirmed by this climb, Pa below where the 3 g began (~5 m) ...
+const CLIMB_PA: f32 = 60.0;
 
-/// ... within this long of the candidate, seconds.
-const CLIMB_WITHIN_S: f32 = 5.0;
+/// ... within this long of where the 3 g began, seconds.
+const CLIMB_WITHIN_S: f32 = 1.0;
 
-/// After a launch, this long still is a landing, seconds: a chute descent never reads still.
-const LANDED_S: f32 = 60.0;
+/// After a launch, this long still is a landing, seconds: a chute descent never reads still (it swings, and its 6-12 m/s
+/// trips the lift test by itself). The operator, 2026-10-18: 10 s (was the old logger's 60 s).
+const LANDED_S: f32 = 10.0;
 
-/// And this long after a launch the flight is over whatever the wind does, seconds.
-const FLIGHT_S: f32 = 600.0;
+/// And this long after a launch the flight is over whatever the wind does, seconds: 3 minutes covers a chute landing
+/// (TMS-7's was 77 s). The operator, 2026-10-18 (was the old logger's 10 minutes).
+const FLIGHT_S: f32 = 180.0;
 
 /// Frames in `seconds` at `period_us`, at least one.
 pub fn frames(seconds: f32, period_us: u32) -> u32 {
@@ -227,7 +236,7 @@ pub struct Launch {
     /// The current 3 g run: its first frame and the pressure there.
     run: Option<(u32, i32)>,
     /// A 3 g run long enough, waiting for its climb: the frame it began and the pressure there.
-    candidate: Option<(u32, u32, i32)>,
+    candidate: Option<(u32, i32)>,
     /// The launch, once confirmed: the frame its 3 g began.
     launched: Option<u32>,
 }
@@ -268,30 +277,91 @@ impl Launch {
         if boosting {
             let (start, ground) = *self.run.get_or_insert((sample.frame, sample.pressure));
             if self.candidate.is_none() && sample.frame.wrapping_sub(start) + 1 >= self.hold {
-                self.candidate = Some((start, sample.frame, ground));
+                self.candidate = Some((start, ground));
             }
         } else {
             self.run = None;
         }
-        if let Some((start, at, ground)) = self.candidate {
+        if let Some((start, ground)) = self.candidate {
             let climb = (CLIMB_PA * PRESSURE_COUNTS_PER_PASCAL) as i32;
             if ground != 0 && sample.pressure != 0 && ground - sample.pressure >= climb {
                 self.launched = Some(start);
                 self.candidate = None;
                 return Some(start);
             }
-            if sample.frame.wrapping_sub(at) > self.climb_within {
-                self.candidate = None; // a knock, not a launch
+            if sample.frame.wrapping_sub(start) > self.climb_within {
+                // a hand, not a launch; a 3 g that goes on starts a run of its own, from the height it holds now, so
+                // every second of it needs its own climb (a 3.6 s whirl never had one)
+                self.candidate = None;
+                self.run = None;
             }
         }
         None
     }
 }
 
-/// Whether a flight launched at `launched` is complete at `frame`, `quiet` frames still: [`LANDED_S`] still, or
-/// [`FLIGHT_S`] since the launch.
-pub fn complete(launched: u32, frame: u32, quiet: u32, period_us: u32) -> bool {
-    quiet >= frames(LANDED_S, period_us) || frame.wrapping_sub(launched) >= frames(FLIGHT_S, period_us)
+/// Whether a flight launched at `launched` is complete at `frame`, `rested` frames into its rest: [`LANDED_S`] at
+/// rest, or [`FLIGHT_S`] since the launch.
+pub fn complete(launched: u32, frame: u32, rested: u32, period_us: u32) -> bool {
+    rested >= frames(LANDED_S, period_us) || frame.wrapping_sub(launched) >= frames(FLIGHT_S, period_us)
+}
+
+/// At rest, as the landing needs it: |a| within this of 1 g ...
+const REST_G: f32 = 0.1;
+
+/// ... every gyro axis under this, dps (TMS-7 rocked at up to 30 dps on the ground) ...
+const REST_DPS: f32 = 50.0;
+
+/// ... and the pressure within this band since the rest began, Pa (~2 m; a descent breaks it).
+const REST_BAND_PA: f32 = 24.0;
+
+/// The landing's rest: from which frame the logger has been at rest (see the module notes).
+#[derive(Default)]
+pub struct Rest {
+    /// The frame the current rest began, and the pressure band it has held (lowest, highest).
+    since: Option<(u32, i32, i32)>,
+}
+
+impl Rest {
+    /// Not at rest yet.
+    pub fn new() -> Rest {
+        Rest::default()
+    }
+
+    /// The frame the current rest began, if at rest.
+    pub fn since(&self) -> Option<u32> {
+        self.since.map(|(frame, _, _)| frame)
+    }
+
+    /// One frame.
+    pub fn observe(&mut self, sample: &Sample) {
+        let [x, y, z] = [sample.imu[0], sample.imu[1], sample.imu[2]].map(i64::from);
+        let low = ((1.0 - REST_G) * COUNTS_PER_G) as i64;
+        let high = ((1.0 + REST_G) * COUNTS_PER_G) as i64;
+        let magnitude = x * x + y * y + z * z;
+        let spin = (REST_DPS * COUNTS_PER_DPS) as i32;
+        let quiet = sample.imu[0] != ACCEL_DUMMY
+            && (low * low..=high * high).contains(&magnitude)
+            && sample.imu[3..].iter().all(|&rate| i32::from(rate).abs() < spin);
+        if !quiet {
+            self.since = None;
+            return;
+        }
+        let pressure = sample.pressure;
+        let band = (REST_BAND_PA * PRESSURE_COUNTS_PER_PASCAL) as i32;
+        self.since = match self.since {
+            Some((frame, lowest, highest)) if pressure == 0 => Some((frame, lowest, highest)),
+            Some((frame, lowest, highest)) => {
+                let (lowest, highest) = (lowest.min(pressure), highest.max(pressure));
+                if highest - lowest > band {
+                    Some((sample.frame, pressure, pressure)) // still descending: the rest begins again here
+                } else {
+                    Some((frame, lowest, highest))
+                }
+            }
+            None => Some((sample.frame, pressure, pressure)),
+        };
+    }
 }
 
 #[cfg(test)]
@@ -424,11 +494,61 @@ mod tests {
     }
 
     #[test]
-    fn the_flight_completes_after_a_minute_still_or_ten_minutes() {
-        let minute = frames(60.0, PERIOD_US);
-        assert!(!complete(100, 100 + minute, minute - 1, PERIOD_US));
-        assert!(complete(100, 100 + minute, minute, PERIOD_US));
-        assert!(complete(100, 100 + frames(600.0, PERIOD_US), 0, PERIOD_US));
-        assert!(!complete(100, 100 + frames(599.0, PERIOD_US), 0, PERIOD_US));
+    fn a_climb_too_small_or_too_late_is_no_launch() {
+        // 4 m within the second: short of 5 m
+        let mut launch = Launch::new(PERIOD_US);
+        assert_eq!(boost(&mut launch, 1, 1.0, 48.0), None);
+        // 7 m, but 5 m reached only 1.07 s after the 3 g began: too late
+        let mut slow = Launch::new(PERIOD_US);
+        assert_eq!(boost(&mut slow, 1, 1.5, 84.0), None);
+        // positive: 5 m reached 0.8 s in
+        let mut quick = Launch::new(PERIOD_US);
+        assert_eq!(boost(&mut quick, 1, 1.0, 75.0), Some(1));
+    }
+
+    #[test]
+    fn rocking_on_the_ground_is_rest_and_a_chute_descent_is_not() {
+        // on the ground, the chute tugging it: 30 dps swings, 0.05 g, the pressure steady
+        let mut ground = Rest::new();
+        for frame in 1..=frames(3.0, PERIOD_US) {
+            let mut sample = rest(frame);
+            let swing = ((frame % 400) as i32 - 200) * 491 / 200; // +-30 dps
+            sample.imu[4] = swing as i16;
+            sample.imu[2] += ((frame % 7) as i16 - 3) * 30;
+            ground.observe(&sample);
+        }
+        assert_eq!(ground.since(), Some(1));
+        // under the chute: swinging past 50 dps, or a steady descent of 6 m/s breaking the band
+        let mut swinging = Rest::new();
+        for frame in 1..=frames(3.0, PERIOD_US) {
+            let mut sample = rest(frame);
+            sample.imu[3] = if frame % 200 < 100 { 1200 } else { -1200 }; // +-73 dps
+            swinging.observe(&sample);
+        }
+        assert!(swinging.since().is_none_or(|since| since > frames(2.9, PERIOD_US)));
+        let mut descending = Rest::new();
+        for frame in 1..=frames(3.0, PERIOD_US) {
+            let mut sample = rest(frame);
+            sample.pressure += (frame as f32 * 72.0 * 64.0 * PERIOD_US as f32 / 1e6) as i32; // 6 m/s down
+            descending.observe(&sample);
+        }
+        let since = descending.since().unwrap();
+        assert!(since > frames(2.0, PERIOD_US), "the band keeps restarting it: {since}");
+        // a 3 g knock breaks it
+        let mut knocked = Rest::new();
+        knocked.observe(&rest(1));
+        let mut knock = rest(2);
+        knock.imu[0] = 6000;
+        knocked.observe(&knock);
+        assert_eq!(knocked.since(), None);
+    }
+
+    #[test]
+    fn the_flight_completes_after_ten_still_seconds_or_three_minutes() {
+        let calm = frames(10.0, PERIOD_US);
+        assert!(!complete(100, 100 + calm, calm - 1, PERIOD_US));
+        assert!(complete(100, 100 + calm, calm, PERIOD_US));
+        assert!(complete(100, 100 + frames(180.0, PERIOD_US), 0, PERIOD_US));
+        assert!(!complete(100, 100 + frames(179.0, PERIOD_US), 0, PERIOD_US));
     }
 }

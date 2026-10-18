@@ -238,17 +238,33 @@ fn export(shared: &Shared, chosen: Option<u32>, number: Option<u32>) {
     line!("export :: {segments} segments, {records} records");
 }
 
-/// The console's `clean confirm`: refused while recording.
+/// The console's `clean confirm`: refused while recording. The flights go first (NVS and the store), then every slot
+/// one at a time, the logger released between them: the whole flash takes ~28 s, and the sampling loop must keep
+/// feeding the task watchdog (5 s). Cut short (a reset), it leaves no flight behind, and a second clean finishes it.
 fn clean(shared: &Shared, settings: &Arc<Mutex<Settings>>) {
-    let mut logger = lock(shared);
-    if !matches!(logger.phase(), Phase::Stopped(_)) {
-        line!("err clean: still recording -- `stop` first (and read the flash out)");
-        return;
-    }
-    let cleaned = logger.store_mut().clean();
+    let count = {
+        let mut logger = lock(shared);
+        if !matches!(logger.phase(), Phase::Stopped(_)) {
+            line!("err clean: still recording -- `stop` first (and read the flash out)");
+            return;
+        }
+        logger.store_mut().forget_flights();
+        logger.store().slots().len() as u32
+    };
     settings.lock().unwrap_or_else(PoisonError::into_inner).clean();
-    match cleaned {
-        Ok(()) => line!("clean :: {} sectors erased", logger.store().erased()),
-        Err(error) => line!("err clean: {error:?}"),
+    let (mut erased, mut failed) = (0u32, 0u32);
+    for slot in 0..count {
+        match lock(shared).store_mut().clean_slot(slot) {
+            Ok(true) => erased += 1,
+            Ok(false) => {}
+            Err(_) => failed += 1,
+        }
+        if slot % 128 == 127 {
+            line!("cleaning {} of {count}", slot + 1);
+        }
     }
+    line!(
+        "clean :: {erased} sectors erased, {failed} failed, {} erased in all",
+        lock(shared).store().erased()
+    );
 }

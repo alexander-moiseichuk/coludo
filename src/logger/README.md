@@ -19,15 +19,18 @@ design is [`doc/specs/logger.md`](../../doc/specs/logger.md). The wiring below i
 - **800 Hz** (was 50): the BMI323's FIFO with each frame's sensor time, so a frame lost in a flash stall still costs
   its period. The BMP581 at 100 Hz x4. The first rate measured on the bench: 800.55 Hz, 0 FIFO overflows.
 - **All of the free flash**: the 2.4 MB `log` partition after the app, a log of 4 KiB sectors (was the 1.94 MB
-  filesystem). Before a launch it is a ring, half of it erased ahead so a flight runs with no erase. Flights are never
-  erased; when the flash holds nothing but flights the logger does not record.
+  filesystem). Before a launch it is a ring, 64 sectors (~37 s of motion) erased ahead so the boost and the coast
+  run with no erase. Flights are never erased; when the flash holds nothing but flights the logger does not record.
 - **Similar records skipped**: every frame while moving, delta-coded (~10 bytes); one a second while still, as before.
   The 160 ms before the first moving frame are kept as well. About 4 minutes of motion fit.
-- **The same launch and stop rules**: 3 g held 0.3 s plus a 20 m climb within 5 s, then 60 s still or 10 min. The
-  2026-10-03 flight, replayed through the Rust rules, launches and ejects where flight.py found it.
-- **The beacon**: at the first stillness after a launch (5 s quiet) the logger beacons **`glider_logger`** (open,
+- **The launch and stop rules**: 3 g held 0.3 s plus a **5 m climb within 1 s** (was 20 m within 5 s), then **10 s at
+  rest** (a looser test than stillness: a landed nose rocked by its chute is at rest), or **3 min** (were 60 s still
+  and 10 min). A hand holds 3 g for seconds but never climbs 5 m in one; a launch flown flat
+  is recorded but not detected. The 2026-10-03 flight, replayed through the Rust rules, launches and ejects where
+  flight.py found it.
+- **The beacon**: 5 s into the rest after a launch the logger beacons **`glider_logger`** (open,
   channel 9, the highest power; on for its first 5 minutes, then 60 s on / 60 s off; the glider's captive portal at
-  192.168.4.1), and 60 s still completes the flight and stops the recording. Its page gives the position since
+  192.168.4.1), and 10 s at rest completes the flight and stops the recording. Its page gives the position since
   the launch in metres, from an on-board strapdown up to the ejection, plus the apogee, the descent and the rest. It
   says plainly that the drift under the chute is not measured. A software reset (or plugging USB in for the read-out)
   comes back to the beacon; **switching the power off and on records again** (the next glider), as does **BOOT**.

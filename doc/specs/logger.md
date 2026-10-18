@@ -56,9 +56,18 @@ Every frame from the FIFO is examined, and only frames that say something new ar
 This is the old logger's rule (1 Hz while still), moved to 800 Hz, with lossless compression added. A pad wait costs
 almost nothing, and a flight is recorded whole.
 
-**The launch** is the old rule, in time rather than frames: |a| over 3 g held for 0.3 s, confirmed by a 20 m climb
-within 5 s of where that 3 g began. A hard hand shake holds 3 g too, so the climb is what makes it a launch. **The
-flight is complete** after 60 s of stillness following the launch, or 10 min after it, whichever comes first.
+**The launch**: |a| over 3 g held for 0.3 s, confirmed by a **5 m climb within 1 s** of where that 3 g began (the
+operator, 2026-10-18; the old logger asked 20 m within 5 s). A hand holds 3 g too, for seconds when it whirls the
+logger (3.6 s, 1.8 s and 1.2 s runs in the bench sessions), so the burn's length cannot tell a motor from a hand and
+the climb is what makes it a launch: none of the five bench shake sessions passes the rule, TMS-7's 2026-10-03 flight
+passes it at ignition. A launch that never climbs 5 m (flown flat) is not detected; it is still recorded, in the
+ring, unprotected and without the beacon. **The
+landing** has its own test, looser than stillness, as flight.py judges "at rest": |a| within 0.1 g of 1 g, every gyro
+axis under 50 dps, the barometer steady within ~2 m, in a rest that began after the launch. TMS-7 rocked on the ground
+after touchdown (5-30 dps, the chute tugging it in the wind) and never read still for 10 s; this test finds its rest
+from 77.8 s (flight.py: 77.9 s). A chute descent is never at rest: the nose swings, and the descent breaks the band.
+**5 s into the rest the beacon comes up** and the strapdown stops; **the flight is complete 10 s into it**, or **3 min**
+after the launch, whichever comes first (the operator, 2026-10-18; the old logger's 60 s still and 10 min).
 
 ## The store: all the free flash
 
@@ -75,16 +84,18 @@ unit each), written in order of a sequence number that grows across boots.
   stops at the first chunk that does not check out.
 - **The scan** at boot reads every sector header. A sector is reused only after a read-back proves it all 0xFF; a
   torn header or a torn erase is foreign, and erased first.
-- **The ring before a launch.** The eraser keeps a reserve erased ahead of the writer: half of the unprotected
-  sectors. It erases one sector per 10 ms tick, and only while the logger is still, so a flight normally runs with
-  no erase at all. Space comes from the oldest unprotected sector. In the rare case the reserve runs out in motion,
+- **The ring before a launch.** The eraser keeps a reserve erased ahead of the writer: **64 sectors** (~37 s of
+  full-rate motion; at most half the unprotected ones). It erases one sector per 10 ms tick, and only while the logger
+  is still, so a flight's boost, coast and ejection run with no erase at all; past them it erases as it goes. Half the
+  unprotected space, the first choice, cost the ring half its history (a bench round overwritten, 2026-10-18). Space comes from the oldest unprotected sector. In the rare case the reserve runs out in motion,
   the eraser goes on, one sector per tick, and the FIFO covers the stall.
 - **Flights are never erased.** A launch protects its boot from 30 s before the 3 g began. The sector numbers go to
   NVS (`flights`: boot and first protected sequence, as the old `flights.txt`), and every sector opened after the
   launch has its own protected byte set. The protected byte is also programmed into the pre-roll sectors. When the
   next sector could only come from a flight, recording stops ("flash full of flights"), and at power-on it does not
   start.
-- `clean confirm` (console) erases the whole partition and the flights, after a read-out.
+- `clean confirm` (console) erases the whole partition and the flights, after a read-out: the flights first, then one
+  sector at a time with the logger released between them (~28 s), so the sampling loop keeps feeding its watchdog.
 
 ## Records
 
@@ -125,9 +136,9 @@ allows joins of up to the 1 s heartbeat at any period, and the median windows ar
 
 ## The beacon and its page
 
-At the first stillness after a launch (5 s quiet) the beacon comes up: SSID **`glider_logger`**, open, **channel 9**,
+5 s into the rest after a launch (the landing's test, above) the beacon comes up: SSID **`glider_logger`**, open, **channel 9**,
 the highest TX power (IDF's 84 quarter-dBm, clamped to the C6's maximum). It stays on the air for its first 5 minutes,
-then cycles 60 s on, 60 s silent, and it stays on while a phone is connected. When the flight is complete (60 s
+then cycles 60 s on, 60 s silent, and it stays on while a phone is connected. When the flight is complete (10 s
 still) recording stops; the beacon goes on. The operator's bench test (2026-10-18) is why it does not wait for the
 complete minute: raised only then, and at once on a 60/60 cycle, it took minutes to find. It uses the glider's portal (`crates/beacon` `esp`): 192.168.4.1, every
 DNS name answered, every path redirected. A software reset keeps it (a panic, a watchdog, the USB reset of a read-out): NVS records "stopped after a
