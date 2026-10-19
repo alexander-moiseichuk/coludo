@@ -192,7 +192,7 @@ pub fn register(shared: &Shared, settings: &Arc<Mutex<Settings>>) {
 fn status(shared: Shared) -> Command {
     command(
         "status",
-        "the bus, the page, the part's current and supply, USB or the cell, the last verdict",
+        "the bus, the page, the part's current and supply, USB or the cell, the last verdict, the uptime and the last reset",
         &[],
         Box::new(move |_| {
             let state = lock(&shared);
@@ -213,6 +213,8 @@ fn status(shared: Shared) -> Command {
                     ("verdict", "none"),
                     ("usb_rx", &crate::console::RECEIVED.load(Ordering::Relaxed).to_string()),
                     ("usb_tx", &crate::console::SENT.load(Ordering::Relaxed).to_string()),
+                    ("uptime_s", &(crate::now_ms() / 1000).to_string()),
+                    ("reset", crate::reset_reason()),
                 ],
             )
         }),

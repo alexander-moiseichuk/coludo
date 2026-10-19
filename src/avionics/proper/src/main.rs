@@ -72,6 +72,26 @@ pub(crate) fn now_ms() -> u32 {
     (unsafe { sys::esp_timer_get_time() } / 1000) as u32
 }
 
+/// Why the chip last reset, in IDF's words: a brown-out is a part's inrush pulling the 3.3 V down.
+pub(crate) fn reset_reason() -> &'static str {
+    // SAFETY: a plain read of the reset cause IDF latched at boot.
+    match unsafe { sys::esp_reset_reason() } {
+        sys::esp_reset_reason_t_ESP_RST_POWERON => "poweron",
+        sys::esp_reset_reason_t_ESP_RST_EXT => "external",
+        sys::esp_reset_reason_t_ESP_RST_SW => "software",
+        sys::esp_reset_reason_t_ESP_RST_PANIC => "panic",
+        sys::esp_reset_reason_t_ESP_RST_INT_WDT => "interrupt_watchdog",
+        sys::esp_reset_reason_t_ESP_RST_TASK_WDT => "task_watchdog",
+        sys::esp_reset_reason_t_ESP_RST_WDT => "watchdog",
+        sys::esp_reset_reason_t_ESP_RST_BROWNOUT => "brownout",
+        sys::esp_reset_reason_t_ESP_RST_USB => "usb",
+        sys::esp_reset_reason_t_ESP_RST_JTAG => "jtag",
+        sys::esp_reset_reason_t_ESP_RST_PWR_GLITCH => "power_glitch",
+        sys::esp_reset_reason_t_ESP_RST_CPU_LOCKUP => "cpu_lockup",
+        _ => "unknown",
+    }
+}
+
 /// Whether `deadline` has come at `now` (both wrapping ms).
 fn due(now: u32, deadline: u32) -> bool {
     now.wrapping_sub(deadline) as i32 >= 0
@@ -180,7 +200,8 @@ fn main() -> anyhow::Result<()> {
     let runner = runner::spawn(shared.clone(), test_bus)?;
     console::spawn()?;
     log::info!(
-        "proper :: up: display {}, zero {} uA, current trim x{:.4}",
+        "proper :: up after a {} reset: display {}, zero {} uA, current trim x{:.4}",
+        reset_reason(),
         if display.ready { "ok" } else { "missing" },
         calibration.zero_ua,
         calibration.current_ppm as f64 / 1e6

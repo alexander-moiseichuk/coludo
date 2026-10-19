@@ -37,7 +37,7 @@ fn locked(test_bus: &Mutex<TestBus>) -> std::sync::MutexGuard<'_, TestBus> {
     test_bus.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Runs one action (the I2C probe, the straps' steps, validate, tune); its result page after.
+/// Runs one action (the I2C probe, the straps, validate, tune); its result page after.
 fn run(shared: &Shared, test_bus: &Mutex<TestBus>, action: Action) {
     match action {
         Action::Probe => {
@@ -49,41 +49,14 @@ fn run(shared: &Shared, test_bus: &Mutex<TestBus>, action: Action) {
             };
             state.menu.result("i2c probe".into(), lines);
         }
-        Action::StrapDrive(level) => {
-            let driven = locked(test_bus).strap(Some(level));
+        Action::Straps => {
+            let scanned = locked(test_bus).straps();
             let mut state = lock(shared);
-            let lines = match driven {
-                Ok(()) => vec![
-                    format!("sdo (wire 6) {}", if level { "high" } else { "low" }),
-                    String::new(),
-                    "unplug the part,".into(),
-                    "plug it back in,".into(),
-                    "then push".into(),
-                ],
-                Err(why) => vec!["sdo not driven:".into(), why],
+            let lines = match scanned {
+                Ok((low, high)) => i2c_commands::straps(&mut state, &low, &high).0,
+                Err(why) => vec!["the straps failed:".into(), why],
             };
             state.menu.result("i2c straps".into(), lines);
-            state.menu.awaiting_replug(Some(level));
-        }
-        Action::StrapScan(level) => {
-            let scanned = {
-                let mut bus = locked(test_bus);
-                let scanned = bus.strap_scan(level);
-                if level || scanned.is_err() {
-                    let _ = bus.strap(None);
-                }
-                scanned
-            };
-            match scanned {
-                Ok(None) => run(shared, test_bus, Action::StrapDrive(true)),
-                Ok(Some((low, high))) => i2c_commands::straps(&mut lock(shared), &low, &high),
-                Err(why) => lock(shared)
-                    .menu
-                    .result("i2c straps".into(), vec!["the scan failed:".into(), why]),
-            }
-        }
-        Action::StrapRelease => {
-            let _ = locked(test_bus).strap(None);
         }
         Action::Validate => {
             let lines = match i2c_commands::validate_parts(shared, test_bus, None, None) {

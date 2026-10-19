@@ -292,9 +292,9 @@ pub const PAIRS: [(u8, u8, &str); 6] = [
     (0x53, 0x1D, "adxl375"),
 ];
 
-/// The strap test's verdict (doc/specs/proper.md "I2C" step 4): the addresses that answered with SDO low and with SDO
-/// high, each after its own replug. Two addresses of one pair prove wire 6 reaches the part's SDO; the screen's lines
-/// and the proof (or why not) for wire 6.
+/// The strap test's verdict (doc/specs/proper.md "I2C" step 4): the addresses that answered with SDO driven low and
+/// driven high (the parts read the strap at every transaction: no replug). Two addresses of one pair prove wire 6
+/// reaches the part's SDO; the screen's lines and the proof (or why not) for wire 6.
 pub fn strap_report(low: &[u8], high: &[u8]) -> (Vec<String>, Result<String, String>) {
     let hex = |addresses: &[u8]| {
         let list: Vec<String> = addresses.iter().map(|address| format!("{address:02x}")).collect();
@@ -310,8 +310,7 @@ pub fn strap_report(low: &[u8], high: &[u8]) -> (Vec<String>, Result<String, Str
             Ok(format!("strap {first:02x}/{second:02x}"))
         }
         None if low.is_empty() || high.is_empty() => {
-            lines.push("nothing at one level:".into());
-            lines.push("replugged each time?".into());
+            lines.push("nothing at one level".into());
             Err("no answer at a level".into())
         }
         None if low == high => {

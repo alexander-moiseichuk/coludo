@@ -64,12 +64,8 @@ pub enum Page {
 pub enum Action {
     /// The bus's probe.
     Probe,
-    /// The straps: SDO (wire 6) driven to the level, the replug asked for.
-    StrapDrive(bool),
-    /// The replug at the level done: its scan, then the next level or the verdict.
-    StrapScan(bool),
-    /// The straps left: SDO floats again.
-    StrapRelease,
+    /// The straps: SDO (wire 6) driven low then high, two scans at each, SDO floating after.
+    Straps,
     /// The probe, then validate on every part it identified that has a flight driver here.
     Validate,
     /// The probe, then tune on every part it identified that has a flight driver here.
@@ -125,8 +121,6 @@ pub struct Menu {
     result: (String, Vec<String>),
     /// The result's screenful shown (a turn moves it).
     result_page: usize,
-    /// The strap level waiting for its replug (the result page's push scans it).
-    strap: Option<bool>,
     /// The chosen part, an index into [`PARTS`].
     part: usize,
     /// The chosen action, an index into [`ACTIONS`].
@@ -157,7 +151,6 @@ impl Menu {
             action_request: None,
             result: (String::new(), Vec::new()),
             result_page: 0,
-            strap: None,
             part: 0,
             action: 0,
             alert_ma: 0,
@@ -223,11 +216,6 @@ impl Menu {
         self.result(title.into(), vec![running.into()]);
     }
 
-    /// The strap level now waiting for its replug (the push scans it), or none.
-    pub fn awaiting_replug(&mut self, level: Option<bool>) {
-        self.strap = level;
-    }
-
     /// The console's `bus`: that bus's checklist, fresh.
     pub fn choose_bus(&mut self, bus: Bus) {
         self.bus = Bus::ALL.iter().position(|known| *known == bus).unwrap_or(0);
@@ -284,7 +272,7 @@ impl Menu {
                 self.run(Action::Probe, "i2c probe", "probing...");
             }
             (Page::Actions, Event::Select) if self.action == STRAPS_ACTION && self.bus() == Bus::I2c => {
-                self.run(Action::StrapDrive(false), "i2c straps", "");
+                self.run(Action::Straps, "i2c straps", "driving sdo...");
             }
             (Page::Actions, Event::Select) if self.action == VALIDATE_ACTION && self.bus() == Bus::I2c => {
                 self.run(Action::Validate, "i2c validate", "validating...");
@@ -294,13 +282,6 @@ impl Menu {
             }
             (Page::Result, Event::Next) => self.result_page = (self.result_page + 1).min(self.result_pages() - 1),
             (Page::Result, Event::Previous) => self.result_page = self.result_page.saturating_sub(1),
-            (Page::Result, Event::Select) if self.strap.is_some() => {
-                self.action_request = self.strap.take().map(Action::StrapScan);
-            }
-            (Page::Result, Event::Back) if self.strap.take().is_some() => {
-                self.action_request = Some(Action::StrapRelease);
-                self.page = Page::Actions;
-            }
             (Page::Actions, Event::Select) => self.page = Page::NotYet,
             // back to a fresh list: the part may have been replugged meanwhile
             (Page::Actions, Event::Back) => self.open_checklist(),
@@ -426,7 +407,6 @@ impl Menu {
             Page::Buses => "turn:pick push:select",
             Page::Parts | Page::Actions => "turn:pick push:ok hold:bk",
             Page::Wiring => "push:confirm hold:back",
-            Page::Result if self.strap.is_some() => "push: replugged hold:stop",
             Page::Result if self.result_pages() > 1 => "turn:page push/hold:back",
             Page::NotYet | Page::Power | Page::Result => "push/hold: back",
             Page::Alert => "push: wiring again",
@@ -767,35 +747,16 @@ mod tests {
     }
 
     #[test]
-    fn the_straps_drive_scan_and_stop_through_the_firmware() {
+    fn the_straps_are_one_action_with_no_replug() {
         let mut menu = after(&[Event::Next, Event::Select, Event::Select, Event::Select, Event::Next]);
         menu.handle(Event::Select);
-        assert_eq!(menu.take_action(), Some(Action::StrapDrive(false)));
-        menu.result("i2c straps".into(), vec!["sdo low: replug".into()]);
-        menu.awaiting_replug(Some(false));
-        assert_eq!(menu.hints(), "push: replugged hold:stop");
+        assert_eq!(menu.take_action(), Some(Action::Straps));
+        assert_eq!(menu.body(&Colours::default(), &[]).1, ["driving sdo..."]);
+        menu.result("i2c straps".into(), vec!["lsm6dso32: sdo proven".into()]);
+        assert_eq!(menu.hints(), "push/hold: back");
+        // NEGATIVE: the result's push asks nothing more of the firmware
         menu.handle(Event::Select);
-        assert_eq!(menu.take_action(), Some(Action::StrapScan(false)));
-        menu.awaiting_replug(Some(true));
-        menu.handle(Event::Select);
-        assert_eq!(menu.take_action(), Some(Action::StrapScan(true)));
-        menu.awaiting_replug(None);
-        menu.handle(Event::Select);
-        assert_eq!(menu.take_action(), None, "done: the push leaves the result");
-        assert_eq!(menu.page(), Page::Actions);
-        // a hold mid-way stops and lets SDO float
-        let mut menu = after(&[
-            Event::Next,
-            Event::Select,
-            Event::Select,
-            Event::Select,
-            Event::Next,
-            Event::Select,
-        ]);
-        menu.take_action();
-        menu.awaiting_replug(Some(false));
-        menu.handle(Event::Back);
-        assert_eq!(menu.take_action(), Some(Action::StrapRelease));
+        assert_eq!(menu.take_action(), None);
         assert_eq!(menu.page(), Page::Actions);
     }
 

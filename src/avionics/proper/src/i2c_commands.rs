@@ -5,7 +5,8 @@
 //! - `scan`: one scan, every address that answered; `probe`: the lines, two scans and the id reads, the checklist's
 //!   wires proven or refuted, one `result;...` line per address;
 //! - `i2c speed hz=`, `i2c write address= bytes=`, `i2c read address= count= [bytes=] [expect=]` (`.` any nibble: a
-//!   mismatch answers `err mismatch`), `i2c general-call`, `i2c strap sdo=`, `i2c watch` (a register read many
+//!   mismatch answers `err mismatch`), `i2c general-call`, `i2c strap sdo=`, `i2c straps` (the menu's straps), `i2c
+//!   watch` (a register read many
 //!   times: when it changed, the gaps between changes -- a part's real conversion cadence);
 //! - `validate [part=] [address=]` and `tune [part=] [address=] [low=] [high=]` (P5): the parts on their flight
 //!   drivers, one `result;...` line each (tune also a `step;...` line per clock step); the menu's validate and tune
@@ -172,8 +173,8 @@ pub fn report(state: &mut State, report: &Report) -> Vec<String> {
 }
 
 /// The straps' verdict carried into the state: wire 6 proven or refuted on the I2C checklist, the result line
-/// printed, the result page shown.
-pub fn straps(state: &mut State, low: &[u8], high: &[u8]) {
+/// printed; the result page's lines and the verdict.
+pub fn straps(state: &mut State, low: &[u8], high: &[u8]) -> (Vec<String>, Result<String, String>) {
     let (lines, verdict) = strap_report(low, high);
     if state.menu.checklist().bus() == Bus::I2c {
         match &verdict {
@@ -181,13 +182,12 @@ pub fn straps(state: &mut State, low: &[u8], high: &[u8]) {
             Err(hint) => state.menu.checklist_mut().refute(6, hint.clone()),
         }
     }
-    let (outcome, reason) = match verdict {
+    let (outcome, reason) = match &verdict {
         Ok(evidence) => ("pass", evidence),
         Err(hint) => ("reject", hint),
     };
     crate::console::say(&format!("result;straps;i2c;;;{outcome};{reason}"));
-    state.menu.result("i2c straps".into(), lines);
-    state.menu.awaiting_replug(None);
+    (lines, verdict)
 }
 
 /// The parts validate and tune run on: `part` (at `address`, or its driver's default) when named, else every part the
@@ -379,7 +379,7 @@ const STRAP: &[Parameter] = &[Parameter {
     name: "sdo",
     kind: Kind::Choice(&["low", "high", "float"]),
     default: None,
-    about: "wire 6: the dual-mode parts' address strap (it latches at power-up: replug after)",
+    about: "wire 6: the dual-mode parts' address strap (read at every transaction)",
 }];
 
 /// Registers the I2C commands.
@@ -432,6 +432,7 @@ pub fn register(shared: &Shared, bus: &Arc<Mutex<TestBus>>) {
         read(shared.clone(), bus.clone()),
         general_call(shared.clone(), bus.clone()),
         strap(shared.clone(), bus.clone()),
+        strap_test(shared.clone(), bus.clone()),
         watch(shared.clone(), bus.clone()),
         validate(shared.clone(), bus.clone()),
         tune(shared.clone(), bus.clone()),
@@ -542,7 +543,7 @@ fn general_call(state: Shared, port: Arc<Mutex<TestBus>>) -> Command {
 fn strap(state: Shared, port: Arc<Mutex<TestBus>>) -> Command {
     command(
         "i2c strap",
-        "drive wire 6 (SDO) low or high, or let it float; replug the part after, then scan or probe",
+        "drive wire 6 (SDO) low or high, or let it float; then scan or probe",
         STRAP,
         Box::new(move |arguments: &Arguments| {
             let level = match arguments.text("sdo") {
@@ -661,6 +662,37 @@ fn watch(state: Shared, port: Arc<Mutex<TestBus>>) -> Command {
                     ("gap_p90_us", &text(at(90))),
                     ("gap_max_us", &text(sorted.last())),
                     ("gaps_us", &listed.join(",")),
+                ],
+            )
+        }),
+    )
+}
+
+/// `i2c straps`: the menu's straps.
+fn strap_test(state: Shared, port: Arc<Mutex<TestBus>>) -> Command {
+    command(
+        "i2c straps",
+        "wire 6 (SDO) driven low then high, two scans at each, then floating; wire 6 proven by a pair's two addresses",
+        &[],
+        Box::new(move |_| {
+            let scanned = match on_i2c(&state).and_then(|()| test_bus(&port).straps()) {
+                Ok(scanned) => scanned,
+                Err(why) => return cc_protocol::build("err", &["refused", &why], &[]),
+            };
+            let (low, high) = scanned;
+            let (_, verdict) = straps(&mut lock(&state), &low, &high);
+            let (outcome, reason) = match verdict {
+                Ok(evidence) => ("pass", evidence),
+                Err(hint) => ("reject", hint),
+            };
+            cc_protocol::build(
+                "ok",
+                &["i2c", "straps"],
+                &[
+                    ("low", &hex_list(&low)),
+                    ("high", &hex_list(&high)),
+                    ("verdict", outcome),
+                    ("why", &reason),
                 ],
             )
         }),

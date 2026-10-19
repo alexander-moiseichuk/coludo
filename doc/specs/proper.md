@@ -174,9 +174,13 @@ The part runs from the XIAO's own 3V3 and 5V; one INA226 in its ground return me
 What the simplicity costs, and how proper works around it:
 
 - **No power switch**: the part is powered from the moment it is plugged in. Where a test needs a power cycle (a
-  latch-up check, a GNSS cold start, a dual-mode part's second address, whose strap latches at power-up) the display
+  latch-up check, a GNSS cold start, a Bosch part left in SPI mode by a CS low) the display
   asks to unplug and replug, and the INA226 sees both: the current falls to ~0, then returns. Plug and unplug with a
   steady hand: a pin touching first can upset a part (the taster's cluster once latched up so).
+- **GND and 3V3 first, signals last** (and out first on an unplug): wires 4 and 5 carry 2.2 kOhm and wire 7 a 47 kOhm
+  pull-up to proper's always-live 3.3 V, so a part whose signal wires go in before its supply is powered through
+  them. An LSM6DSO32 breakout lit its LED from SDA and SCL alone, came up from that back-fed rail without a clean
+  power-on reset, and stayed deaf at both addresses until it was plugged again supply first.
 - **No current limit**: a short on 3.3 V pulls the XIAO's own rail down and proper restarts; a short on 5 V meets the
   host port's limit. The ALERT catches a part drawing too much, short of a short.
 - **A part already powered when proper boots** sees the C6's pins settle: the CS wire (GPIO17) has its 45 kOhm pull-up
@@ -334,7 +338,7 @@ What proper proves by itself, wire by wire (`ok` with the evidence, `??` while w
 |---|---|
 | 2 GND and the supply (1 or 3) | the INA226 sees the part draw current once it is plugged in (the part's ground is only J1-2, so a current means wire 2 is in) |
 | 4, 5 for I2C | both lines read high at rest (the pull-ups reach them), then the part ACKs its address; a line held low names the wire |
-| 6 SDO, 7 CS on a dual-mode part | the part answers at the other address with SDO flipped (after the replug the strap needs); CS when the SPI id reads right |
+| 6 SDO, 7 CS on a dual-mode part | the part answers at the other address with SDO flipped; CS when the SPI id reads right |
 | 4, 5, 6, 7 for SPI | an id read that is neither 0x00 (CS not asserting) nor 0xFF (nothing drives MISO), as the drivers classify it |
 | 5 for UART (the part's TX) | checksum-valid bytes arrive; 4 (our TX into the part's RX) when the part answers a poll (MON-VER) |
 | 6 PPS | `pin count` sees one edge a second once the GNSS has a fix (`??` until then, never `NO`) |
@@ -426,7 +430,8 @@ The raw transactions, on the selected bus at its current settings:
 | `i2c write address=<hex> bytes=<hex>` | one write |
 | `i2c read address=<hex> count=<n> bytes=<hex>` | a write of `bytes` (a register), then a read of `count` |
 | `i2c general-call` | the general call (the part is alone on the bus) |
-| `i2c strap sdo=low\|high\|float` | wire 6 (SDO, the dual-mode parts' address strap) driven or floating; it latches at power-up, so replug after |
+| `i2c strap sdo=low\|high\|float` | wire 6 (SDO, the dual-mode parts' address strap) driven or floating; the parts read it at every transaction |
+| `i2c straps` | the menu's straps: SDO driven low, then high, two scans at each, then floating; wire 6 proven by one pair's two addresses |
 | `i2c watch address=<hex> bytes=<hex> count=<n> reads=<n> period_us=<us>` | a register read many times: how often it changed and the gaps between changes (a part's real conversion cadence) |
 | `spi speed hz=<hz> mode=<0..3>` | the clock and the mode |
 | `spi transfer bytes=<hex>` | one full-duplex transfer under CS: `ok bytes=<the bytes read>` |
@@ -528,7 +533,9 @@ Each finished action also prints one result line, `;`-separated like every Colud
 | 0x42 | a u-blox's I2C port | reported, not probed |
 
 4. **Dual-mode parts** (CS on wire 7, SDO on wire 6): scanned with SDO low, then high: both addresses must answer, which
-   proves the SDO pin. Straps latch at power-up, so each SDO level gets its own replug (the display asks).
+   proves the SDO pin. No replug: the parts read the strap at every transaction (an LSM6DSO32 moved between 0x6A and
+   0x6B as SDO flipped). An earlier flow asked for a replug at each level; a replug with SDO driven high back-powers
+   the part through its SDO pin, and one such replug restarted proper.
 
 Never in probe: the general call, a soft reset, any NVM or configuration save.
 

@@ -7,7 +7,8 @@
 //!
 //! The probe: the lines (a low one gets the 9-clock clear and is reported), two scans at 100 kHz, the read-only id
 //! reads of crates/proper_ui::probe for every address that answered both. The straps: SDO (wire 6) driven low, then
-//! high, each level followed by a replug (a strap latches at power-up) and a scan. validate and tune (P5): a part on its
+//! high, two scans at each, then floating: the parts read the strap at every transaction (an LSM6DSO32 moved between
+//! 0x6A and 0x6B with no replug), so nothing is unplugged. validate and tune (P5): a part on its
 //! flight driver (crates/proper_ui::validate), at the fleet's clock or up the ladder, each a retune of the port (so a
 //! wedge cure drops back to the port's own clock), the port's own clock again after.
 
@@ -25,6 +26,9 @@ const SDO: i32 = 19;
 
 /// The straps' two scans: the addresses with SDO low, then with it high.
 pub type Straps = (Vec<u8>, Vec<u8>);
+
+/// The wait after SDO changes level, before its scans (the pad and the part's input settle in microseconds).
+const STRAP_SETTLE: std::time::Duration = std::time::Duration::from_millis(2);
 
 /// The HP I2C controller.
 const PORT: u8 = 0;
@@ -62,8 +66,6 @@ pub struct TestBus {
     port: Option<(I2cPort, u32)>,
     /// The clock the port runs at (`i2c speed`), Hz.
     clock_hz: u32,
-    /// The straps' scan with SDO low, kept for the scan with it high.
-    strap_low: Vec<u8>,
 }
 
 impl Default for TestBus {
@@ -78,7 +80,6 @@ impl TestBus {
         TestBus {
             port: None,
             clock_hz: PROBE_HZ,
-            strap_low: Vec::new(),
         }
     }
 
@@ -155,17 +156,28 @@ impl TestBus {
         Ok(both(&first, &second))
     }
 
-    /// The straps' scan at `level` (after its replug): low is kept, high gives the verdict's two lists.
+    /// The straps: SDO driven low, two scans, driven high, two scans, then floating; the addresses at each level.
     ///
-    /// Errors: a scan stopped.
-    pub fn strap_scan(&mut self, level: bool) -> Result<Option<Straps>, String> {
-        let found = self.scan_twice()?;
-        if level {
-            Ok(Some((core::mem::take(&mut self.strap_low), found)))
-        } else {
-            self.strap_low = found;
-            Ok(None)
+    /// Errors: IDF refused the pad, or a scan stopped (SDO floats either way).
+    pub fn straps(&mut self) -> Result<Straps, String> {
+        let scanned = self.strap_scans();
+        let floated = self.strap(None);
+        let scanned = scanned?;
+        floated?;
+        Ok(scanned)
+    }
+
+    /// The straps' scans, SDO left driven high.
+    fn strap_scans(&mut self) -> Result<Straps, String> {
+        let mut found = Vec::with_capacity(2);
+        for level in [false, true] {
+            self.strap(Some(level))?;
+            std::thread::sleep(STRAP_SETTLE);
+            found.push(self.scan_twice()?);
         }
+        let high = found.pop().unwrap_or_default();
+        let low = found.pop().unwrap_or_default();
+        Ok((low, high))
     }
 
     /// validate on the part `name` at `address`: its flight driver's setup, self-test and reads at the part's fleet
