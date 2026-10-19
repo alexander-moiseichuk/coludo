@@ -65,13 +65,28 @@ fn locked(test_bus: &Mutex<TestBus>) -> std::sync::MutexGuard<'_, TestBus> {
 fn run(shared: &Shared, test_bus: &Mutex<TestBus>, action: Action) {
     // an action runs on the bus it was asked on: one queued before a bus change does not run on the new bus's wires
     let bus = lock(shared).menu.bus();
-    let fits = bus == Bus::I2c || (bus == Bus::Spi && action == Action::Probe);
+    let fits =
+        bus == Bus::I2c || (bus == Bus::Spi && matches!(action, Action::Probe | Action::Validate | Action::Tune));
     if !fits {
         let lines = vec![format!("not on {}:", bus.name()), "nothing ran".into()];
         return lock(shared).menu.result(bus.name().into(), lines);
     }
     locked(test_bus).begin();
     match action {
+        Action::Validate if bus == Bus::Spi => {
+            let lines = match crate::spi_commands::validate_part(shared, test_bus, None) {
+                Ok((page, _)) => page,
+                Err(why) => vec!["validate failed:".into(), why],
+            };
+            lock(shared).menu.result("spi validate".into(), lines);
+        }
+        Action::Tune if bus == Bus::Spi => {
+            let lines = match crate::spi_commands::tune_part(shared, test_bus, None, (1_000_000, 40_000_000)) {
+                Ok((page, _)) => page,
+                Err(why) => vec!["tune failed:".into(), why],
+            };
+            lock(shared).menu.result("spi tune".into(), lines);
+        }
         Action::Probe if bus == Bus::Spi => {
             let probed = locked(test_bus).spi_probe();
             let lines = match probed {

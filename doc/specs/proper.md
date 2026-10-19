@@ -673,6 +673,16 @@ supply, SDA, SCL: a sleeping part's 1 uA proves nothing by current); 3 of 3 at 1
 blip and never acknowledged: a reject, found before it reached a board, as proper is for. `i2c read` with `expect=`
 matched and refused byte for byte. The flight firmware on the taster after the bus layer's move: the same contract.
 
+**P6 stage 3, validate and tune over SPI, 2026-10-19**: proper_ui::validate runs a part through a `Runs<B>` trait,
+so the I2C parts and the SPI part (the LSM6DSO32 through the driver's own `OverSpi`) share one validate, one tune step
+and one live read; the LSM6DSO32's self-test and verdicts are one helper over the driver's window. On the operator's
+breakout, CS wire 7 at the fleet's 5 MHz mode 3: pass (accel 363/461/301 mg, gyro 387/402/375 dps, gravity 1.01 g,
+199 of 200 fresh). The SPI ladder: 1, 2, 5, 8, 10 MHz clean and measured exact on SCK; 12 MHz failing (97 % of reads
+wrong on one run, 4.6 % on the next), 16 and 20 MHz clean, 26 and 40 MHz every read wrong: the C6's dividers of its 80
+MHz (20 = 80/4 even, 12 and 26 not) and no MISO delay compensation, so a step past the clean run from the bottom is
+luck, as tune rules. Clean to 10 MHz, the advice 8 MHz over the fleet's 5 MHz: pass. Above 10 MHz the RMT's 50 ns
+filter cannot see SCK ("?"). The same part on I2C passes right after. Not yet on SPI: the live view, the SD card.
+
 **P6 stages 1-2, 2026-10-19**: SPI2's layer moved into `buses` (the flight firmware's behaviour unchanged: the
 taster's contract after the move is the baseline's, 106 pass); proper's test bus owns the I2C port or SPI2, never both,
 each pad floated after IDF's teardown; `probe` follows the bus. **The LSM6DSO32 on SPI and I2C off one cable**:

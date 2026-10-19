@@ -20,7 +20,7 @@ use esp_idf_svc::hal::delay::Delay;
 use esp_idf_svc::sys;
 use proper_ui::probe::{Report, both, identify};
 use proper_ui::probe::{SpiReport, identify_spi};
-use proper_ui::validate::{self, Part, Step, Validation, Verdict};
+use proper_ui::validate::{self, Part, Runs, SpiPart, Step, Validation, Verdict};
 
 use crate::pins::{Pull, drive_pad, float_pad};
 use crate::wires;
@@ -56,6 +56,9 @@ const SCL_OUT_SIGNAL: u32 = 45;
 /// SPI2's output lines a watch can record: the name, the GPIO, the matrix signal (gpio_sig_map.h FSPICLK_OUT_IDX,
 /// FSPID_OUT_IDX, FSPICS0_OUT_IDX).
 pub const SPI_WATCHED: [(&str, u8, u32); 3] = [("sck", 20, 63), ("mosi", 18, 65), ("cs", 17, 68)];
+
+/// The SPI device on CS wire 7 and the clock it was made at, Hz.
+type Device = (SpiHandle, u32);
 
 /// A watched SPI frame: the line's levels (12.5 ns ticks) and the bytes read back.
 pub type Watched = (Vec<(bool, u32)>, Vec<u8>);
@@ -146,7 +149,7 @@ pub struct TestBus {
     /// The port and [`wires::releases`] when it was made.
     port: Option<(I2cPort, u32)>,
     /// SPI2 on the test wires, its device on CS wire 7 (made on first use), and the release it was opened after.
-    spi: Option<(SpiBus, Option<SpiHandle>, u32)>,
+    spi: Option<(SpiBus, Option<Device>, u32)>,
     /// The SPI clock (`spi speed`), Hz.
     spi_hz: u32,
     /// The SPI mode (`spi speed`), 0..=3.
@@ -298,6 +301,14 @@ impl TestBus {
     ///
     /// Errors: a release since [`TestBus::begin`], or the driver refused.
     pub fn spi_device(&mut self) -> Result<GuardedSpi<'_>, String> {
+        self.spi_device_at(self.spi_hz)
+    }
+
+    /// The SPI device on CS wire 7 at `clock_hz` (validate's fleet clock, a tune step), made again when its clock
+    /// differs; as [`TestBus::spi_device`] otherwise.
+    ///
+    /// Errors: a release since [`TestBus::begin`], or the driver refused.
+    fn spi_device_at(&mut self, clock_hz: u32) -> Result<GuardedSpi<'_>, String> {
         self.armed()?;
         self.delete_port();
         let releases = wires::releases();
@@ -314,16 +325,101 @@ impl TestBus {
         let Some((bus, handle, _)) = &mut self.spi else {
             return Err("spi2 is gone".into());
         };
+        if handle.as_ref().is_some_and(|(_, made_hz)| *made_hz != clock_hz) {
+            // one handle a chip select: the old one leaves first
+            *handle = None;
+        }
         if handle.is_none() {
-            *handle = Some(
-                bus.handle_at(CS, self.spi_hz)
-                    .map_err(|error| format!("cs 7: {error}"))?,
-            );
+            let made = bus
+                .handle_at(CS, clock_hz)
+                .map_err(|error| format!("cs 7 at {clock_hz} Hz: {error}"))?;
+            *handle = Some((made, clock_hz));
         }
         match handle {
-            Some(handle) => Ok(GuardedSpi { handle, armed }),
+            Some((handle, _)) => Ok(GuardedSpi { handle, armed }),
             None => Err("the spi device is gone".into()),
         }
+    }
+
+    /// validate on the SPI part `name`: its flight driver's setup, self-test and reads at the fleet's SPI clock.
+    ///
+    /// Errors: no SPI driver for the part here, a release since the action began, or a driver refused.
+    pub fn validate_spi(&mut self, name: &str) -> Result<Validation, String> {
+        let mut part = SpiPart::new(name).ok_or(format!("no spi driver for {name} here"))?;
+        let validation = {
+            let mut device = self.spi_device_at(validate::SPI_FLEET_HZ)?;
+            validate::validate(
+                &mut part,
+                &mut device,
+                &mut Delay::new_default(),
+                &mut now_us,
+                validate::READS,
+            )
+        };
+        // a release during it: the action stopped, its counts are no verdict
+        self.armed()?;
+        Ok(validation)
+    }
+
+    /// tune on the SPI part `name`: its flight driver's setup at the probe's clock, then [`validate::ROUNDS`] rounds
+    /// at each of `steps` (Hz), and one more round with an RMT receiver on SCK: the clock each step really ran.
+    ///
+    /// Errors: no SPI driver for the part here, a release since the action began, or a driver refused.
+    pub fn tune_spi(&mut self, name: &str, steps: &[u32]) -> Result<Tuned, String> {
+        let mut part = SpiPart::new(name).ok_or(format!("no spi driver for {name} here"))?;
+        let setup = Runs::setup(
+            &mut part,
+            &mut self.spi_device_at(SPI_PROBE_HZ)?,
+            &mut Delay::new_default(),
+        );
+        if let Err(fault) = setup {
+            let reason = format!("setup: {fault}");
+            return Ok(Tuned {
+                verdict: Verdict::Reject,
+                lines: vec![Verdict::Reject.word().into(), reason.clone()],
+                reason,
+                steps: Vec::new(),
+            });
+        }
+        let mut ran = Vec::with_capacity(steps.len());
+        for &clock_hz in steps {
+            let tally = validate::step(
+                &mut part,
+                &mut self.spi_device_at(clock_hz)?,
+                &mut now_us,
+                validate::ROUNDS,
+            );
+            let measured_hz = self.measure_sck(&mut part, clock_hz);
+            ran.push(Step {
+                clock_hz,
+                tally,
+                wedges: 0,
+                measured_hz,
+            });
+        }
+        self.armed()?;
+        let (verdict, reason, lines) = validate::tune_report(&ran, validate::SPI_FLEET_HZ);
+        Ok(Tuned {
+            verdict,
+            reason,
+            lines,
+            steps: ran,
+        })
+    }
+
+    /// The SCK one round of `part`'s reads runs at, asked `clock_hz`: an RMT receiver on SCK around the round, SPI2
+    /// closed after (the receiver's teardown resets the pad); None when nothing usable came (the RMT's 50 ns filter
+    /// takes a half period under it: past ~10 MHz).
+    fn measure_sck(&mut self, part: &mut SpiPart, clock_hz: u32) -> Option<u32> {
+        let (_, gpio, signal) = SPI_WATCHED[0];
+        let levels = {
+            let mut device = self.spi_device_at(clock_hz).ok()?;
+            crate::pins::receive_around(i32::from(gpio), signal, false, CLOCK_WAIT_MS, || {
+                validate::step(part, &mut device, &mut now_us, 1);
+            })
+        };
+        self.close_spi();
+        proper_ui::pins::clock_hz(&levels.ok()?, 12.5).map(|hz| hz as u32)
     }
 
     /// One frame of `bytes` with an RMT receiver on SPI's output line `line` ([`SPI_WATCHED`]): that line's levels

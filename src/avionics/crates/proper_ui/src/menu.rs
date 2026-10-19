@@ -300,11 +300,17 @@ impl Menu {
             (Page::Actions, Event::Select) if self.action == STRAPS_ACTION && self.bus() == Bus::I2c => {
                 self.run(Action::Straps, "i2c straps", "driving sdo...");
             }
-            (Page::Actions, Event::Select) if self.action == VALIDATE_ACTION && self.bus() == Bus::I2c => {
-                self.run(Action::Validate, "i2c validate", "validating...");
+            (Page::Actions, Event::Select)
+                if self.action == VALIDATE_ACTION && matches!(self.bus(), Bus::I2c | Bus::Spi) =>
+            {
+                let title = format!("{} validate", self.bus().name());
+                self.run(Action::Validate, &title, "validating...");
             }
-            (Page::Actions, Event::Select) if self.action == TUNE_ACTION && self.bus() == Bus::I2c => {
-                self.run(Action::Tune, "i2c tune", "tuning...");
+            (Page::Actions, Event::Select)
+                if self.action == TUNE_ACTION && matches!(self.bus(), Bus::I2c | Bus::Spi) =>
+            {
+                let title = format!("{} tune", self.bus().name());
+                self.run(Action::Tune, &title, "tuning...");
             }
             (Page::Result, Event::Select) if self.live_offer => {
                 self.action_request = Some(Action::Live);

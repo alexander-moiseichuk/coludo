@@ -355,7 +355,7 @@ const TUNE: &[Parameter] = &[
         name: "low",
         kind: Kind::Integer {
             low: 100_000,
-            high: 1_000_000,
+            high: 40_000_000,
         },
         default: Some("100000"),
         about: "the lowest clock step, Hz",
@@ -364,10 +364,10 @@ const TUNE: &[Parameter] = &[
         name: "high",
         kind: Kind::Integer {
             low: 100_000,
-            high: 1_000_000,
+            high: 40_000_000,
         },
-        default: Some("1000000"),
-        about: "the highest clock step, Hz",
+        default: Some("40000000"),
+        about: "the highest clock step, Hz (i2c's ladder ends at 1 MHz, spi's at 40)",
     },
 ];
 
@@ -588,10 +588,13 @@ fn validate(state: Shared, port: Arc<Mutex<TestBus>>) -> Command {
         TARGET,
         Box::new(move |arguments: &Arguments| {
             let (part, address) = target(arguments);
-            let outcome = begin(&state, &port)
-                .and_then(|()| validate_parts(&state, &port, part.as_deref(), address))
-                .map(|(_, figures)| figures);
-            answer_owned(&["validate"], outcome)
+            let outcome = if lock(&state).menu.bus() == Bus::Spi {
+                crate::spi_commands::begin(&state, &port)
+                    .and_then(|()| crate::spi_commands::validate_part(&state, &port, part.as_deref()))
+            } else {
+                begin(&state, &port).and_then(|()| validate_parts(&state, &port, part.as_deref(), address))
+            };
+            answer_owned(&["validate"], outcome.map(|(_, figures)| figures))
         }),
     )
 }
@@ -605,10 +608,13 @@ fn tune(state: Shared, port: Arc<Mutex<TestBus>>) -> Command {
         Box::new(move |arguments: &Arguments| {
             let (part, address) = target(arguments);
             let range = (arguments.integer("low") as u32, arguments.integer("high") as u32);
-            let outcome = begin(&state, &port)
-                .and_then(|()| tune_parts(&state, &port, part.as_deref(), address, range))
-                .map(|(_, figures)| figures);
-            answer_owned(&["tune"], outcome)
+            let outcome = if lock(&state).menu.bus() == Bus::Spi {
+                crate::spi_commands::begin(&state, &port)
+                    .and_then(|()| crate::spi_commands::tune_part(&state, &port, part.as_deref(), range))
+            } else {
+                begin(&state, &port).and_then(|()| tune_parts(&state, &port, part.as_deref(), address, range))
+            };
+            answer_owned(&["tune"], outcome.map(|(_, figures)| figures))
         }),
     )
 }

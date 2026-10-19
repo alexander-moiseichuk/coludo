@@ -19,15 +19,27 @@
 use drivers::bmp280::{self, Bmp280};
 use drivers::bno055::{self, Bno055};
 use drivers::device::Device;
-use drivers::lsm6dso32::{self, Lsm6dso32, OverI2c};
+use drivers::lsm6dso32::{self, Interface, Lsm6dso32, OverI2c, OverSpi};
 use embedded_hal::delay::DelayNs;
 use embedded_hal::i2c::I2c;
+use embedded_hal::spi::SpiDevice;
 
-/// The parts validate and tune run, by the probe's names.
+/// The parts validate and tune run on I2C, by the probe's names.
 pub const PARTS: [&str; 3] = ["bmp280", "bno055", "lsm6dso32"];
 
-/// The clock steps tune climbs, Hz (the spec's I2C ladder).
+/// The parts validate and tune run on SPI.
+pub const SPI_PARTS: [&str; 1] = ["lsm6dso32"];
+
+/// The clock steps tune climbs on I2C, Hz (the spec's I2C ladder).
 pub const STEPS_HZ: [u32; 6] = [100_000, 200_000, 400_000, 600_000, 800_000, 1_000_000];
+
+/// The clock steps tune climbs on SPI, Hz (the spec's SPI ladder; 40 MHz is the C6's GPIO-matrix limit).
+pub const SPI_STEPS_HZ: [u32; 10] = [
+    1_000_000, 2_000_000, 5_000_000, 8_000_000, 10_000_000, 12_000_000, 16_000_000, 20_000_000, 26_000_000, 40_000_000,
+];
+
+/// The fleet's SPI clock (TMS-8's IMU bus, mode 3), Hz.
+pub const SPI_FLEET_HZ: u32 = 5_000_000;
 
 /// The rounds of a tune step: each an identity read and a driver read (about 1000 transactions on a BMP280).
 pub const ROUNDS: u32 = 400;
@@ -122,6 +134,111 @@ impl Verdict {
     }
 }
 
+/// What a part's reads have shown: the last good reading (a line, and the live view's lines) and when the last new
+/// conversion came (the LSM6DSO32's stale rule).
+#[derive(Clone, Debug, Default)]
+struct Seen {
+    /// The last good reading, in a few words.
+    last: Option<String>,
+    /// When the last new conversion was read, us.
+    fresh_us: Option<u64>,
+    /// The last good reading as the live view's lines.
+    view: Vec<String>,
+}
+
+/// A part on its flight driver over the bus `B` ([`Part`] on I2C, [`SpiPart`] on SPI): what validate, tune and the
+/// live view ask of it.
+pub trait Runs<B> {
+    /// The part's name.
+    fn name(&self) -> &'static str;
+    /// Where it sits on its bus: `0x6a`, `cs 7`.
+    fn place(&self) -> String;
+    /// How often the firmware reads it, ms.
+    fn period_ms(&self) -> u32;
+    /// The driver's setup, as the firmware's bring-up runs it.
+    ///
+    /// Errors: the driver's fault, as its text.
+    fn setup(&mut self, bus: &mut B, delay: &mut dyn DelayNs) -> Result<(), String>;
+    /// The part's own self-test: the evidence, one screen line or a few, `\n` between them.
+    ///
+    /// Errors: the test failed (what failed), or its reads did.
+    fn self_test(&mut self, bus: &mut B, delay: &mut dyn DelayNs) -> Result<String, String>;
+    /// The driver's identity read: `id` when the part answers as itself, `identity` as another, `bus` not at all.
+    fn identify(&self, bus: &mut B) -> &'static str;
+    /// One read as the firmware makes it at `now_us`, by the driver's verdict's name; a good one kept.
+    fn read(&mut self, bus: &mut B, now_us: u64) -> &'static str;
+    /// The last good reading, in a few words.
+    fn last(&self) -> Option<&str>;
+    /// The last good reading as the live view's lines.
+    fn view(&self) -> &[String];
+}
+
+/// The LSM6DSO32's self-test (ST's procedure and the gravity scale, the flight configuration written again after) as
+/// the result page's lines, through its window `F` (I2C or SPI).
+fn lsm6_self_test<F, Bus>(part: &mut Lsm6dso32<F>, bus: &mut Bus, delay: &mut dyn DelayNs) -> Result<String, String>
+where
+    F: Interface<Bus>,
+    F::BusError: core::fmt::Debug,
+{
+    let measured = part.self_test(bus, delay).map_err(|fault| fault.to_string())?;
+    let failed = measured.failures();
+    if !failed.is_empty() {
+        return Err(failed.join(", "));
+    }
+    let [x, y, z] = measured.accel_mg;
+    let [gx, gy, gz] = measured.gyro_dps;
+    Ok(format!(
+        "st a {x:.0} {y:.0} {z:.0} mg\nst g {gx:.0} {gy:.0} {gz:.0} dps\ngravity {:.2} g",
+        measured.gravity_g
+    ))
+}
+
+/// The LSM6DSO32's identity read through its window `F`.
+fn lsm6_identify<F: Interface<Bus>, Bus>(part: &Lsm6dso32<F>, bus: &mut Bus) -> &'static str {
+    match part.identity(bus) {
+        Ok(lsm6dso32::IDENTITY) => "id",
+        Ok(_) => "identity",
+        Err(_) => "bus",
+    }
+}
+
+/// One LSM6DSO32 read through its window `F`, judged by the driver's flags: fresh when either half is new, stale past
+/// the firmware's [`lsm6dso32::STALE_LIMIT`] ticks with none, implausible when all twelve output bytes are zero.
+fn lsm6_read<F: Interface<Bus>, Bus>(
+    part: &mut Lsm6dso32<F>,
+    bus: &mut Bus,
+    now_us: u64,
+    seen: &mut Seen,
+) -> &'static str {
+    match part.read_fresh(bus) {
+        Ok((_, sample)) if sample == lsm6dso32::Sample::default() => "implausible",
+        Ok((fresh, sample)) if fresh.accel || fresh.rate => {
+            let accel = sample.accel_g();
+            let rate = sample.rate_degrees_per_second();
+            let [x, y, z] = accel;
+            seen.last = Some(format!("a {x:.2} {y:.2} {z:.2} g"));
+            seen.view = vec!["  accel g  gyro dps".into()];
+            seen.view.extend(
+                ["x", "y", "z"]
+                    .iter()
+                    .zip(accel.iter().zip(rate))
+                    .map(|(axis, (accel, rate))| format!("{axis} {accel:>7.2} {rate:>9.1}")),
+            );
+            seen.fresh_us = Some(now_us);
+            "fresh"
+        }
+        Ok(_) => {
+            let quiet = now_us.saturating_sub(*seen.fresh_us.get_or_insert(now_us));
+            if quiet > u64::from(lsm6dso32::STALE_LIMIT) * TICK_US {
+                "stale"
+            } else {
+                "unchanged"
+            }
+        }
+        Err(_) => "bus",
+    }
+}
+
 /// The flight driver of one part.
 enum Driver {
     /// A BMP280: setup reads the calibration and captures the ground.
@@ -138,12 +255,8 @@ pub struct Part {
     driver: Driver,
     /// The part's address.
     address: u8,
-    /// The last good reading, in a few words.
-    last: Option<String>,
-    /// When the last new conversion was read, us (the LSM6DSO32's stale rule).
-    fresh_us: Option<u64>,
-    /// The last good reading as the live view's lines.
-    view: Vec<String>,
+    /// What its reads have shown.
+    seen: Seen,
 }
 
 impl Part {
@@ -158,9 +271,7 @@ impl Part {
         Some(Part {
             driver,
             address,
-            last: None,
-            fresh_us: None,
-            view: Vec::new(),
+            seen: Seen::default(),
         })
     }
 
@@ -238,20 +349,7 @@ impl Part {
                     Err(format!("post {bits:02x}: {}", failed.join(" ")))
                 }
             }
-            Driver::Lsm6dso32(part) => {
-                let measured = part.self_test(bus, delay).map_err(|fault| fault.to_string())?;
-                let failed = measured.failures();
-                if failed.is_empty() {
-                    let [x, y, z] = measured.accel_mg;
-                    let [gx, gy, gz] = measured.gyro_dps;
-                    Ok(format!(
-                        "st a {x:.0} {y:.0} {z:.0} mg\nst g {gx:.0} {gy:.0} {gz:.0} dps\ngravity {:.2} g",
-                        measured.gravity_g
-                    ))
-                } else {
-                    Err(failed.join(", "))
-                }
-            }
+            Driver::Lsm6dso32(part) => lsm6_self_test(part, bus, delay),
         }
     }
 
@@ -260,7 +358,7 @@ impl Part {
         let (read, expected) = match &self.driver {
             Driver::Bmp280(part) => (part.identity(bus).map_err(|_| ()), bmp280::IDENTITY),
             Driver::Bno055(part) => (part.identity(bus).map_err(|_| ()), bno055::IDENTITY),
-            Driver::Lsm6dso32(part) => (part.identity(bus).map_err(|_| ()), lsm6dso32::IDENTITY),
+            Driver::Lsm6dso32(part) => return lsm6_identify(part, bus),
         };
         match read {
             Ok(read) if read == expected => "id",
@@ -274,12 +372,12 @@ impl Part {
         match &mut self.driver {
             Driver::Bmp280(part) => match part.read_fresh(bus, now_us) {
                 Ok(bmp280::Outcome::Fresh(reading)) => {
-                    self.last = Some(format!(
+                    self.seen.last = Some(format!(
                         "{:.2} hPa {:.2} C",
                         reading.pressure / 100.0,
                         reading.temperature
                     ));
-                    self.view = vec![
+                    self.seen.view = vec![
                         format!("{:.2} hPa", reading.pressure / 100.0),
                         format!("{:.2} C", reading.temperature),
                         format!("elevation {:.2} m", part.elevation(&reading)),
@@ -296,9 +394,9 @@ impl Part {
                 Ok(sample) => match part.judge(&sample) {
                     bno055::Fusion::Live => {
                         let [heading, roll, pitch] = sample.euler;
-                        self.last = Some(format!("h {heading:.1} r {roll:.1} p {pitch:.1}"));
+                        self.seen.last = Some(format!("h {heading:.1} r {roll:.1} p {pitch:.1}"));
                         let gravity = sample.accel.iter().map(|axis| axis * axis).sum::<f32>().sqrt();
-                        self.view = vec![
+                        self.seen.view = vec![
                             format!("heading {heading:.1}"),
                             format!("roll {roll:.1}"),
                             format!("pitch {pitch:.1}"),
@@ -311,46 +409,120 @@ impl Part {
                 },
                 Err(_) => "bus",
             },
-            Driver::Lsm6dso32(part) => match part.read_fresh(bus) {
-                Ok((_, sample)) if sample == lsm6dso32::Sample::default() => "implausible",
-                Ok((fresh, sample)) if fresh.accel || fresh.rate => {
-                    let accel = sample.accel_g();
-                    let rate = sample.rate_degrees_per_second();
-                    let [x, y, z] = accel;
-                    self.last = Some(format!("a {x:.2} {y:.2} {z:.2} g"));
-                    self.view = vec!["  accel g  gyro dps".into()];
-                    self.view.extend(
-                        ["x", "y", "z"]
-                            .iter()
-                            .zip(accel.iter().zip(rate))
-                            .map(|(axis, (accel, rate))| format!("{axis} {accel:>7.2} {rate:>9.1}")),
-                    );
-                    self.fresh_us = Some(now_us);
-                    "fresh"
-                }
-                Ok(_) => {
-                    let quiet = now_us.saturating_sub(*self.fresh_us.get_or_insert(now_us));
-                    if quiet > u64::from(lsm6dso32::STALE_LIMIT) * TICK_US {
-                        "stale"
-                    } else {
-                        "unchanged"
-                    }
-                }
-                Err(_) => "bus",
-            },
+            Driver::Lsm6dso32(part) => lsm6_read(part, bus, now_us, &mut self.seen),
         }
     }
 }
 
 impl Part {
-    /// One read for the live view: the part's name and the read's verdict, then the last good reading's lines (an
-    /// IMU's axes, a fusion's attitude, a barometer's pressure, temperature and elevation).
+    /// One read for the live view ([`live`]).
     pub fn live<B: I2c>(&mut self, bus: &mut B, now_us: u64) -> Vec<String> {
-        let verdict = self.read(bus, now_us);
-        let mut lines = vec![format!("{} {verdict}", self.name())];
-        lines.extend(self.view.iter().cloned());
-        lines
+        live(self, bus, now_us)
     }
+}
+
+impl<B: I2c> Runs<B> for Part {
+    fn name(&self) -> &'static str {
+        Part::name(self)
+    }
+
+    fn place(&self) -> String {
+        format!("0x{:02x}", self.address)
+    }
+
+    fn period_ms(&self) -> u32 {
+        Part::period_ms(self)
+    }
+
+    fn setup(&mut self, bus: &mut B, delay: &mut dyn DelayNs) -> Result<(), String> {
+        Part::setup(self, bus, delay)
+    }
+
+    fn self_test(&mut self, bus: &mut B, delay: &mut dyn DelayNs) -> Result<String, String> {
+        Part::self_test(self, bus, delay)
+    }
+
+    fn identify(&self, bus: &mut B) -> &'static str {
+        Part::identify(self, bus)
+    }
+
+    fn read(&mut self, bus: &mut B, now_us: u64) -> &'static str {
+        Part::read(self, bus, now_us)
+    }
+
+    fn last(&self) -> Option<&str> {
+        self.seen.last.as_deref()
+    }
+
+    fn view(&self) -> &[String] {
+        &self.seen.view
+    }
+}
+
+/// A part on SPI on its flight driver: the LSM6DSO32 through `OverSpi`, on the caller's device (its chip select), no
+/// INT1 declared.
+pub struct SpiPart {
+    /// The driver.
+    imu: Lsm6dso32<OverSpi>,
+    /// What its reads have shown.
+    seen: Seen,
+}
+
+impl SpiPart {
+    /// The part named `name` (one of [`SPI_PARTS`]); None for one validate does not run on SPI.
+    pub fn new(name: &str) -> Option<SpiPart> {
+        (name == "lsm6dso32").then(|| SpiPart {
+            imu: Lsm6dso32::new(OverSpi, false),
+            seen: Seen::default(),
+        })
+    }
+}
+
+impl<B: SpiDevice> Runs<B> for SpiPart {
+    fn name(&self) -> &'static str {
+        "lsm6dso32"
+    }
+
+    fn place(&self) -> String {
+        "cs 7".into()
+    }
+
+    fn period_ms(&self) -> u32 {
+        10
+    }
+
+    fn setup(&mut self, bus: &mut B, delay: &mut dyn DelayNs) -> Result<(), String> {
+        self.imu.setup(bus, delay).map_err(|fault| fault.to_string())
+    }
+
+    fn self_test(&mut self, bus: &mut B, delay: &mut dyn DelayNs) -> Result<String, String> {
+        lsm6_self_test(&mut self.imu, bus, delay)
+    }
+
+    fn identify(&self, bus: &mut B) -> &'static str {
+        lsm6_identify(&self.imu, bus)
+    }
+
+    fn read(&mut self, bus: &mut B, now_us: u64) -> &'static str {
+        lsm6_read(&mut self.imu, bus, now_us, &mut self.seen)
+    }
+
+    fn last(&self) -> Option<&str> {
+        self.seen.last.as_deref()
+    }
+
+    fn view(&self) -> &[String] {
+        &self.seen.view
+    }
+}
+
+/// One read for the live view: the part's name and the read's verdict, then the last good reading's lines (an IMU's
+/// axes, a fusion's attitude, a barometer's pressure, temperature and elevation).
+pub fn live<B, P: Runs<B>>(part: &mut P, bus: &mut B, now_us: u64) -> Vec<String> {
+    let verdict = part.read(bus, now_us);
+    let mut lines = vec![format!("{} {verdict}", part.name())];
+    lines.extend(part.view().iter().cloned());
+    lines
 }
 
 /// What a validate found.
@@ -368,14 +540,14 @@ pub struct Validation {
 
 /// validate: the driver's setup, the self-test, then `reads` driver reads at the fleet's period, `now` their
 /// microsecond clock. The bus runs at the clock the caller set (the fleet's).
-pub fn validate<B: I2c>(
-    part: &mut Part,
+pub fn validate<B, P: Runs<B>>(
+    part: &mut P,
     bus: &mut B,
     delay: &mut dyn DelayNs,
     now: &mut dyn FnMut() -> u64,
     reads: u32,
 ) -> Validation {
-    let mut lines = vec![format!("{} 0x{:02x}", part.name(), part.address())];
+    let mut lines = vec![format!("{} {}", part.name(), part.place())];
     let mut reasons = Vec::new();
     if let Err(fault) = part.setup(bus, delay) {
         reasons.push(format!("setup: {fault}"));
@@ -399,7 +571,7 @@ pub fn validate<B: I2c>(
     }
     lines.push(format!("{reads} reads:"));
     lines.extend(tally.counts().iter().map(|(name, count)| format!("  {name} {count}")));
-    lines.extend(part.last.clone());
+    lines.extend(part.last().map(String::from));
     let (verdict, why) = judge(&tally);
     reasons.extend(why);
     let verdict = if reasons.iter().any(|reason| reason.starts_with("self-test")) {
@@ -407,7 +579,7 @@ pub fn validate<B: I2c>(
     } else {
         verdict
     };
-    let detail = match &part.last {
+    let detail = match part.last() {
         Some(last) => format!("{}; {last}", tally.text()),
         None => tally.text(),
     };
@@ -448,13 +620,22 @@ fn judge(tally: &Tally) -> (Verdict, Vec<String>) {
 
 /// One tune step: `rounds` of the driver's identity read and its read, back to back, `now` their microsecond clock.
 /// The bus runs at the step's clock (the caller set it).
-pub fn step<B: I2c>(part: &mut Part, bus: &mut B, now: &mut dyn FnMut() -> u64, rounds: u32) -> Tally {
+pub fn step<B, P: Runs<B>>(part: &mut P, bus: &mut B, now: &mut dyn FnMut() -> u64, rounds: u32) -> Tally {
     let mut tally = Tally::default();
     for _ in 0..rounds {
         tally.add(part.identify(bus));
         tally.add(part.read(bus, now()));
     }
     tally
+}
+
+/// A clock as the screen shows it: `400k`, `1000k`, and past 1 MHz `5M` (the measured column follows the unit).
+pub fn clock_text(hz: u32) -> String {
+    if hz > 1_000_000 {
+        format!("{}M", hz / 1_000_000)
+    } else {
+        format!("{}k", hz / 1000)
+    }
 }
 
 /// The column names over the steps' lines ([`Step::line`]).
@@ -505,12 +686,16 @@ impl Step {
                 .max_by_key(|(_, count)| *count)
                 .map_or(String::new(), |(name, count)| format!("{name} {count}"))
         };
-        let measured = self
-            .measured_hz
-            .map_or("   ?".to_string(), |hz| format!("{:>4}", (hz + 500) / 1000));
+        let measured = self.measured_hz.map_or("   ?".to_string(), |hz| {
+            if self.clock_hz > 1_000_000 {
+                format!("{:>4.1}", hz as f32 / 1e6)
+            } else {
+                format!("{:>4}", (hz + 500) / 1000)
+            }
+        });
         format!(
-            "{:>4}k {measured} {:>5.1}% {worst}",
-            self.clock_hz / 1000,
+            "{:>5} {measured} {:>5.1}% {worst}",
+            clock_text(self.clock_hz),
             self.fault_percent()
         )
     }
@@ -537,22 +722,26 @@ pub fn tune_report(steps: &[Step], fleet_hz: u32) -> (Verdict, String, Vec<Strin
     let (verdict, reason) = if advice >= fleet_hz {
         (
             Verdict::Pass,
-            format!("clean to {}k, advice {}k", highest / 1000, advice / 1000),
+            format!("clean to {}, advice {}", clock_text(highest), clock_text(advice)),
         )
     } else if highest >= fleet_hz {
         (
             Verdict::Marginal,
-            format!("clean to {}k: no margin over {}k", highest / 1000, fleet_hz / 1000),
+            format!(
+                "clean to {}: no margin over {}",
+                clock_text(highest),
+                clock_text(fleet_hz)
+            ),
         )
     } else {
         (
             Verdict::Reject,
-            format!("clean to {}k only, fleet {}k", highest / 1000, fleet_hz / 1000),
+            format!("clean to {} only, fleet {}", clock_text(highest), clock_text(fleet_hz)),
         )
     };
-    lines.push(format!("clean to {}k", highest / 1000));
-    lines.push(format!("advice {}k", advice / 1000));
-    lines.push(format!("fleet {}k", fleet_hz / 1000));
+    lines.push(format!("clean to {}", clock_text(highest)));
+    lines.push(format!("advice {}", clock_text(advice)));
+    lines.push(format!("fleet {}", clock_text(fleet_hz)));
     lines.insert(0, verdict.word().into());
     (verdict, reason, lines)
 }
@@ -964,5 +1153,71 @@ mod tests {
         let (verdict, reason, lines) = tune_report(&dead, 400_000);
         assert_eq!((verdict, reason.as_str()), (Verdict::Reject, "no clean step"));
         assert_eq!(lines[3], " 100k   90 100.0% wedge 3");
+    }
+
+    /// A scripted LSM6DSO32 on SPI: each frame answered as the part would (WHO_AM_I, the status burst), writes taken.
+    struct SpiImu {
+        /// The status bursts answered in turn: (status, gyro, accel).
+        bursts: std::collections::VecDeque<(u8, [i16; 3], [i16; 3])>,
+    }
+
+    impl embedded_hal::spi::ErrorType for SpiImu {
+        type Error = core::convert::Infallible;
+    }
+
+    impl embedded_hal::spi::SpiDevice for SpiImu {
+        fn transaction(&mut self, operations: &mut [embedded_hal::spi::Operation<'_, u8>]) -> Result<(), Self::Error> {
+            use embedded_hal::spi::Operation;
+            let mut register = None;
+            for operation in operations {
+                match operation {
+                    Operation::Write(bytes) => register = register.or(Some(bytes[0])),
+                    Operation::Read(buffer) => match register {
+                        Some(0x8F) => buffer[0] = 0x6C,
+                        Some(0x9E) => {
+                            let (status, gyro, accel) = self.bursts.pop_front().unwrap_or((0, [0; 3], [0; 3]));
+                            buffer.fill(0);
+                            buffer[0] = status;
+                            for (index, word) in gyro.iter().chain(accel.iter()).enumerate() {
+                                buffer[4 + 2 * index..6 + 2 * index].copy_from_slice(&word.to_le_bytes());
+                            }
+                        }
+                        _ => buffer.fill(0),
+                    },
+                    _ => {}
+                }
+            }
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn the_spi_part_runs_the_same_steps_through_the_driver_s_spi_window() {
+        let mut imu = SpiImu {
+            bursts: [(0x03, [3, -2, 1], [5, -7, 1025]), (0x00, [3, -2, 1], [5, -7, 1025])].into(),
+        };
+        let mut part = super::SpiPart::new("lsm6dso32").unwrap();
+        assert!(
+            super::SpiPart::new("bmp280").is_none(),
+            "only the LSM6DSO32 runs on SPI"
+        );
+        let tally = step(&mut part, &mut imu, &mut clock(), 2);
+        assert_eq!(tally.text(), "id 2 fresh 1 unchanged 1");
+        assert_eq!(super::Runs::<SpiImu>::place(&part), "cs 7");
+        assert_eq!(super::Runs::<SpiImu>::last(&part), Some("a 0.00 -0.01 1.00 g"));
+    }
+
+    #[test]
+    fn spi_steps_read_in_mhz_and_i2c_steps_in_khz() {
+        assert_eq!(super::clock_text(400_000), "400k");
+        assert_eq!(super::clock_text(1_000_000), "1000k");
+        assert_eq!(super::clock_text(26_000_000), "26M");
+        let step = Step {
+            clock_hz: 10_000_000,
+            tally: Tally::default(),
+            wedges: 0,
+            measured_hz: Some(9_876_543),
+        };
+        assert!(step.line().starts_with("  10M  9.9"), "{}", step.line());
     }
 }

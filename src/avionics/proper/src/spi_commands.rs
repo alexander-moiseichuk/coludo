@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use gcl::{Arguments, Command, Gate, Kind, Parameter, Reach};
 use proper_ui::probe::{SpiReport, matches, pattern};
+use proper_ui::validate::{SPI_PARTS, SPI_STEPS_HZ};
 use proper_ui::wiring::Bus;
 
 use crate::state::{Shared, State, lock};
@@ -87,7 +88,7 @@ fn test_bus(bus: &Mutex<TestBus>) -> MutexGuard<'_, TestBus> {
 }
 
 /// A command begins on the test bus: refused unless the bus is `spi`.
-fn begin(shared: &Shared, bus: &Mutex<TestBus>) -> Result<(), String> {
+pub(crate) fn begin(shared: &Shared, bus: &Mutex<TestBus>) -> Result<(), String> {
     if lock(shared).menu.bus() != Bus::Spi {
         return Err("the wires are the bus's: bus spi hands them over".into());
     }
@@ -131,6 +132,83 @@ pub fn probe(state: &Shared, port: &Mutex<TestBus>) -> String {
             ("reads", &reads.join(",")),
         ],
     )
+}
+
+/// The SPI part validate and tune run on: `part` when named, else the SPI probe's (its report carried into the state).
+fn target(state: &Shared, bus: &Mutex<TestBus>, part: Option<&str>) -> Result<&'static str, String> {
+    let known = || format!("no spi part with a driver here ({})", SPI_PARTS.join(", "));
+    if let Some(name) = part {
+        return SPI_PARTS.iter().copied().find(|known| *known == name).ok_or_else(known);
+    }
+    let found = test_bus(bus).spi_probe()?;
+    report(&mut lock(state), &found);
+    crate::i2c_commands::say_all(&found.result_lines());
+    found.part.filter(|part| SPI_PARTS.contains(part)).ok_or_else(known)
+}
+
+/// validate on the SPI part ([`target`]): one `result;validate;spi;...` line; the page's lines and the console's
+/// figures.
+///
+/// Errors: no part to run, or the bus failed.
+pub fn validate_part(
+    state: &Shared,
+    bus: &Mutex<TestBus>,
+    part: Option<&str>,
+) -> Result<crate::i2c_commands::Ran, String> {
+    let name = target(state, bus, part)?;
+    let validation = test_bus(bus).validate_spi(name)?;
+    let verdict = validation.verdict.word();
+    let why = if validation.reasons.is_empty() {
+        validation.detail.clone()
+    } else {
+        validation.reasons.join(", ")
+    };
+    crate::console::say(&format!("result;validate;spi;{name};cs7;{verdict};{why}"));
+    let figures = vec![
+        (name.to_string(), verdict.to_string()),
+        (format!("{name}_reads"), validation.detail),
+        (format!("{name}_page"), validation.lines.join(" / ")),
+    ];
+    Ok((validation.lines, figures))
+}
+
+/// tune on the SPI part ([`target`]) over the steps from `low_hz` to `high_hz`: a `step;tune;spi;...` line a step,
+/// one `result;tune;spi;...` line; the page's lines and the console's figures.
+///
+/// Errors: no part to run, no step in the range, or the bus failed.
+pub fn tune_part(
+    state: &Shared,
+    bus: &Mutex<TestBus>,
+    part: Option<&str>,
+    (low_hz, high_hz): (u32, u32),
+) -> Result<crate::i2c_commands::Ran, String> {
+    let steps: Vec<u32> = SPI_STEPS_HZ
+        .iter()
+        .copied()
+        .filter(|step| (low_hz..=high_hz).contains(step))
+        .collect();
+    if steps.is_empty() {
+        return Err(format!("no spi step from {low_hz} to {high_hz} Hz"));
+    }
+    let name = target(state, bus, part)?;
+    let tuned = test_bus(bus).tune_spi(name, &steps)?;
+    for step in &tuned.steps {
+        let measured = step.measured_hz.map_or("?".to_string(), |hz| hz.to_string());
+        crate::console::say(&format!(
+            "step;tune;spi;{name};cs7;{};measured {measured};{}",
+            step.clock_hz,
+            step.tally.text()
+        ));
+    }
+    let verdict = tuned.verdict.word();
+    crate::console::say(&format!("result;tune;spi;{name};cs7;{verdict};{}", tuned.reason));
+    let mut lines = tuned.lines;
+    lines.insert(1.min(lines.len()), format!("{name} cs 7"));
+    let figures = vec![
+        (name.to_string(), verdict.to_string()),
+        (format!("{name}_why"), tuned.reason),
+    ];
+    Ok((lines, figures))
 }
 
 /// Registers the SPI commands.
