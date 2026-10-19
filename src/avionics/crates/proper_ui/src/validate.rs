@@ -142,6 +142,8 @@ pub struct Part {
     last: Option<String>,
     /// When the last new conversion was read, us (the LSM6DSO32's stale rule).
     fresh_us: Option<u64>,
+    /// The last good reading as the live view's lines.
+    view: Vec<String>,
 }
 
 impl Part {
@@ -158,6 +160,7 @@ impl Part {
             address,
             last: None,
             fresh_us: None,
+            view: Vec::new(),
         })
     }
 
@@ -276,6 +279,11 @@ impl Part {
                         reading.pressure / 100.0,
                         reading.temperature
                     ));
+                    self.view = vec![
+                        format!("{:.2} hPa", reading.pressure / 100.0),
+                        format!("{:.2} C", reading.temperature),
+                        format!("elevation {:.2} m", part.elevation(&reading)),
+                    ];
                     "fresh"
                 }
                 Ok(bmp280::Outcome::Unchanged) => "unchanged",
@@ -289,6 +297,13 @@ impl Part {
                     bno055::Fusion::Live => {
                         let [heading, roll, pitch] = sample.euler;
                         self.last = Some(format!("h {heading:.1} r {roll:.1} p {pitch:.1}"));
+                        let gravity = sample.accel.iter().map(|axis| axis * axis).sum::<f32>().sqrt();
+                        self.view = vec![
+                            format!("heading {heading:.1}"),
+                            format!("roll {roll:.1}"),
+                            format!("pitch {pitch:.1}"),
+                            format!("|a| {gravity:.2} g"),
+                        ];
                         "live"
                     }
                     bno055::Fusion::Starting => "starting",
@@ -299,8 +314,17 @@ impl Part {
             Driver::Lsm6dso32(part) => match part.read_fresh(bus) {
                 Ok((_, sample)) if sample == lsm6dso32::Sample::default() => "implausible",
                 Ok((fresh, sample)) if fresh.accel || fresh.rate => {
-                    let [x, y, z] = sample.accel_g();
+                    let accel = sample.accel_g();
+                    let rate = sample.rate_degrees_per_second();
+                    let [x, y, z] = accel;
                     self.last = Some(format!("a {x:.2} {y:.2} {z:.2} g"));
+                    self.view = vec!["  accel g  gyro dps".into()];
+                    self.view.extend(
+                        ["x", "y", "z"]
+                            .iter()
+                            .zip(accel.iter().zip(rate))
+                            .map(|(axis, (accel, rate))| format!("{axis} {accel:>7.2} {rate:>9.1}")),
+                    );
                     self.fresh_us = Some(now_us);
                     "fresh"
                 }
@@ -315,6 +339,17 @@ impl Part {
                 Err(_) => "bus",
             },
         }
+    }
+}
+
+impl Part {
+    /// One read for the live view: the part's name and the read's verdict, then the last good reading's lines (an
+    /// IMU's axes, a fusion's attitude, a barometer's pressure, temperature and elevation).
+    pub fn live<B: I2c>(&mut self, bus: &mut B, now_us: u64) -> Vec<String> {
+        let verdict = self.read(bus, now_us);
+        let mut lines = vec![format!("{} {verdict}", self.name())];
+        lines.extend(self.view.iter().cloned());
+        lines
     }
 }
 
@@ -796,6 +831,31 @@ mod tests {
             "{:?}",
             validation.lines
         );
+    }
+
+    #[test]
+    fn the_live_view_shows_the_last_good_reading_under_the_read_s_verdict() {
+        let mock = MockBus::new();
+        lsm6_burst(&mock, 0x03, [10, -20, 0], [5, -7, 1025]);
+        lsm6_burst(&mock, 0x00, [10, -20, 0], [5, -7, 1025]);
+        let mut part = Part::new("lsm6dso32", IMU).unwrap();
+        let first = part.live(&mut mock.clone(), 10_000);
+        assert_eq!(
+            first,
+            [
+                "lsm6dso32 fresh",
+                "  accel g  gyro dps",
+                "x    0.00       0.7",
+                "y   -0.01      -1.4",
+                "z    1.00       0.0"
+            ]
+        );
+        // NEGATIVE: a read with nothing new keeps the reading and says so
+        let second = part.live(&mut mock.clone(), 20_000);
+        mock.done();
+        assert_eq!(second[0], "lsm6dso32 unchanged");
+        assert_eq!(second[1..], first[1..]);
+        assert!(first.iter().all(|line| line.len() <= crate::screen::COLUMNS));
     }
 
     #[test]

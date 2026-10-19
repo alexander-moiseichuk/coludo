@@ -57,6 +57,8 @@ pub enum Page {
     Settings,
     /// An action's result (the probe's).
     Result,
+    /// The live view after a validate: the parts read again and again.
+    Live,
 }
 
 /// An action the firmware runs when the menu asks.
@@ -70,6 +72,8 @@ pub enum Action {
     Validate,
     /// The probe, then tune on every part it identified that has a flight driver here.
     Tune,
+    /// The live view: the parts set up and read every refresh while the live page is shown.
+    Live,
 }
 
 /// The probe's index in [`ACTIONS`].
@@ -121,6 +125,8 @@ pub struct Menu {
     result: (String, Vec<String>),
     /// The result's screenful shown (a turn moves it).
     result_page: usize,
+    /// The result offers the live view (a push opens it).
+    live_offer: bool,
     /// The chosen part, an index into [`PARTS`].
     part: usize,
     /// The chosen action, an index into [`ACTIONS`].
@@ -151,6 +157,7 @@ impl Menu {
             action_request: None,
             result: (String::new(), Vec::new()),
             result_page: 0,
+            live_offer: false,
             part: 0,
             action: 0,
             alert_ma: 0,
@@ -202,7 +209,20 @@ impl Menu {
     pub fn result(&mut self, title: String, lines: Vec<String>) {
         self.result = (title, lines);
         self.result_page = 0;
+        self.live_offer = false;
         self.page = Page::Result;
+    }
+
+    /// The result just shown offers the live view: a push opens it.
+    pub fn offer_live(&mut self) {
+        self.live_offer = true;
+    }
+
+    /// The live view's lines, when the live page is still shown (a late refresh never takes the page back).
+    pub fn live(&mut self, lines: Vec<String>) {
+        if self.page == Page::Live {
+            self.result.1 = lines;
+        }
     }
 
     /// The result's screenfuls.
@@ -280,6 +300,14 @@ impl Menu {
             (Page::Actions, Event::Select) if self.action == TUNE_ACTION && self.bus() == Bus::I2c => {
                 self.run(Action::Tune, "i2c tune", "tuning...");
             }
+            (Page::Result, Event::Select) if self.live_offer => {
+                self.action_request = Some(Action::Live);
+                self.result = (format!("{} live", self.bus().name()), vec!["reading...".into()]);
+                self.result_page = 0;
+                self.page = Page::Live;
+            }
+            (Page::Live, Event::Select | Event::Back) => self.page = Page::Actions,
+            (Page::Live, Event::Next | Event::Previous) => {}
             (Page::Result, Event::Next) => self.result_page = (self.result_page + 1).min(self.result_pages() - 1),
             (Page::Result, Event::Previous) => self.result_page = self.result_page.saturating_sub(1),
             (Page::Actions, Event::Select) => self.page = Page::NotYet,
@@ -323,7 +351,7 @@ impl Menu {
                     .collect(),
                 Some(self.top),
             ),
-            Page::Result => {
+            Page::Result | Page::Live => {
                 let lines = self
                     .result
                     .1
@@ -407,7 +435,9 @@ impl Menu {
             Page::Buses => "turn:pick push:select",
             Page::Parts | Page::Actions => "turn:pick push:ok hold:bk",
             Page::Wiring => "push:confirm hold:back",
+            Page::Result if self.live_offer => "push:live hold:back",
             Page::Result if self.result_pages() > 1 => "turn:page push/hold:back",
+            Page::Live => "push/hold: stop",
             Page::NotYet | Page::Power | Page::Result => "push/hold: back",
             Page::Alert => "push: wiring again",
             Page::Settings if self.editor.editing.is_some() => "turn:edit push:keep hold:x",
@@ -744,6 +774,39 @@ mod tests {
         menu.result("i2c tune".into(), vec!["pass".into()]);
         assert_eq!(menu.body(&Colours::default(), &[]).0, "i2c tune");
         assert_eq!(menu.hints(), "push/hold: back");
+    }
+
+    #[test]
+    fn a_validate_s_result_offers_the_live_view_until_a_push_or_hold_stops_it() {
+        let mut menu = after(&[
+            Event::Next,
+            Event::Select,
+            Event::Select,
+            Event::Select,
+            Event::Next,
+            Event::Next,
+        ]);
+        menu.handle(Event::Select);
+        assert_eq!(menu.take_action(), Some(Action::Validate));
+        menu.result("i2c validate".into(), vec!["pass".into()]);
+        menu.offer_live();
+        assert_eq!(menu.hints(), "push:live hold:back");
+        menu.handle(Event::Select);
+        assert_eq!((menu.page(), menu.take_action()), (Page::Live, Some(Action::Live)));
+        menu.live(vec!["lsm6dso32 fresh".into()]);
+        assert_eq!(
+            menu.body(&Colours::default(), &[]),
+            ("i2c live".into(), vec!["lsm6dso32 fresh".into()], None)
+        );
+        assert_eq!(menu.hints(), "push/hold: stop");
+        menu.handle(Event::Back);
+        assert_eq!(menu.page(), Page::Actions);
+        // NEGATIVE: a refresh after the stop does not bring the page back; a plain result offers nothing
+        menu.live(vec!["late".into()]);
+        assert_eq!(menu.page(), Page::Actions);
+        menu.result("i2c probe".into(), vec!["0x6a".into()]);
+        menu.handle(Event::Select);
+        assert_eq!((menu.page(), menu.take_action()), (Page::Actions, None));
     }
 
     #[test]

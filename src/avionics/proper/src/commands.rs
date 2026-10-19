@@ -161,6 +161,7 @@ fn page_name(page: Page) -> &'static str {
         Page::Alert => "alert",
         Page::Settings => "settings",
         Page::Result => "result",
+        Page::Live => "live",
     }
 }
 

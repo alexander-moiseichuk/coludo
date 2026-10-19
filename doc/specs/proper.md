@@ -672,6 +672,13 @@ supply, SDA, SCL: a sleeping part's 1 uA proves nothing by current); 3 of 3 at 1
 blip and never acknowledged: a reject, found before it reached a board, as proper is for. `i2c read` with `expect=`
 matched and refused byte for byte. The flight firmware on the taster after the bus layer's move: the same contract.
 
+**The live view, 2026-10-19**: a push on validate's result opens it (`push:live hold:back`): the probe's parts set up
+on their drivers and read every 200 ms on the runner while the page is shown; each part's name and its read's
+verdict, then its last good reading: an IMU's accel (g) and gyro (dps) per axis, a fusion's heading, roll, pitch and
+|a|, a barometer's hPa, degrees C and elevation. Push or hold stops it, and the runner is free at once. Seen on the
+LSM6DSO32 (accel y -0.97/-0.96 g, gyro z -0.1/0.0 dps between refreshes); the BNO055 and BMP280 lines are host-tested
+until the SEN0253 is back on the cable. Not yet: the barometer's pressure trace as bars.
+
 **The I2C clock measured (P9's I2C half), 2026-10-19**: each tune step runs one more round with an RMT receiver on
 SCL (12.5 ns ticks; IDF 5.3's receiver makes the pad input-only, so the I2C's open-drain output is reconnected, and
 the port is made again after its teardown resets the pad); the median high-plus-low period is the step's real clock,

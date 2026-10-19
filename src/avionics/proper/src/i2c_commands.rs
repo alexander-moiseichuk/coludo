@@ -192,7 +192,7 @@ pub fn straps(state: &mut State, low: &[u8], high: &[u8]) -> (Vec<String>, Resul
 
 /// The parts validate and tune run on: `part` (at `address`, or its driver's default) when named, else every part the
 /// probe identifies that has a flight driver here (the probe's report carried into the state, as `probe`'s).
-fn targets(
+pub fn targets(
     shared: &Shared,
     bus: &Mutex<TestBus>,
     part: Option<&str>,

@@ -268,6 +268,27 @@ impl TestBus {
         proper_ui::pins::clock_hz(&levels.ok()?, 12.5).map(|hz| hz as u32)
     }
 
+    /// The parts `targets` on their flight drivers, set up for the live view (one that fails its setup is left out).
+    ///
+    /// Errors: the port could not be made.
+    pub fn live_parts(&mut self, targets: &[(&'static str, u8)]) -> Result<Vec<Part>, String> {
+        let port = self.port()?;
+        let mut delay = Delay::new_default();
+        Ok(targets
+            .iter()
+            .filter_map(|(name, address)| Part::new(name, *address))
+            .filter_map(|mut part| part.setup(port, &mut delay).is_ok().then_some(part))
+            .collect())
+    }
+
+    /// One live read of each part: their lines, one after the other.
+    ///
+    /// Errors: the port could not be made.
+    pub fn live(&mut self, parts: &mut [Part]) -> Result<Vec<String>, String> {
+        let port = self.port()?;
+        Ok(parts.iter_mut().flat_map(|part| part.live(port, now_us())).collect())
+    }
+
     /// The probe: the lines, two scans, each address that answered both identified.
     ///
     /// Errors: the port could not be made, or a scan stopped.
