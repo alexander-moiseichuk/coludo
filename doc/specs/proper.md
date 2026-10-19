@@ -726,7 +726,9 @@ on their drivers and read every 200 ms on the runner while the page is shown; ea
 verdict, then its last good reading: an IMU's accel (g) and gyro (dps) per axis, a fusion's heading, roll, pitch and
 |a|, a barometer's hPa, degrees C and elevation. Push or hold stops it, and the runner is free at once. Seen on the
 LSM6DSO32 (accel y -0.97/-0.96 g, gyro z -0.1/0.0 dps between refreshes); the BNO055 and BMP280 lines are host-tested
-until the SEN0253 is back on the cable. Not yet: the barometer's pressure trace as bars.
+until the SEN0253 is back on the cable. A barometer's pressure trace sits over the lines: its last 128 readings
+(~25 s) as bars from the window's lowest reading, the span at least 20 Pa (pad noise of ~2 Pa stays a few pixels, a lift
+of a metre or two shows), the span under the lines (`trace span 20 Pa`); seen on the ICP-10111.
 
 **The I2C clock measured (P9's I2C half), 2026-10-19**: each tune step runs one more round with an RMT receiver on
 SCL (12.5 ns ticks; IDF 5.3's receiver makes the pad input-only, so the I2C's open-drain output is reconnected, and

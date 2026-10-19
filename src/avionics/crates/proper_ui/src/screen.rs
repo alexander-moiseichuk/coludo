@@ -107,13 +107,20 @@ impl Screen {
     /// Draws `values` as bars, one column each from the left, over `lines` text lines from `top_line` (cleared first),
     /// scaled so the largest fills the height: the power page's trace.
     pub fn bars(&mut self, top_line: usize, lines: usize, values: &[i32]) {
+        let largest = values.iter().copied().max().unwrap_or(0);
+        self.bars_to(top_line, lines, values, largest);
+    }
+
+    /// Draws `values` as bars as [`Screen::bars`] does, `full` filling the height (a value past it is cut): the live
+    /// view's pressure trace, whose scale is its span, not its largest bar.
+    pub fn bars_to(&mut self, top_line: usize, lines: usize, values: &[i32], full: i32) {
         let lines = lines.min(LINES.saturating_sub(top_line));
         self.frame[top_line * WIDTH..(top_line + lines) * WIDTH].fill(0);
         let height = lines * 8;
         let bottom = (top_line + lines) * 8;
-        let largest = i64::from(values.iter().copied().max().unwrap_or(0).max(1));
+        let largest = i64::from(full.max(1));
         for (x, value) in values.iter().take(WIDTH).enumerate() {
-            let bar = (i64::from((*value).max(0)) * height as i64 / largest) as usize;
+            let bar = (i64::from((*value).clamp(0, full.max(1))) * height as i64 / largest) as usize;
             for y in bottom - bar..bottom {
                 self.frame[y / 8 * WIDTH + x] |= 1 << (y % 8);
             }

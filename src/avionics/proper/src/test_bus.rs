@@ -662,17 +662,17 @@ impl TestBus {
             .collect())
     }
 
-    /// One live read of each part: their lines, one after the other.
+    /// One live read of each part: their lines, one after the other, and the first barometer's pressure, Pa.
     ///
     /// Errors: a release since the action began, or the port could not be made.
-    pub fn live(&mut self, parts: &mut [Part]) -> Result<Vec<String>, String> {
+    pub fn live(&mut self, parts: &mut [Part]) -> Result<(Vec<String>, Option<f32>), String> {
         let mut bus = self.guarded()?;
         let lines = parts
             .iter_mut()
             .flat_map(|part| part.live(&mut bus, &mut Delay::new_default(), now_us()))
             .collect();
         self.armed()?;
-        Ok(lines)
+        Ok((lines, parts.iter().find_map(Part::pressure_pa)))
     }
 
     /// The probe: the lines, two scans, each address that answered both identified.

@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use proper_ui::menu::{Action, Page};
+use proper_ui::validate::PressureTrace;
 use proper_ui::wiring::Bus;
 
 use crate::i2c_commands;
@@ -44,14 +45,20 @@ fn live(shared: &Shared, test_bus: &Mutex<TestBus>) {
         i2c_commands::targets(shared, test_bus, None, None).and_then(|targets| locked(test_bus).live_parts(&targets));
     let mut parts = match parts {
         Ok(parts) if !parts.is_empty() => parts,
-        Ok(_) => return lock(shared).menu.live(vec!["no part set up".into()]),
-        Err(why) => return lock(shared).menu.live(vec!["no live view:".into(), why]),
+        Ok(_) => return lock(shared).menu.live(vec!["no part set up".into()], None),
+        Err(why) => return lock(shared).menu.live(vec!["no live view:".into(), why], None),
     };
+    let mut trace = PressureTrace::default();
     while lock(shared).menu.page() == Page::Live {
-        let lines = locked(test_bus)
+        let (mut lines, pressure) = locked(test_bus)
             .live(&mut parts)
-            .unwrap_or_else(|why| vec!["the read failed:".into(), why]);
-        lock(shared).menu.live(lines);
+            .unwrap_or_else(|why| (vec!["the read failed:".into(), why], None));
+        let bars = pressure.map(|pressure| {
+            trace.push(pressure);
+            lines.extend(trace.span_line());
+            trace.bars()
+        });
+        lock(shared).menu.live(lines, bars);
         std::thread::sleep(LIVE_PERIOD);
     }
 }

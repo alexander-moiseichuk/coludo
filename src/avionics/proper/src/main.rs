@@ -40,7 +40,7 @@ use std::time::Duration;
 
 use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use esp_idf_svc::sys;
-use proper_ui::menu::{Action, Menu, Page, TRACE_LINES, status_line};
+use proper_ui::menu::{Action, LIVE_TRACE_LINES, Menu, Page, TRACE_LINES, status_line};
 use proper_ui::power::{CURRENT_TRIM_MOST, Calibration, VOLTAGE_TRIM_MOST, page_lines};
 use proper_ui::screen::{ADDRESS, LINES, Screen, Sh1107};
 use proper_ui::settings::Request;
@@ -148,6 +148,9 @@ fn compose(screen: &mut Screen, state: &State) {
     }
     if state.menu.page() == Page::Power {
         screen.bars(BODY_TOP, TRACE_LINES, state.power.meter.trace().columns());
+    }
+    if let Some(trace) = state.menu.live_trace() {
+        screen.bars_to(BODY_TOP, LIVE_TRACE_LINES, trace, proper_ui::validate::TRACE_FULL);
     }
     screen.line(LINES - 1, text.hints);
 }

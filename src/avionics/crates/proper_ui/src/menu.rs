@@ -88,6 +88,9 @@ const SETTINGS_ENTRY: usize = Bus::ALL.len();
 /// The body lines the power page leaves blank at its top for the trace.
 pub const TRACE_LINES: usize = 6;
 
+/// The body lines the live page leaves blank at its top for a barometer's pressure trace.
+pub const LIVE_TRACE_LINES: usize = 4;
+
 /// The power action's index in [`ACTIONS`].
 const POWER_ACTION: usize = 4;
 
@@ -127,6 +130,8 @@ pub struct Menu {
     result_page: usize,
     /// The result offers the live view (a push opens it).
     live_offer: bool,
+    /// The live view's pressure trace's bars, when a barometer is among its parts.
+    live_trace: Option<Vec<i32>>,
     /// The chosen part, an index into [`PARTS`].
     part: usize,
     /// The chosen action, an index into [`ACTIONS`].
@@ -158,6 +163,7 @@ impl Menu {
             result: (String::new(), Vec::new()),
             result_page: 0,
             live_offer: false,
+            live_trace: None,
             part: 0,
             action: 0,
             alert_ma: 0,
@@ -221,11 +227,20 @@ impl Menu {
         self.live_offer = true;
     }
 
-    /// The live view's lines, when the live page is still shown (a late refresh never takes the page back).
-    pub fn live(&mut self, lines: Vec<String>) {
+    /// The live view's lines and a barometer's pressure trace, when the live page is still shown (a late refresh never
+    /// takes the page back).
+    pub fn live(&mut self, lines: Vec<String>, trace: Option<Vec<i32>>) {
         if self.page == Page::Live {
             self.result.1 = lines;
+            self.live_trace = trace;
         }
+    }
+
+    /// The live page's pressure trace, for the screen to draw over its first [`LIVE_TRACE_LINES`] lines.
+    pub fn live_trace(&self) -> Option<&[i32]> {
+        (self.page == Page::Live)
+            .then_some(self.live_trace.as_deref())
+            .flatten()
     }
 
     /// The result's screenfuls.
@@ -313,6 +328,7 @@ impl Menu {
                 self.run(Action::Tune, &title, "tuning...");
             }
             (Page::Result, Event::Select) if self.live_offer => {
+                self.live_trace = None;
                 self.action_request = Some(Action::Live);
                 self.result = (format!("{} live", self.bus().name()), vec!["reading...".into()]);
                 self.result_page = 0;
@@ -363,6 +379,12 @@ impl Menu {
                     .collect(),
                 Some(self.top),
             ),
+            Page::Live if self.live_trace.is_some() => {
+                let mut lines = vec![String::new(); LIVE_TRACE_LINES];
+                lines.extend(self.result.1.iter().cloned());
+                lines.truncate(BODY);
+                (self.result.0.clone(), lines, None)
+            }
             Page::Result | Page::Live => {
                 let lines = self
                     .result
@@ -811,7 +833,7 @@ mod tests {
         assert_eq!(menu.hints(), "push:live hold:back");
         menu.handle(Event::Select);
         assert_eq!((menu.page(), menu.take_action()), (Page::Live, Some(Action::Live)));
-        menu.live(vec!["lsm6dso32 fresh".into()]);
+        menu.live(vec!["lsm6dso32 fresh".into()], None);
         assert_eq!(
             menu.body(&Colours::default(), &[]),
             ("i2c live".into(), vec!["lsm6dso32 fresh".into()], None)
@@ -820,7 +842,7 @@ mod tests {
         menu.handle(Event::Back);
         assert_eq!(menu.page(), Page::Actions);
         // NEGATIVE: a refresh after the stop does not bring the page back; a plain result offers nothing
-        menu.live(vec!["late".into()]);
+        menu.live(vec!["late".into()], None);
         assert_eq!(menu.page(), Page::Actions);
         menu.result("i2c probe".into(), vec!["0x6a".into()]);
         menu.handle(Event::Select);

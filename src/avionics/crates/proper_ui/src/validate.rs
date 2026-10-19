@@ -62,6 +62,16 @@ const READS_PER_FAULT: u32 = 100;
 /// [`lsm6dso32::STALE_LIMIT`] of them with no new conversion.
 const TICK_US: u64 = 10_000;
 
+/// Readings the live view's pressure trace keeps: one a screen column.
+pub const PRESSURE_SAMPLES: usize = 128;
+
+/// The pressure trace's smallest span, Pa: pad noise (~2 Pa) stays a few pixels, a lift of a metre or two (12-24 Pa)
+/// shows.
+pub const MIN_SPAN_PA: f32 = 20.0;
+
+/// The pressure trace's full scale, as [`PressureTrace::bars`] hands it to the screen.
+pub const TRACE_FULL: i32 = 1000;
+
 /// A run is marginal past one torn pair in this many reads.
 const READS_PER_TORN: u32 = 10;
 
@@ -145,6 +155,49 @@ struct Seen {
     fresh_us: Option<u64>,
     /// The last good reading as the live view's lines.
     view: Vec<String>,
+    /// A barometer's last pressure, Pa (the live view's trace).
+    pressure_pa: Option<f32>,
+}
+
+/// The live view's pressure trace: the last [`PRESSURE_SAMPLES`] readings of the first barometer.
+#[derive(Clone, Debug, Default)]
+pub struct PressureTrace {
+    /// The readings, oldest first, Pa.
+    samples: std::collections::VecDeque<f32>,
+}
+
+impl PressureTrace {
+    /// One more reading.
+    pub fn push(&mut self, pressure_pa: f32) {
+        if self.samples.len() == PRESSURE_SAMPLES {
+            self.samples.pop_front();
+        }
+        self.samples.push_back(pressure_pa);
+    }
+
+    /// The window's lowest reading and its span (at least [`MIN_SPAN_PA`]), Pa.
+    fn window(&self) -> Option<(f32, f32)> {
+        let low = self.samples.iter().copied().reduce(f32::min)?;
+        let high = self.samples.iter().copied().reduce(f32::max)?;
+        Some((low, (high - low).max(MIN_SPAN_PA)))
+    }
+
+    /// The bars, one a reading, in [`TRACE_FULL`]ths of the span over the window's lowest reading (which still shows
+    /// one pixel's worth): what [`crate::screen::Screen::bars_to`] draws.
+    pub fn bars(&self) -> Vec<i32> {
+        let Some((low, span)) = self.window() else {
+            return Vec::new();
+        };
+        self.samples
+            .iter()
+            .map(|pressure| (((pressure - low) / span) * TRACE_FULL as f32) as i32 + TRACE_FULL / 32)
+            .collect()
+    }
+
+    /// The trace's span as a line under it: `span 20 Pa`.
+    pub fn span_line(&self) -> Option<String> {
+        self.window().map(|(_, span)| format!("trace span {span:.0} Pa"))
+    }
 }
 
 /// A part on its flight driver over the bus `B` ([`Part`] on I2C, [`SpiPart`] on SPI): what validate, tune and the
@@ -173,6 +226,10 @@ pub trait Runs<B> {
     fn last(&self) -> Option<&str>;
     /// The last good reading as the live view's lines.
     fn view(&self) -> &[String];
+    /// A barometer's last pressure, Pa (the live view's trace); None for any other part.
+    fn pressure_pa(&self) -> Option<f32> {
+        None
+    }
 }
 
 /// The LSM6DSO32's self-test (ST's procedure and the gravity scale, the flight configuration written again after) as
@@ -410,6 +467,7 @@ impl Part {
                         format!("{:.2} C", reading.temperature),
                         format!("elevation {:.2} m", part.elevation(&reading).unwrap_or(0.0)),
                     ];
+                    self.seen.pressure_pa = Some(reading.pressure);
                     "fresh"
                 }
                 Err(Fault::Checksum) => "crc",
@@ -427,6 +485,7 @@ impl Part {
                         format!("{:.2} C", reading.temperature),
                         format!("elevation {:.2} m", part.elevation(&reading)),
                     ];
+                    self.seen.pressure_pa = Some(reading.pressure);
                     "fresh"
                 }
                 Ok(bmp280::Outcome::Unchanged) => "unchanged",
@@ -463,6 +522,11 @@ impl Part {
     /// One read for the live view ([`live`]).
     pub fn live<B: I2c>(&mut self, bus: &mut B, delay: &mut dyn DelayNs, now_us: u64) -> Vec<String> {
         live(self, bus, delay, now_us)
+    }
+
+    /// A barometer's last pressure, Pa (the live view's trace).
+    pub fn pressure_pa(&self) -> Option<f32> {
+        self.seen.pressure_pa
     }
 }
 
@@ -501,6 +565,10 @@ impl<B: I2c> Runs<B> for Part {
 
     fn view(&self) -> &[String] {
         &self.seen.view
+    }
+
+    fn pressure_pa(&self) -> Option<f32> {
+        self.seen.pressure_pa
     }
 }
 
@@ -1337,5 +1405,30 @@ mod tests {
             measured_hz: Some(9_876_543),
         };
         assert!(step.line().starts_with("  10M  9.9"), "{}", step.line());
+    }
+
+    #[test]
+    fn the_pressure_trace_keeps_the_window_with_a_floor_under_its_span() {
+        let mut trace = super::PressureTrace::default();
+        assert!(trace.bars().is_empty());
+        for pressure in [101_700.0, 101_701.0, 101_702.0] {
+            trace.push(pressure);
+        }
+        // a 2 Pa wobble on the 20 Pa floor stays low; the lowest still shows a sliver
+        assert_eq!(trace.bars(), [31, 81, 131]);
+        assert_eq!(trace.span_line().as_deref(), Some("trace span 20 Pa"));
+        // a 1.5 m lift (~18 Pa down) inside a 40 Pa window: the scale follows the window
+        trace.push(101_660.0);
+        assert_eq!(trace.span_line().as_deref(), Some("trace span 42 Pa"));
+        // NEGATIVE: the window never grows past its columns
+        for _ in 0..300 {
+            trace.push(101_700.0);
+        }
+        assert_eq!(trace.bars().len(), super::PRESSURE_SAMPLES);
+        assert_eq!(
+            trace.span_line().as_deref(),
+            Some("trace span 20 Pa"),
+            "the lift scrolled out"
+        );
     }
 }
