@@ -445,6 +445,9 @@ pub fn register(shared: &Shared, bus: &Arc<Mutex<TestBus>>) {
                 ("found".into(), hex_list(&found.found)),
                 ("once_only".into(), hex_list(&found.ghosts)),
             ];
+            if !found.crossed.is_empty() {
+                figures.push(("crossed".into(), hex_list(&found.crossed)));
+            }
             figures.extend(found.identities.iter().map(|identity| {
                 (
                     format!("0x{:02x}", identity.address),

@@ -524,7 +524,7 @@ Each finished action also prints one result line, `;`-separated like every Colud
 |---|---|---|
 | 0x29 | BNO055 (COM3 high), VL53L1X, VL53L4CX | **first** the 8-bit register 0x00: 0xA0 is a BNO055 (0x01-0x03 read FB 32 0F). **Then** the 16-bit 0x010F: 0xEACC L1X, 0xEBAA L4CX or L4CD. Never the 16-bit read first: on a BNO055 it writes 0x0F into register 0x01 |
 | 0x28 | BNO055 | 0x00 = 0xA0 |
-| 0x40 | INA226 | 0xFE = 0x5449 **and** 0xFF & 0xFFF0 = 0x2260 (other TI parts share 0x5449) |
+| 0x40 / 0x41 / 0x43 / 0x44 / 0x45 | INA226, INA3221 (0x40-0x43) | 0xFE = 0x5449 **and** 0xFF & 0xFFF0 = 0x2260 for an INA226, 0xFF = 0x3220 for an INA3221 (other TI parts share 0x5449) |
 | 0x68 / 0x69 | BMI323 | read 0x00 with 2 dummy bytes: 0x43 |
 | 0x6A / 0x6B | LSM6DSO32 | 0x0F = 0x6C (the DSO and DSOX read the same: validate's gravity-scale check tells them apart) |
 | 0x76 / 0x77 | BMP280 | 0xD0 = 0x58 (0x60 is a BME280) |
@@ -535,8 +535,16 @@ Each finished action also prints one result line, `;`-separated like every Colud
 | 0x53 / 0x1D | ADXL375 | 0x00 = 0xE5 |
 | 0x42 | a u-blox's I2C port | reported, not probed |
 
-4. **Dual-mode parts** (CS on wire 7, SDO on wire 6): scanned with SDO low, then high: both addresses must answer, which
-   proves the SDO pin. No replug: the parts read the strap at every transaction (an LSM6DSO32 moved between 0x6A and
+4. **Each found part's id read eight times** (`STEADY_READS`): a part that names itself in only some of them answers
+   by turns, an address strap floating (rejected: "named by 7 of 8 id reads: an address strap floating?"). Nothing
+   steady but two or more addresses answering once each is the same fault caught earlier ("answers wander"); the id
+   is then read again at each until it names the part. MEASURED on the operator's INA3221 module, whose A0 is a solder
+   pad left open: A0 follows SCL, and the part answers at 0x40 and 0x43 by turns. Fix: solder the pad.
+5. **Crossed wires**: when nothing answered at all, two more scans with SDA and SCL swapped (wire 5 as SDA); a part
+   that answers only so is reported "sda and scl swapped" (wires 4 and 5 refuted on the checklist). A part that
+   answered at all on the straight wires skips it.
+6. **Dual-mode parts** (CS on wire 7, SDO on wire 6): scanned with SDO low, then high: both addresses must answer, which
+   proves the SDO pin (an INA226's or INA3221's A0 on wire 6: 0x40 and 0x41). No replug: the parts read the strap at every transaction (an LSM6DSO32 moved between 0x6A and
    0x6B as SDO flipped). An earlier flow asked for a replug at each level; a replug with SDO driven high back-powers
    the part through its SDO pin, and one such replug restarted proper.
 
@@ -582,7 +590,7 @@ probe first, then for the identified part:
 | ICP-10111 | the CRC of the id and of all four OTP words |
 | SDP810 | the product id (0x03020A01 for the -500 Pa) and the scale word (60) |
 | INA226 | on the fleet's settings (10 mOhm, 5 A, the trip at 3 A): the manufacturer and die ids, CONFIGURATION and CALIBRATION read back (`Ina226::self_test`); the ALERT line on wire 8 (`Ina226::alert_test`: the alert off, then forced by the bus-under condition at 40.96 V, which holds on any supply with no current, then off: the line must read high, low, high; the trip armed again after); the bus voltage, VBS jumpered to the module's VCC, within 25 mV of proper's own 3.3 V reading (an unwired VBS reads ~0 and is only told). On the operator's module: ti, die 2260, alert line ok, tune clean to 1 MHz (909 kHz measured) |
-| INA3221 | Coludo 2.0's servo currents, a new flight driver (`drivers::ina3221`), on the module's 0.1 Ohm shunts: the manufacturer and die ids (0x3220; an INA226 at the shared 0x40 is refused on its die) and the configuration read back (`Ina3221::self_test`); the CRITICAL line on wire 8 (`Ina3221::critical_test`: channel 1's critical limit at its bottom, -163.84 mV, which a shunt voltage of 0 exceeds with no current; then at its top again: the line high, low, high); channel 1's bus voltage, IN- wired to 3.3 V, within 40 mV of proper's own reading (an open channel is only told). Host-tested; on the board when a module is on the cable |
+| INA3221 | Coludo 2.0's servo currents, a new flight driver (`drivers::ina3221`), on the module's 0.1 Ohm shunts: the manufacturer and die ids (0x3220; an INA226 at the shared 0x40 is refused on its die) and the configuration read back (`Ina3221::self_test`); the CRITICAL line on wire 8 (`Ina3221::critical_test`: channel 1's critical limit at its bottom, -163.84 mV, which a shunt voltage of 0 exceeds with no current; then at its top again: the line high, low, high); each channel's bus voltage within 40 mV of proper's own 3.3 V where the channel is wired to it (VS jumpered to the module's common supply terminal wires all three; an open channel shows as `-`). Host-tested; on the board when a module is on the cable |
 | VL53L1X / L4CX | a valid range (status 0) off a target at a known distance |
 | GNSS (u-blox) | no safe boot; the antenna state; a poll answered (proves the module's RX); CFG-NAV5 written and read back (never saved) |
 | SD card | mount, write, read back, CRC, the sustained write rate |

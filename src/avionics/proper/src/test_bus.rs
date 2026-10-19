@@ -18,7 +18,7 @@ use embedded_hal::i2c::{ErrorType, I2c, Operation};
 use embedded_hal::spi::SpiDevice;
 use esp_idf_svc::hal::delay::Delay;
 use esp_idf_svc::sys;
-use proper_ui::probe::{Report, both, identify};
+use proper_ui::probe::{Report, STEADY_READS, WANDER_TRIES, both, identify};
 use proper_ui::probe::{SpiReport, identify_spi};
 use proper_ui::validate::{self, Part, Runs, SpiPart, Step, Validation, Verdict};
 
@@ -722,7 +722,32 @@ impl TestBus {
         Ok((lines, parts.iter().find_map(Part::pressure_pa)))
     }
 
-    /// The probe: the lines, two scans, each address that answered both identified.
+    /// Two scans with SDA and SCL crossed (wire 5 as SDA, wire 4 as SCL): what answers only so is wired the wrong way
+    /// round. The crossed port is deleted after and wires 4 and 5 floated (a strap held on wire 6 stays), so the next
+    /// transfer makes the port again.
+    ///
+    /// Errors: the crossed port could not be made, or a scan stopped.
+    fn scan_crossed(&mut self) -> Result<Vec<u8>, String> {
+        if let Some((port, _)) = self.port.take() {
+            port.delete();
+        }
+        let mut crossed =
+            I2cPort::create(PORT, SCL, SDA, PROBE_HZ, false).map_err(|error| format!("the crossed port: {error}"))?;
+        let scans = [crossed.scan(), crossed.scan()];
+        crossed.delete();
+        for gpio in [SDA, SCL] {
+            float_pad(i32::from(gpio), Pull::None)?;
+        }
+        let [first, second] = scans.map(|scan| scan.map(|addresses| addresses.iter().collect::<Vec<u8>>()));
+        let (first, second) = (
+            first.map_err(|error| format!("the crossed scan stopped: {error}"))?,
+            second.map_err(|error| format!("the crossed scan stopped: {error}"))?,
+        );
+        Ok(both(&first, &second))
+    }
+
+    /// The probe: the lines, two scans, each address that answered both identified; when nothing answered, two scans
+    /// with SDA and SCL crossed.
     ///
     /// Errors: the port could not be made, or a scan stopped.
     pub fn probe(&mut self) -> Result<Report, String> {
@@ -748,13 +773,45 @@ impl TestBus {
             .collect();
         report.ghosts.sort_unstable();
         report.ghosts.dedup();
+        // a part that answers at all on the straight wires is not crossed (a wandering address answers by turns)
+        if report.found.is_empty() && report.ghosts.is_empty() {
+            report.crossed = self.scan_crossed()?;
+        }
         let mut bus = self.guarded()?;
         let mut delay = Delay::new_default();
-        report.identities = report
-            .found
-            .iter()
-            .map(|address| identify(&mut bus, &mut delay, *address))
-            .collect();
+        report.identities = if report.wandering().is_some() {
+            // the part's address changes between transactions: its id read again until a read lands
+            report
+                .ghosts
+                .iter()
+                .find_map(|address| {
+                    (0..WANDER_TRIES)
+                        .map(|_| identify(&mut bus, &mut delay, *address))
+                        .find(|identity| identity.part.is_some())
+                })
+                .into_iter()
+                .collect()
+        } else {
+            let mut identities = Vec::with_capacity(report.found.len());
+            for address in report.found.clone() {
+                // the id read again: a part that names itself only by turns has a floating address strap
+                let reads: Vec<_> = (0..STEADY_READS)
+                    .map(|_| identify(&mut bus, &mut delay, address))
+                    .collect();
+                let named = reads.iter().filter(|identity| identity.part.is_some()).count();
+                if named > 0 && named < STEADY_READS {
+                    report.unsteady.push((address, named));
+                }
+                identities.extend(
+                    reads
+                        .iter()
+                        .find(|identity| identity.part.is_some())
+                        .or(reads.first())
+                        .cloned(),
+                );
+            }
+            identities
+        };
         Ok(report)
     }
 }

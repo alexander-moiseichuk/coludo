@@ -92,16 +92,17 @@ pub fn identify<B: I2c>(bus: &mut B, delay: &mut impl DelayNs, address: u8) -> I
                 None => silent(),
             }
         }
-        // the INA226's straps to GND or VS (to SDA or SCL it reaches 0x42 and 0x46, the u-blox's and the BMP581's), the
-        // INA3221's A0 to GND or VS (the same maker id, its own die)
-        0x40 | 0x41 | 0x44 | 0x45 => {
+        // the INA226's straps to GND or VS, and A0 to SCL (to SDA it reaches 0x42 and 0x46, the u-blox's and the
+        // BMP581's); the INA3221's A0 to GND, VS or SCL (the same maker id, its own die): 0x43 is also where an INA3221
+        // whose A0 pad is left open and follows SCL answers
+        0x40 | 0x41 | 0x43 | 0x44 | 0x45 => {
             let maker = read(bus, address, &[0xFE], 2).map(|word| u16::from_be_bytes([word[0], word[1]]));
             let die = read(bus, address, &[0xFF], 2).map(|word| u16::from_be_bytes([word[0], word[1]]));
             match (maker, die) {
                 (Some(0x5449), Some(die)) if die & 0xFFF0 == 0x2260 => {
                     Identity::known(address, "ina226", format!("ti, die {die:04x}"))
                 }
-                (Some(0x5449), Some(0x3220)) if address <= 0x41 => {
+                (Some(0x5449), Some(0x3220)) if address <= 0x43 => {
                     Identity::known(address, "ina3221", "ti, die 3220".into())
                 }
                 (Some(maker), Some(die)) => Identity::unknown(address, format!("maker {maker:04x} die {die:04x}")),
@@ -186,6 +187,14 @@ fn sdp8xx<B: I2c>(bus: &mut B, delay: &mut impl DelayNs, address: u8) -> Identit
     Identity::known(address, "sdp8xx", format!("product {number:08x}, crcs ok"))
 }
 
+/// The id reads at each address a wandering part answered at ([`Report::wandering`]), until one names it: its address
+/// changes between transactions, so a read lands by luck.
+pub const WANDER_TRIES: usize = 8;
+
+/// The id reads at each found address: a part that names itself in only some of them answers by turns (an address
+/// strap floating that happened to hold for both scans).
+pub const STEADY_READS: usize = 8;
+
 /// What an I2C probe found: the lines, the two scans, each address identified.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Report {
@@ -201,6 +210,11 @@ pub struct Report {
     pub ghosts: Vec<u8>,
     /// Each found address identified.
     pub identities: Vec<Identity>,
+    /// When nothing answered: the addresses that answered both scans with SDA and SCL crossed (wire 5 as SDA, wire 4
+    /// as SCL), a part wired the wrong way round.
+    pub crossed: Vec<u8>,
+    /// The found addresses whose part named itself in only some of its [`STEADY_READS`] id reads, with how many.
+    pub unsteady: Vec<(u8, usize)>,
 }
 
 impl Report {
@@ -211,6 +225,13 @@ impl Report {
             .filter(|(_, _, high)| !high)
             .map(|(wire, name, _)| (wire, name))
             .collect()
+    }
+
+    /// The addresses answered once each when nothing answered steadily and more than one did: the one part on the
+    /// cable changes its address between transactions, a floating address strap (an INA3221's A0 that follows SCL
+    /// answers at 0x40 and 0x43 by turns). None for a steady part, with or without a stray answer beside it.
+    pub fn wandering(&self) -> Option<Vec<u8>> {
+        (self.found.is_empty() && self.ghosts.len() > 1).then(|| self.ghosts.clone())
     }
 
     /// The result page's lines.
@@ -230,6 +251,11 @@ impl Report {
         if self.found.is_empty() {
             lines.push("nothing answered".into());
         }
+        if !self.crossed.is_empty() {
+            let crossed: Vec<String> = self.crossed.iter().map(|address| format!("{address:02x}")).collect();
+            lines.push(format!("crossed, {} answers:", crossed.join(" ")));
+            lines.push("swap wires 4 and 5".into());
+        }
         for identity in &self.identities {
             lines.push(format!("0x{:02x} {}", identity.address, identity.part.unwrap_or("?")));
             lines.push(format!("  {}", identity.detail));
@@ -237,6 +263,14 @@ impl Report {
         if !self.ghosts.is_empty() {
             let ghosts: Vec<String> = self.ghosts.iter().map(|address| format!("{address:02x}")).collect();
             lines.push(format!("once only: {}", ghosts.join(" ")));
+        }
+        lines.extend(
+            self.unsteady
+                .iter()
+                .map(|(address, named)| format!("0x{address:02x} named {named} of {STEADY_READS}")),
+        );
+        if self.wandering().is_some() || !self.unsteady.is_empty() {
+            lines.push("address strap floating?".into());
         }
         lines
     }
@@ -252,6 +286,26 @@ impl Report {
                 .collect();
             return vec![format!("result;probe;i2c;;;reject;{}", why.join(", "))];
         }
+        if let Some(seen) = self.wandering() {
+            let seen: Vec<String> = seen.iter().map(|address| format!("0x{address:02x}")).collect();
+            let why = format!("answers wander ({}): an address strap floating?", seen.join(" "));
+            return vec![match self.identities.iter().find(|identity| identity.part.is_some()) {
+                Some(named) => format!(
+                    "result;probe;i2c;{};0x{:02x};reject;{why} {}",
+                    named.part.unwrap_or("?"),
+                    named.address,
+                    named.detail
+                ),
+                None => format!("result;probe;i2c;;;reject;{why}"),
+            }];
+        }
+        if !self.crossed.is_empty() {
+            let crossed: Vec<String> = self.crossed.iter().map(|address| format!("0x{address:02x}")).collect();
+            return vec![format!(
+                "result;probe;i2c;;;reject;sda and scl swapped: {} answers with wires 4 and 5 crossed",
+                crossed.join(" ")
+            )];
+        }
         if self.identities.is_empty() {
             return vec!["result;probe;i2c;;;none;nothing answered".into()];
         }
@@ -259,10 +313,17 @@ impl Report {
             .iter()
             .map(|identity| {
                 let (part, verdict) = identity.part.map_or(("?", "unknown"), |part| (part, "pass"));
-                format!(
-                    "result;probe;i2c;{part};0x{:02x};{verdict};{}",
-                    identity.address, identity.detail
-                )
+                match self.unsteady.iter().find(|(address, _)| *address == identity.address) {
+                    Some((address, named)) => format!(
+                        "result;probe;i2c;{part};0x{address:02x};reject;named by {named} of {STEADY_READS} id reads: \
+                         an address strap floating? {}",
+                        identity.detail
+                    ),
+                    None => format!(
+                        "result;probe;i2c;{part};0x{:02x};{verdict};{}",
+                        identity.address, identity.detail
+                    ),
+                }
             })
             .collect()
     }
@@ -276,6 +337,9 @@ impl Report {
                 .into_iter()
                 .map(|(wire, name)| (wire, Err(format!("{name} low"))))
                 .collect();
+        }
+        if !self.crossed.is_empty() {
+            return vec![(4, Err("on scl".into())), (5, Err("on sda".into()))];
         }
         let Some(known) = self.identities.iter().find(|identity| identity.part.is_some()) else {
             return Vec::new();
@@ -424,9 +488,11 @@ impl SpiReport {
     }
 }
 
-/// The dual-mode parts' address pairs, by their SDO (or ALT ADDRESS) strap: one address for each level.
-pub const PAIRS: [(u8, u8, &str); 6] = [
+/// The dual-mode parts' address pairs, by their SDO (or ALT ADDRESS, or A0) strap: one address for each level. The
+/// INA226 and the INA3221 share theirs (A0 to GND or VS; the INA226's A1 to GND).
+pub const PAIRS: [(u8, u8, &str); 7] = [
     (0x6A, 0x6B, "lsm6dso32"),
+    (0x40, 0x41, "ina226/3221"),
     (0x68, 0x69, "bmi323"),
     (0x76, 0x77, "bmp280"),
     (0x46, 0x47, "bmp581"),
@@ -660,6 +726,8 @@ mod tests {
             found: vec![0x63],
             ghosts: vec![0x12],
             identities: vec![Identity::known(0x63, "icp10111", "id 0048, crc ok".into())],
+            crossed: Vec::new(),
+            unsteady: Vec::new(),
         }
     }
 
@@ -704,6 +772,80 @@ mod tests {
         };
         assert_eq!(empty.lines(), ["lines high", "nothing answered"]);
         assert!(empty.proofs().is_empty());
+        // a part that answers only with SDA and SCL crossed refutes both wires
+        let crossed = Report {
+            crossed: vec![0x40],
+            ..empty.clone()
+        };
+        assert_eq!(
+            crossed.lines(),
+            [
+                "lines high",
+                "nothing answered",
+                "crossed, 40 answers:",
+                "swap wires 4 and 5"
+            ]
+        );
+        assert_eq!(
+            crossed.result_lines(),
+            ["result;probe;i2c;;;reject;sda and scl swapped: 0x40 answers with wires 4 and 5 crossed"]
+        );
+        assert_eq!(crossed.proofs(), [(4, Err("on scl".into())), (5, Err("on sda".into()))]);
+        // an INA3221 whose A0 floats answers at 0x40 and 0x43 by turns, never twice at one
+        let wandering = Report {
+            ghosts: vec![0x40, 0x43],
+            ..empty.clone()
+        };
+        assert_eq!(
+            wandering.lines(),
+            [
+                "lines high",
+                "nothing answered",
+                "once only: 40 43",
+                "address strap floating?"
+            ]
+        );
+        assert_eq!(
+            wandering.result_lines(),
+            ["result;probe;i2c;;;reject;answers wander (0x40 0x43): an address strap floating?"]
+        );
+        // its id read again until it named the part: named, and still rejected
+        let named = Report {
+            identities: vec![Identity::known(0x40, "ina3221", "ti, die 3220".into())],
+            ..wandering.clone()
+        };
+        assert_eq!(
+            named.result_lines(),
+            [
+                "result;probe;i2c;ina3221;0x40;reject;answers wander (0x40 0x43): an address strap floating? ti, die 3220"
+            ]
+        );
+        assert!(named.lines().contains(&"0x40 ina3221".to_string()));
+        // found in both scans, yet named by only some of its id reads: rejected the same
+        let unsteady = Report {
+            found: vec![0x40],
+            identities: vec![Identity::known(0x40, "ina3221", "ti, die 3220".into())],
+            unsteady: vec![(0x40, 5)],
+            ..empty.clone()
+        };
+        assert_eq!(
+            unsteady.result_lines(),
+            ["result;probe;i2c;ina3221;0x40;reject;named by 5 of 8 id reads: an address strap floating? ti, die 3220"]
+        );
+        assert_eq!(&unsteady.lines()[3..], ["0x40 named 5 of 8", "address strap floating?"]);
+        // NEGATIVE: three steady parts (a SEN0697), a steady part beside a stray answer (the first board's ICP-10111
+        // and 0x12), and one stray answer alone, are no wandering
+        assert_eq!(icp_report().wandering(), None);
+        let steady = Report {
+            found: vec![0x15, 0x47, 0x69],
+            ..empty.clone()
+        };
+        assert_eq!(steady.wandering(), None);
+        let stray = Report {
+            ghosts: vec![0x50],
+            ..empty.clone()
+        };
+        assert_eq!(stray.wandering(), None);
         // an unknown answer is reported, and proves nothing either
         let unknown = Report {
             sda_high: true,
@@ -728,6 +870,10 @@ mod tests {
         assert!(strap_report(&[0x53], &[0x1D]).1.is_ok());
         // a second part on the bus does not spoil it
         assert!(strap_report(&[0x28, 0x76], &[0x28, 0x77]).1.is_ok());
+        // an INA226's or INA3221's A0 on wire 6
+        let (lines, verdict) = strap_report(&[0x40], &[0x41]);
+        assert_eq!(lines[2], "ina226/3221: sdo proven");
+        assert_eq!(verdict, Ok("strap 40/41".into()));
     }
 
     #[test]

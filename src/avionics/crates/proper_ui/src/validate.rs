@@ -92,14 +92,14 @@ pub const TRACE_FULL: i32 = 1000;
 /// A run is marginal past one torn pair in this many reads.
 const READS_PER_TORN: u32 = 10;
 
-/// An INA226's bus voltage (an INA3221's channel 1) under this reads it unwired, mV: no supply check then.
+/// An INA226's bus voltage (an INA3221 channel's) under this reads it unwired, mV: no supply check then.
 const VBUS_OPEN_MV: i32 = 100;
 
 /// How far an INA226's bus voltage may sit from proper's own reading of the same 3.3 V, mV: both parts' worst gain
 /// (0.1 %) and offset (7.5 mV) errors at 3.3 V, ~22 mV, rounded up.
 const VBUS_TOLERANCE_MV: i32 = 25;
 
-/// How far an INA3221's channel 1 bus voltage may sit from proper's own reading, mV: its 8 mV step, its worst gain
+/// How far an INA3221 channel's bus voltage may sit from proper's own reading, mV: its 8 mV step, its worst gain
 /// (0.25 %) and offset (8 mV) errors at 3.3 V and proper's INA226's, ~35 mV, rounded up.
 const CHANNEL_TOLERANCE_MV: i32 = 40;
 
@@ -355,8 +355,9 @@ fn ina226_self_test<B: I2c>(
 }
 
 /// The INA3221's self-test: its registers ([`ina3221::Ina3221::self_test`]), its CRITICAL line on wire 8
-/// ([`ina3221::Ina3221::critical_test`], channel 1's limit at its top again after), then channel 1's bus voltage
-/// against proper's own 3.3 V reading when its IN- is wired to it (an open channel reads ~0 and is only told).
+/// ([`ina3221::Ina3221::critical_test`], channel 1's limit at its top again after), then each channel's bus voltage
+/// against proper's own 3.3 V reading where the channel is wired to it (a module's common supply terminal wires all
+/// three; an open channel reads ~0 and shows as `-`).
 fn ina3221_self_test<B: I2c>(
     part: &mut Ina3221,
     bus: &mut B,
@@ -369,19 +370,34 @@ fn ina3221_self_test<B: I2c>(
         .critical_test(bus, delay, &mut Line(bench))
         .map_err(|fault| format!("critical: {fault}"))?;
     failed.extend(critical.failures());
-    let [first, ..] = part.read(bus).map_err(|fault| fault.to_string())?;
-    let bus_mv = first.bus_mv;
-    let supply = match bench.supply_mv() {
-        _ if bus_mv < VBUS_OPEN_MV => format!("ch1 open ({bus_mv} mV)"),
-        Some(supply) if (bus_mv - supply).abs() > CHANNEL_TOLERANCE_MV => {
-            failed.push(format!("ch1 {bus_mv} vs {supply} mV"));
-            String::new()
-        }
-        Some(supply) => format!("ch1 {bus_mv}, proper {supply}"),
-        None => format!("ch1 {bus_mv} mV"),
-    };
+    let channels = part.read(bus).map_err(|fault| fault.to_string())?;
+    let wired = |bus_mv: i32| bus_mv >= VBUS_OPEN_MV;
+    let shown: Vec<String> = channels
+        .iter()
+        .map(|channel| {
+            if wired(channel.bus_mv) {
+                channel.bus_mv.to_string()
+            } else {
+                "-".into()
+            }
+        })
+        .collect();
+    let mut evidence = format!(
+        "ti, die 3220\nconfig read back\ncritical line ok\nbus mV {}",
+        shown.join(" ")
+    );
+    if let Some(supply) = bench.supply_mv() {
+        evidence.push_str(&format!("\nproper {supply} mV"));
+        failed.extend(
+            channels
+                .iter()
+                .enumerate()
+                .filter(|(_, channel)| wired(channel.bus_mv) && (channel.bus_mv - supply).abs() > CHANNEL_TOLERANCE_MV)
+                .map(|(index, channel)| format!("ch{} {} vs {supply} mV", index + 1, channel.bus_mv)),
+        );
+    }
     if failed.is_empty() {
-        Ok(format!("ti, die 3220\nconfig read back\ncritical line ok\n{supply}"))
+        Ok(evidence)
     } else {
         Err(failed.join(", "))
     }
@@ -2022,7 +2038,8 @@ mod tests {
         mock.done();
         assert_eq!(validation.verdict, Verdict::Pass, "{:?}", validation.lines);
         assert!(validation.lines.contains(&"critical line ok".to_string()));
-        assert!(validation.lines.contains(&"ch1 3288, proper 3290".to_string()));
+        assert!(validation.lines.contains(&"bus mV 3288 - -".to_string()));
+        assert!(validation.lines.contains(&"proper 3290 mV".to_string()));
         assert_eq!(validation.detail, "ok 1; ch1 3288 mV 0 mA");
         assert!(validation.lines.iter().all(|line| line.len() <= crate::screen::COLUMNS));
         // NEGATIVE: the CRITICAL line never low, channel 1 at 3000 mV against proper's 3290
