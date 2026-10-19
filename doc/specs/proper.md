@@ -581,7 +581,7 @@ probe first, then for the identified part:
 | BMP280 | calibration sanity (dig_T1, dig_P1 not 0 or 0xFFFF) |
 | ICP-10111 | the CRC of the id and of all four OTP words |
 | SDP810 | the product id (0x03020A01 for the -500 Pa) and the scale word (60) |
-| INA226 | the manufacturer id, the configuration reads back after a write |
+| INA226 | on the fleet's settings (10 mOhm, 5 A, the trip at 3 A): the manufacturer and die ids, CONFIGURATION and CALIBRATION read back (`Ina226::self_test`); the ALERT line on wire 8 (`Ina226::alert_test`: the alert off, then forced by the bus-under condition at 40.96 V, which holds on any supply with no current, then off: the line must read high, low, high; the trip armed again after); the bus voltage, VBS jumpered to the module's VCC, within 25 mV of proper's own 3.3 V reading (an unwired VBS reads ~0 and is only told). On the operator's module: ti, die 2260, alert line ok, tune clean to 1 MHz (909 kHz measured) |
 | VL53L1X / L4CX | a valid range (status 0) off a target at a known distance |
 | GNSS (u-blox) | no safe boot; the antenna state; a poll answered (proves the module's RX); CFG-NAV5 written and read back (never saved) |
 | SD card | mount, write, read back, CRC, the sustained write rate |
@@ -687,6 +687,11 @@ parts pass, three runs of three (BMM350 x 367 y 368-369 uT; BMP581 trim id 1; BM
 run on the board failed ("pmu refused fgr"): a walk through its commands on the console found the suspend dropped
 while setup's normal mode was still being entered, so the driver now waits out `pmu_cmd_busy` before each command.
 A self-test failure shows on the page one reason a line.
+
+**P5, the INA226, 2026-10-19**: a self-test may use proper itself (`validate::Bench`): wire 8's level with the C6's
+pull-up on (an open-drain ALERT or INT idles high; floated again after) and proper's own 3.3 V reading. The first run
+caught the module's ALERT off the cable ("alert never low (wired?)": its flag set, wire 8 floating both ways with
+the C6's pull-up and pull-down); on J1-8 it passes.
 
 **P5, the ICP-10111, 2026-10-19**: its flight driver's self-test is new (`Icp10111::self_test`: the id and all four OTP
 words read again with their CRCs, read-only; setup takes them on trust), and validate reads it through the driver's

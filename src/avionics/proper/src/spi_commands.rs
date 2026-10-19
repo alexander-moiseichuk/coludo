@@ -221,7 +221,8 @@ pub fn validate_part(
     let validation = if name == CARD {
         proper_ui::sd::validation(&test_bus(bus).sd_check()?)
     } else {
-        test_bus(bus).validate_spi(name)?
+        let supply_mv = lock(state).power.supply_mv;
+        test_bus(bus).validate_spi(name, supply_mv)?
     };
     let verdict = validation.verdict.word();
     let why = if validation.reasons.is_empty() {

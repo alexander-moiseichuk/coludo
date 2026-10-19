@@ -266,7 +266,8 @@ pub fn validate_parts(
 ) -> Result<Ran, String> {
     let (mut page, mut figures) = (Vec::new(), Vec::new());
     for (name, address) in targets(shared, bus, part, address)? {
-        let validation = test_bus(bus).validate(name, address)?;
+        let supply_mv = lock(shared).power.supply_mv;
+        let validation = test_bus(bus).validate(name, address, supply_mv)?;
         let verdict = validation.verdict.word();
         let why = if validation.reasons.is_empty() {
             validation.detail.clone()

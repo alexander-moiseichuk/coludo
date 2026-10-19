@@ -28,6 +28,44 @@ use crate::wires;
 /// SDO: wire 6, the dual-mode parts' address strap.
 const SDO: i32 = 19;
 
+/// Wire 8's GPIO (INT, ALERT).
+const LINE: i32 = wires::GPIOS[4];
+
+/// Wire 8 and proper's own 3.3 V reading, as a part's self-test sees them ([`validate::Bench`]): wire 8 is read with
+/// the C6's pull-up on (an open-drain ALERT idles high), and floats with no pull again after.
+struct Wire8 {
+    /// proper's 3.3 V reading when the action began, mV.
+    supply_mv: Option<i32>,
+    /// Whether wire 8's pull-up is on.
+    pulled: bool,
+}
+
+impl validate::Bench for Wire8 {
+    fn line(&mut self) -> Result<bool, String> {
+        if !self.pulled {
+            float_pad(LINE, Pull::Up)?;
+            self.pulled = true;
+        }
+        // SAFETY: a plain level read of a pad this action floated.
+        Ok(unsafe { sys::gpio_get_level(LINE) } == 1)
+    }
+
+    fn supply_mv(&self) -> Option<i32> {
+        self.supply_mv
+    }
+}
+
+impl Drop for Wire8 {
+    /// Wire 8 floating with no pull again.
+    fn drop(&mut self) {
+        if self.pulled
+            && let Err(error) = float_pad(LINE, Pull::None)
+        {
+            log::warn!("test bus :: wire 8 not floated: {error}");
+        }
+    }
+}
+
 /// The straps' two scans: the addresses with SDO low, then with it high.
 pub type Straps = (Vec<u8>, Vec<u8>);
 
@@ -345,10 +383,11 @@ impl TestBus {
         }
     }
 
-    /// validate on the SPI part `name`: its flight driver's setup, self-test and reads at the fleet's SPI clock.
+    /// validate on the SPI part `name`: its flight driver's setup, self-test and reads at the fleet's SPI clock;
+    /// `supply_mv` is proper's own 3.3 V reading.
     ///
     /// Errors: no SPI driver for the part here, a release since the action began, or a driver refused.
-    pub fn validate_spi(&mut self, name: &str) -> Result<Validation, String> {
+    pub fn validate_spi(&mut self, name: &str, supply_mv: Option<i32>) -> Result<Validation, String> {
         let mut part = SpiPart::new(name).ok_or(format!("no spi driver for {name} here"))?;
         let validation = {
             let mut device = self.spi_device_at(validate::SPI_FLEET_HZ)?;
@@ -357,6 +396,10 @@ impl TestBus {
                 &mut device,
                 &mut Delay::new_default(),
                 &mut now_us,
+                &mut Wire8 {
+                    supply_mv,
+                    pulled: false,
+                },
                 validate::READS,
             )
         };
@@ -552,10 +595,10 @@ impl TestBus {
     }
 
     /// validate on the part `name` at `address`: its flight driver's setup, self-test and reads at the part's fleet
-    /// clock.
+    /// clock; `supply_mv` is proper's own 3.3 V reading.
     ///
     /// Errors: no driver for the part here, the port could not be made, or not run at that clock.
-    pub fn validate(&mut self, name: &str, address: u8) -> Result<Validation, String> {
+    pub fn validate(&mut self, name: &str, address: u8, supply_mv: Option<i32>) -> Result<Validation, String> {
         let mut part = Part::new(name, address).ok_or(format!("no driver for {name} here"))?;
         let own_hz = self.clock_hz;
         let mut bus = self.guarded()?;
@@ -568,6 +611,10 @@ impl TestBus {
             &mut bus,
             &mut Delay::new_default(),
             &mut now_us,
+            &mut Wire8 {
+                supply_mv,
+                pulled: false,
+            },
             validate::READS,
         );
         let _ = bus.port.retune(own_hz);

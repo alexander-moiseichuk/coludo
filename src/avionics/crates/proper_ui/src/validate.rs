@@ -24,19 +24,22 @@ use drivers::bno055::{self, Bno055};
 use drivers::device::{Device, Fault};
 use drivers::freshness::Change;
 use drivers::icp10111::{self, Icp10111};
+use drivers::ina226::{self, Ina226};
 use drivers::lsm6dso32::{self, Interface, Lsm6dso32, OverI2c, OverSpi};
 use embedded_hal::delay::DelayNs;
+use embedded_hal::digital::{ErrorKind, ErrorType, InputPin};
 use embedded_hal::i2c::I2c;
 use embedded_hal::spi::SpiDevice;
 
 /// The parts validate and tune run on I2C, by the probe's names.
-pub const PARTS: [&str; 7] = [
+pub const PARTS: [&str; 8] = [
     "bmi323",
     "bmm350",
     "bmp280",
     "bmp581",
     "bno055",
     "icp10111",
+    "ina226",
     "lsm6dso32",
 ];
 
@@ -86,6 +89,42 @@ pub const TRACE_FULL: i32 = 1000;
 
 /// A run is marginal past one torn pair in this many reads.
 const READS_PER_TORN: u32 = 10;
+
+/// An INA226's bus voltage under this reads VBS unwired, mV: no supply check then.
+const VBUS_OPEN_MV: i32 = 100;
+
+/// How far an INA226's bus voltage may sit from proper's own reading of the same 3.3 V, mV: both parts' worst gain
+/// (0.1 %) and offset (7.5 mV) errors at 3.3 V, ~22 mV, rounded up.
+const VBUS_TOLERANCE_MV: i32 = 25;
+
+/// What proper offers a part's self-test besides its bus: wire 8 (INT, ALERT) and the 3.3 V it measures itself.
+pub trait Bench {
+    /// Wire 8's level, the C6's pull-up on (an open-drain ALERT idles high): true for high.
+    ///
+    /// Errors: the pad could not be read.
+    fn line(&mut self) -> Result<bool, String>;
+    /// The 3.3 V at J1-3 as proper's own INA226 reads it, mV; None before its first reading.
+    fn supply_mv(&self) -> Option<i32>;
+}
+
+/// Wire 8 as the drivers read a line.
+struct Line<'a>(&'a mut dyn Bench);
+
+impl ErrorType for Line<'_> {
+    type Error = ErrorKind;
+}
+
+impl InputPin for Line<'_> {
+    /// The wire's level.
+    fn is_high(&mut self) -> Result<bool, ErrorKind> {
+        self.0.line().map_err(|_| ErrorKind::Other)
+    }
+
+    /// The wire's level, inverted.
+    fn is_low(&mut self) -> Result<bool, ErrorKind> {
+        self.is_high().map(|high| !high)
+    }
+}
 
 /// What a run of reads counted, by the driver's verdict names, in the order each first came.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -225,10 +264,11 @@ pub trait Runs<B> {
     ///
     /// Errors: the driver's fault, as its text.
     fn setup(&mut self, bus: &mut B, delay: &mut dyn DelayNs) -> Result<(), String>;
-    /// The part's own self-test: the evidence, one screen line or a few, `\n` between them.
+    /// The part's own self-test, `bench` for what it needs of proper (a line, the supply): the evidence, one screen
+    /// line or a few, `\n` between them.
     ///
     /// Errors: the test failed (what failed), or its reads did.
-    fn self_test(&mut self, bus: &mut B, delay: &mut dyn DelayNs) -> Result<String, String>;
+    fn self_test(&mut self, bus: &mut B, delay: &mut dyn DelayNs, bench: &mut dyn Bench) -> Result<String, String>;
     /// The driver's identity read: `id` when the part answers as itself, `identity` as another, `bus` not at all.
     fn identify(&self, bus: &mut B) -> &'static str;
     /// One read as the firmware makes it at `now_us`, by the driver's verdict's name; a good one kept. `delay` is
@@ -270,6 +310,41 @@ fn lsm6_identify<F: Interface<Bus>, Bus>(part: &Lsm6dso32<F>, bus: &mut Bus) -> 
         Ok(lsm6dso32::IDENTITY) => "id",
         Ok(_) => "identity",
         Err(_) => "bus",
+    }
+}
+
+/// The INA226's self-test: its registers ([`ina226::Ina226::self_test`]), its ALERT line on wire 8
+/// ([`ina226::Ina226::alert_test`], the trip armed again after), then its bus voltage against proper's own reading of
+/// the 3.3 V its VBS is jumpered to (an unwired VBS reads ~0 and is only told).
+fn ina226_self_test<B: I2c>(
+    part: &mut Ina226,
+    bus: &mut B,
+    delay: &mut dyn DelayNs,
+    bench: &mut dyn Bench,
+) -> Result<String, String> {
+    let registers = part.self_test(bus).map_err(|fault| fault.to_string())?;
+    let mut failed = registers.failures();
+    let alert = part
+        .alert_test(bus, delay, &mut Line(bench))
+        .map_err(|fault| format!("alert: {fault}"))?;
+    failed.extend(alert.failures());
+    let vbus = part.read(bus).map_err(|fault| fault.to_string())?.voltage_mv;
+    let supply = match bench.supply_mv() {
+        _ if vbus < VBUS_OPEN_MV => format!("vbus open ({vbus} mV)"),
+        Some(supply) if (vbus - supply).abs() > VBUS_TOLERANCE_MV => {
+            failed.push(format!("vbus {vbus} vs {supply} mV"));
+            String::new()
+        }
+        Some(supply) => format!("vbus {vbus}, proper {supply}"),
+        None => format!("vbus {vbus} mV"),
+    };
+    if failed.is_empty() {
+        Ok(format!(
+            "ti, die {:04x}\nconfig, cal read back\nalert line ok\n{supply}",
+            registers.die
+        ))
+    } else {
+        Err(failed.join(", "))
     }
 }
 
@@ -343,6 +418,8 @@ enum Driver {
     Bmp581(Bmp581),
     /// The SEN0697's BMM350: raw counts, as the driver publishes them.
     Bmm350(Bmm350),
+    /// An INA226 with the fleet's settings (TMS-8: 10 mOhm, 5 A full scale, the trip at 3 A on a wired ALERT).
+    Ina226(Ina226),
 }
 
 /// A part on its flight driver, and its last good reading.
@@ -366,6 +443,14 @@ impl Part {
             "bmi323" => Driver::Bmi323(Bmi323::new(address, false)),
             "bmp581" => Driver::Bmp581(Bmp581::new(address)),
             "bmm350" => Driver::Bmm350(Bmm350::new(address)),
+            "ina226" => Driver::Ina226(Ina226::new(&ina226::Settings {
+                address,
+                period_ms: ina226::DEFAULT_PERIOD_MS,
+                shunt_mohms: ina226::DEFAULT_SHUNT_MOHMS,
+                max_current_ma: ina226::DEFAULT_MAX_CURRENT_MA,
+                scaling_is_integer: true,
+                alert_ma: Some(ina226::DEFAULT_ALERT_MA),
+            })),
             _ => return None,
         };
         Some(Part {
@@ -385,6 +470,7 @@ impl Part {
             "bmi323" => Some(bmi323::ADDRESS),
             "bmp581" => Some(bmp581::ADDRESS),
             "bmm350" => Some(bmm350::ADDRESS),
+            "ina226" => Some(ina226::ADDRESS),
             _ => None,
         }
     }
@@ -399,6 +485,7 @@ impl Part {
             Driver::Bmi323(_) => "bmi323",
             Driver::Bmp581(_) => "bmp581",
             Driver::Bmm350(_) => "bmm350",
+            Driver::Ina226(_) => "ina226",
         }
     }
 
@@ -426,6 +513,7 @@ impl Part {
             }
             Driver::Bno055(_) => bno055::DEFAULT_PERIOD_MS,
             Driver::Bmm350(_) => bmm350::POLL_PERIOD_MS,
+            Driver::Ina226(_) => ina226::DEFAULT_PERIOD_MS,
         }
     }
 
@@ -441,17 +529,24 @@ impl Part {
             Driver::Bmi323(part) => part.setup(bus, delay),
             Driver::Bmp581(part) => part.setup(bus, delay),
             Driver::Bmm350(part) => part.setup(bus, delay),
+            Driver::Ina226(part) => part.setup(bus, delay),
         };
         outcome.map_err(|fault| fault.to_string())
     }
 
     /// The part's own self-test: the BMP280's calibration sanity, the BNO055's power-on and built-in self-tests, the
     /// ICP-10111's OTP CRCs, the LSM6DSO32's ST procedure and gravity scale, the BMI323's feature-engine self-test, the
-    /// BMP581's NVM integrity, the BMM350's TMR self-test (each part's flight configuration written again after). The
-    /// evidence is one screen line or a few, `\n` between them; a failure's reasons are `, ` apart.
+    /// BMP581's NVM integrity, the BMM350's TMR self-test (each part's flight configuration written again after), the
+    /// INA226's registers, its ALERT line on wire 8 and its bus voltage against proper's own 3.3 V. The evidence is one
+    /// screen line or a few, `\n` between them; a failure's reasons are `, ` apart.
     ///
     /// Errors: the test failed (what failed), or its reads did.
-    pub fn self_test<B: I2c>(&mut self, bus: &mut B, delay: &mut dyn DelayNs) -> Result<String, String> {
+    pub fn self_test<B: I2c>(
+        &mut self,
+        bus: &mut B,
+        delay: &mut dyn DelayNs,
+        bench: &mut dyn Bench,
+    ) -> Result<String, String> {
         match &mut self.driver {
             Driver::Bmp280(part) => {
                 if part.calibration().sane() {
@@ -524,6 +619,7 @@ impl Part {
                     Err(failed.join(", "))
                 }
             }
+            Driver::Ina226(part) => ina226_self_test(part, bus, delay, bench),
         }
     }
 
@@ -543,6 +639,13 @@ impl Part {
             Driver::Bmi323(part) => (part.identity(bus).map_err(|_| ()), bmi323::IDENTITY),
             Driver::Bmp581(part) => (part.identity(bus).map_err(|_| ()), bmp581::IDENTITY),
             Driver::Bmm350(part) => (part.identity(bus).map_err(|_| ()), bmm350::IDENTITY),
+            Driver::Ina226(part) => {
+                return match part.identify(bus) {
+                    Ok(()) => "id",
+                    Err(Fault::Identity { .. }) => "identity",
+                    Err(_) => "bus",
+                };
+            }
         };
         match read {
             Ok(read) if read == expected => "id",
@@ -636,6 +739,23 @@ impl Part {
                 Ok((Change::Stale, _)) => "stale",
                 Err(_) => "bus",
             },
+            Driver::Ina226(part) => match part.read(bus) {
+                Ok(reading) => {
+                    let ina226::Measurement {
+                        voltage_mv,
+                        current_ma,
+                        power_mw,
+                    } = reading;
+                    self.seen.last = Some(format!("{voltage_mv} mV {current_ma} mA"));
+                    self.seen.view = vec![
+                        format!("bus {voltage_mv} mV"),
+                        format!("current {current_ma} mA"),
+                        format!("power {power_mw} mW"),
+                    ];
+                    "ok"
+                }
+                Err(_) => "bus",
+            },
         }
     }
 }
@@ -669,8 +789,8 @@ impl<B: I2c> Runs<B> for Part {
         Part::setup(self, bus, delay)
     }
 
-    fn self_test(&mut self, bus: &mut B, delay: &mut dyn DelayNs) -> Result<String, String> {
-        Part::self_test(self, bus, delay)
+    fn self_test(&mut self, bus: &mut B, delay: &mut dyn DelayNs, bench: &mut dyn Bench) -> Result<String, String> {
+        Part::self_test(self, bus, delay, bench)
     }
 
     fn identify(&self, bus: &mut B) -> &'static str {
@@ -730,7 +850,7 @@ impl<B: SpiDevice> Runs<B> for SpiPart {
         self.imu.setup(bus, delay).map_err(|fault| fault.to_string())
     }
 
-    fn self_test(&mut self, bus: &mut B, delay: &mut dyn DelayNs) -> Result<String, String> {
+    fn self_test(&mut self, bus: &mut B, delay: &mut dyn DelayNs, _bench: &mut dyn Bench) -> Result<String, String> {
         lsm6_self_test(&mut self.imu, bus, delay)
     }
 
@@ -773,13 +893,14 @@ pub struct Validation {
     pub detail: String,
 }
 
-/// validate: the driver's setup, the self-test, then `reads` driver reads at the fleet's period, `now` their
-/// microsecond clock. The bus runs at the clock the caller set (the fleet's).
+/// validate: the driver's setup, the self-test (`bench` what it needs of proper), then `reads` driver reads at the
+/// fleet's period, `now` their microsecond clock. The bus runs at the clock the caller set (the fleet's).
 pub fn validate<B, P: Runs<B>>(
     part: &mut P,
     bus: &mut B,
     delay: &mut dyn DelayNs,
     now: &mut dyn FnMut() -> u64,
+    bench: &mut dyn Bench,
     reads: u32,
 ) -> Validation {
     let mut lines = vec![format!("{} {}", part.name(), part.place())];
@@ -790,7 +911,7 @@ pub fn validate<B, P: Runs<B>>(
         return finish(Verdict::Reject, reasons, lines, String::new());
     }
     lines.push("setup ok".into());
-    match part.self_test(bus, delay) {
+    match part.self_test(bus, delay, bench) {
         Ok(evidence) => lines.extend(evidence.lines().map(String::from)),
         Err(failure) => {
             reasons.push(format!("self-test: {failure}"));
@@ -999,7 +1120,20 @@ mod tests {
     use drivers::lsm6dso32;
     use drivers::mock::MockBus;
 
-    use super::{Part, Step, Tally, Verdict, step, tune_report, validate};
+    use super::{Bench, Part, Step, Tally, Verdict, step, tune_report, validate};
+
+    /// A bench with no line and no supply reading.
+    struct NoBench;
+
+    impl Bench for NoBench {
+        fn line(&mut self) -> Result<bool, String> {
+            Err("no line".into())
+        }
+
+        fn supply_mv(&self) -> Option<i32> {
+            None
+        }
+    }
 
     /// The datasheet's example calibration (drivers' bmp280 tests), as the part's 24 bytes.
     const DATASHEET: [u8; 24] = [
@@ -1052,7 +1186,14 @@ mod tests {
         mock.expect_delay_ms(10);
         bmp280_pair(&mock, &NEXT, &EXAMPLE);
         let mut part = Part::new("bmp280", 0x76).unwrap();
-        let validation = validate(&mut part, &mut mock.clone(), &mut mock.delay(), &mut clock(), 3);
+        let validation = validate(
+            &mut part,
+            &mut mock.clone(),
+            &mut mock.delay(),
+            &mut clock(),
+            &mut NoBench,
+            3,
+        );
         mock.done();
         // the ground's frame repeats unjudged (the first judged read is fresh), the next is fresh, the last torn: one
         // torn in three is past 1 in 10, so marginal
@@ -1085,12 +1226,19 @@ mod tests {
             bmp280_pair(&mock, &EXAMPLE, &EXAMPLE);
         }
         let mut part = Part::new("bmp280", 0x76).unwrap();
-        let validation = validate(&mut part, &mut mock.clone(), &mut mock.delay(), &mut clock(), 1);
+        let validation = validate(
+            &mut part,
+            &mut mock.clone(),
+            &mut mock.delay(),
+            &mut clock(),
+            &mut NoBench,
+            1,
+        );
         mock.done();
         assert_eq!(validation.verdict, Verdict::Reject);
         assert_eq!(validation.reasons, ["setup: garbage on every try"]);
         assert_eq!(
-            part.self_test(&mut mock.clone(), &mut mock.delay()),
+            part.self_test(&mut mock.clone(), &mut mock.delay(), &mut NoBench),
             Err("calibration blank".into())
         );
     }
@@ -1100,7 +1248,14 @@ mod tests {
         let mock = MockBus::new();
         mock.expect_write_read(0x76, &[CHIP_ID], &[0x60]);
         let mut part = Part::new("bmp280", 0x76).unwrap();
-        let validation = validate(&mut part, &mut mock.clone(), &mut mock.delay(), &mut clock(), 5);
+        let validation = validate(
+            &mut part,
+            &mut mock.clone(),
+            &mut mock.delay(),
+            &mut clock(),
+            &mut NoBench,
+            5,
+        );
         mock.done();
         assert_eq!(validation.verdict, Verdict::Reject);
         assert_eq!(validation.reasons, ["setup: id 0x0060 != 0x0058"]);
@@ -1158,7 +1313,14 @@ mod tests {
         mock.expect_delay_ms(20);
         mock.expect_write_read(0x28, &[0x08], &block(160));
         let mut part = Part::new("bno055", 0x28).unwrap();
-        let validation = validate(&mut part, &mut mock.clone(), &mut mock.delay(), &mut clock(), 2);
+        let validation = validate(
+            &mut part,
+            &mut mock.clone(),
+            &mut mock.delay(),
+            &mut clock(),
+            &mut NoBench,
+            2,
+        );
         mock.done();
         // the restarted fusion's zero Euler is "starting", not a fault
         assert_eq!(validation.verdict, Verdict::Pass, "{validation:?}");
@@ -1179,7 +1341,14 @@ mod tests {
         failing.expect_write_read(0x28, &[ST_RESULT], &[0x0B]);
         failing.expect_write_read(0x28, &[0x08], &block(160));
         let mut part = Part::new("bno055", 0x28).unwrap();
-        let validation = validate(&mut part, &mut failing.clone(), &mut failing.delay(), &mut clock(), 1);
+        let validation = validate(
+            &mut part,
+            &mut failing.clone(),
+            &mut failing.delay(),
+            &mut clock(),
+            &mut NoBench,
+            1,
+        );
         failing.done();
         assert_eq!(validation.verdict, Verdict::Reject);
         assert_eq!(validation.reasons, ["self-test: post 0b: gyroscope"]);
@@ -1193,7 +1362,14 @@ mod tests {
         bno055_built_in_test(&mock);
         mock.expect_write_read(0x28, &[0x08], &block(0));
         let mut part = Part::new("bno055", 0x28).unwrap();
-        let validation = validate(&mut part, &mut mock.clone(), &mut mock.delay(), &mut clock(), 1);
+        let validation = validate(
+            &mut part,
+            &mut mock.clone(),
+            &mut mock.delay(),
+            &mut clock(),
+            &mut NoBench,
+            1,
+        );
         mock.done();
         assert_eq!(validation.verdict, Verdict::Reject);
         assert_eq!(validation.reasons, ["no good read in 1"]);
@@ -1269,7 +1445,14 @@ mod tests {
         mock.expect_delay_ms(10);
         lsm6_burst(&mock, 0x00, [3, -2, 1], [5, -7, 1025]);
         let mut part = Part::new("lsm6dso32", IMU).unwrap();
-        let validation = validate(&mut part, &mut mock.clone(), &mut mock.delay(), &mut clock(), 2);
+        let validation = validate(
+            &mut part,
+            &mut mock.clone(),
+            &mut mock.delay(),
+            &mut clock(),
+            &mut NoBench,
+            2,
+        );
         mock.done();
         assert_eq!(validation.verdict, Verdict::Pass, "{validation:?}");
         assert!(
@@ -1382,7 +1565,14 @@ mod tests {
         icp_conversion(&mock, &torn);
         let mut part = Part::new("icp10111", 0x63).unwrap();
         assert_eq!(part.fleet_hz(), 100_000, "the ICP-10111 flies on i2c:1 at 100 kHz");
-        let validation = validate(&mut part, &mut mock.clone(), &mut mock.delay(), &mut clock(), 2);
+        let validation = validate(
+            &mut part,
+            &mut mock.clone(),
+            &mut mock.delay(),
+            &mut clock(),
+            &mut NoBench,
+            2,
+        );
         mock.done();
         assert!(
             validation.lines.contains(&"id 0848 crc ok".to_string()),
@@ -1579,5 +1769,136 @@ mod tests {
             Some("trace span 20 Pa"),
             "the lift scrolled out"
         );
+    }
+
+    /// A bench whose wire 8 is the mock's pin, its 3.3 V reading `supply_mv`.
+    struct MockBench {
+        /// The mock's pin, read as the line.
+        pin: drivers::mock::MockPin,
+        /// proper's own 3.3 V reading, mV.
+        supply_mv: Option<i32>,
+    }
+
+    impl Bench for MockBench {
+        fn line(&mut self) -> Result<bool, String> {
+            embedded_hal::digital::InputPin::is_high(&mut self.pin).map_err(|_| "pin".to_string())
+        }
+
+        fn supply_mv(&self) -> Option<i32> {
+            self.supply_mv
+        }
+    }
+
+    /// The INA226's validate on the mock, its fleet setup through its first read: the line answering `levels` (idle,
+    /// forced, released), the bus voltage register `vbus`.
+    fn ina226_script(mock: &MockBus, levels: [bool; 3], vbus: u16) {
+        // setup: the die, CONFIGURATION, CALIBRATION 3355 (5 A on 10 mOhm), the 3 A trip and SOL
+        mock.expect_write_read(0x40, &[0xFF], &[0x22, 0x60])
+            .expect_write(0x40, &[0x00, 0x43, 0x27])
+            .expect_write(0x40, &[0x05, 0x0D, 0x1B])
+            .expect_write(0x40, &[0x07, 0x2E, 0xE0])
+            .expect_write(0x40, &[0x06, 0x80, 0x00]);
+        // the registers
+        mock.expect_write_read(0x40, &[0xFE], &[0x54, 0x49])
+            .expect_write_read(0x40, &[0xFF], &[0x22, 0x60])
+            .expect_write_read(0x40, &[0x00], &[0x43, 0x27])
+            .expect_write_read(0x40, &[0x05], &[0x0D, 0x1B]);
+        // the ALERT line: off, forced by the bus-under condition at 40.96 V, off; the trip armed again
+        mock.expect_write(0x40, &[0x06, 0x00, 0x00])
+            .expect_write_read(0x40, &[0x06], &[0x00, 0x00])
+            .expect_level(levels[0])
+            .expect_write(0x40, &[0x07, 0x7F, 0xFF])
+            .expect_write(0x40, &[0x06, 0x10, 0x00])
+            .expect_delay_ms(20)
+            .expect_level(levels[1])
+            .expect_write(0x40, &[0x06, 0x00, 0x00])
+            .expect_write_read(0x40, &[0x06], &[0x00, 0x00])
+            .expect_level(levels[2])
+            .expect_write(0x40, &[0x07, 0x2E, 0xE0])
+            .expect_write(0x40, &[0x06, 0x80, 0x00]);
+        ina226_read(mock, vbus);
+    }
+
+    /// One INA226 read on the mock: bus voltage, current, power.
+    fn ina226_read(mock: &MockBus, vbus: u16) {
+        mock.expect_write_read(0x40, &[0x02], &vbus.to_be_bytes())
+            .expect_write_read(0x40, &[0x04], &[0x00, 0x00])
+            .expect_write_read(0x40, &[0x03], &[0x00, 0x00]);
+    }
+
+    #[test]
+    fn an_ina226_passes_on_its_registers_its_alert_line_and_proper_s_own_supply() {
+        let mock = MockBus::new();
+        // 0x0A48 = 2632 x 1.25 mV = 3290 mV, as proper reads its 3.3 V
+        ina226_script(&mock, [true, false, true], 0x0A48);
+        ina226_read(&mock, 0x0A48);
+        mock.expect_delay_ms(drivers::ina226::DEFAULT_PERIOD_MS);
+        ina226_read(&mock, 0x0A48);
+        let mut part = Part::new("ina226", 0x40).unwrap();
+        let mut bench = MockBench {
+            pin: mock.pin(),
+            supply_mv: Some(3290),
+        };
+        let validation = validate(
+            &mut part,
+            &mut mock.clone(),
+            &mut mock.delay(),
+            &mut clock(),
+            &mut bench,
+            2,
+        );
+        mock.done();
+        assert_eq!(validation.verdict, Verdict::Pass, "{:?}", validation.lines);
+        assert!(validation.lines.contains(&"alert line ok".to_string()));
+        assert!(validation.lines.contains(&"vbus 3290, proper 3290".to_string()));
+        assert_eq!(validation.detail, "ok 2; 3290 mV 0 mA");
+        assert!(validation.lines.iter().all(|line| line.len() <= crate::screen::COLUMNS));
+    }
+
+    #[test]
+    fn an_ina226_whose_alert_never_drops_or_whose_bus_voltage_is_off_is_rejected() {
+        // NEGATIVE: the line never low; the bus voltage 3000 mV against proper's 3290
+        let mock = MockBus::new();
+        ina226_script(&mock, [true, true, true], 0x0960);
+        ina226_read(&mock, 0x0960);
+        let mut part = Part::new("ina226", 0x40).unwrap();
+        let mut bench = MockBench {
+            pin: mock.pin(),
+            supply_mv: Some(3290),
+        };
+        let validation = validate(
+            &mut part,
+            &mut mock.clone(),
+            &mut mock.delay(),
+            &mut clock(),
+            &mut bench,
+            1,
+        );
+        mock.done();
+        assert_eq!(validation.verdict, Verdict::Reject);
+        assert_eq!(
+            validation.reasons,
+            ["self-test: alert never low (wired?), vbus 3000 vs 3290 mV"]
+        );
+        // an unwired VBS reads ~0: told, not judged
+        let mock = MockBus::new();
+        ina226_script(&mock, [true, false, true], 0x0004);
+        ina226_read(&mock, 0x0004);
+        let mut part = Part::new("ina226", 0x40).unwrap();
+        let mut bench = MockBench {
+            pin: mock.pin(),
+            supply_mv: Some(3290),
+        };
+        let validation = validate(
+            &mut part,
+            &mut mock.clone(),
+            &mut mock.delay(),
+            &mut clock(),
+            &mut bench,
+            1,
+        );
+        mock.done();
+        assert_eq!(validation.verdict, Verdict::Pass);
+        assert!(validation.lines.contains(&"vbus open (5 mV)".to_string()));
     }
 }
