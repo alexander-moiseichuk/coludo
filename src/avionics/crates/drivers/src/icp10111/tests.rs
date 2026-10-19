@@ -8,6 +8,7 @@
 use control::commons::altitude_m;
 use serde_json::json;
 
+use super::SelfTest;
 use super::{
     ADDRESS, GENERAL_CALL_ADDRESS, GENERAL_CALL_RESET, GROUND_INSTRUCTION, GROUND_SAMPLES, Icp10111, MEASURE,
     MEASURE_MS, OTP_READ, OTP_UNLOCK, Otp, Poll, READ_ID, RESET_RETRY_MS, Reading, Refusal, compensate, decode,
@@ -674,4 +675,44 @@ fn the_diagnosis_masks_the_product_id() {
     assert!(barometer.diagnose(&mut mock.clone()).starts_with("id 0x08 ok"));
     assert!(barometer.diagnose(&mut mock.clone()).starts_with("no bus response"));
     mock.done();
+}
+
+#[test]
+fn the_self_test_checks_the_id_and_every_otp_word_s_crc() {
+    let mock = MockBus::new();
+    script_identity(&mock, 0x0848);
+    mock.expect_write(ADDRESS, &OTP_UNLOCK);
+    for constant in OTP {
+        mock.expect_write(ADDRESS, &OTP_READ)
+            .expect_read(ADDRESS, &word(constant));
+    }
+    let barometer = Icp10111::new(ADDRESS, PERIOD_MS as u32);
+    let tested = barometer.self_test(&mut mock.clone()).unwrap();
+    mock.done();
+    assert_eq!(
+        tested,
+        SelfTest {
+            identity: 0x0848,
+            identity_ok: true,
+            otp: OTP,
+            otp_ok: [true; 4]
+        }
+    );
+    assert!(tested.failures().is_empty());
+    // NEGATIVE: a word whose CRC fails is named, and an id that is no ICP-101xx's
+    let corrupt = MockBus::new();
+    corrupt
+        .expect_write(ADDRESS, &READ_ID)
+        .expect_read(ADDRESS, &[0x08, 0x49, 0x00]);
+    corrupt.expect_write(ADDRESS, &OTP_UNLOCK);
+    for (index, constant) in OTP.iter().enumerate() {
+        let mut answer = word(*constant);
+        if index == 2 {
+            answer[2] ^= 0xFF;
+        }
+        corrupt.expect_write(ADDRESS, &OTP_READ).expect_read(ADDRESS, &answer);
+    }
+    let tested = barometer.self_test(&mut corrupt.clone()).unwrap();
+    corrupt.done();
+    assert_eq!(tested.failures(), ["id crc", "id 0849", "otp 2 crc"]);
 }
