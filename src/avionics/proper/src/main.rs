@@ -5,12 +5,13 @@
 //! the GCL console over USB, the pin layer on the test wires, and the I2C probe (milestones P1..P4). What the menu, the checklist, the meter and the screen do is
 //! crates/proper_ui's, tested on the host; this binary moves the hardware's numbers in and the frame out.
 //!
-//! Three threads share crate::state:
+//! Four threads share crate::state:
 //! - the UI loop (this, the main task, under the task watchdog), every 10 ms: the encoder's clicks and the buttons
 //!   into the menu (crate::controls); every 200 ms, and after an event, the screen composed and sent as far as it
 //!   changed;
 //! - the power thread (crate::power), every 9 ms: the INA226, the senses, the meter, the ALERT;
-//! - the console (crate::console): one command a line.
+//! - the console (crate::console): one command a line;
+//! - the runner (crate::runner): the menu's actions, one at a time.
 //!
 //! At boot every test wire floats (crate::wires): nothing drives the part until an action does.
 
@@ -24,12 +25,14 @@ mod instrument;
 mod pin_commands;
 mod pins;
 mod power;
+mod runner;
 mod senses;
 mod settings;
 mod state;
 mod test_bus;
 mod wires;
 
+use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -174,6 +177,7 @@ fn main() -> anyhow::Result<()> {
     pin_commands::register(&shared, &Arc::new(Mutex::new(Pins::new())), &senses);
     let test_bus = Arc::new(Mutex::new(TestBus::new()));
     i2c_commands::register(&shared, &test_bus);
+    let runner = runner::spawn(shared.clone(), test_bus)?;
     console::spawn()?;
     log::info!(
         "proper :: up: display {}, zero {} uA, current trim x{:.4}",
@@ -183,7 +187,7 @@ fn main() -> anyhow::Result<()> {
     );
     // SAFETY: the running task subscribes itself to the task watchdog.
     sys::esp!(unsafe { sys::esp_task_wdt_add(std::ptr::null_mut()) })?;
-    run(&shared, &settings, &test_bus, &mut display, &mut controls)
+    run(&shared, &settings, &runner, &mut display, &mut controls)
 }
 
 /// The settings page's request carried out, its answer shown on the page.
@@ -199,29 +203,11 @@ fn answer_request(state: &mut State, settings: &Mutex<Settings>) {
     state.menu.notice(text);
 }
 
-/// Runs the action the menu asked for (the I2C probe), outside the state's lock; its result page after.
-fn run_action(shared: &Shared, test_bus: &Mutex<TestBus>, action: Action) {
-    match action {
-        Action::Probe => {
-            let probed = test_bus
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .probe();
-            let mut state = lock(shared);
-            let lines = match probed {
-                Ok(report) => i2c_commands::report(&mut state, &report),
-                Err(why) => vec!["the probe failed:".into(), why],
-            };
-            state.menu.result("i2c probe".into(), lines);
-        }
-    }
-}
-
 /// The UI loop, forever.
 fn run(
     shared: &Shared,
     settings: &Mutex<Settings>,
-    test_bus: &Mutex<TestBus>,
+    runner: &Sender<Action>,
     display: &mut Display,
     controls: &mut Controls,
 ) -> ! {
@@ -249,11 +235,10 @@ fn run(
             let action = state.menu.take_action();
             compose(&mut screen, &state);
             drop(state);
-            if let Some(action) = action {
-                // the "probing..." page first, then the action
-                let _ = display.ready && display.panel.flush(&mut display.device, &screen).is_ok();
-                run_action(shared, test_bus, action);
-                compose(&mut screen, &lock(shared));
+            if let Some(action) = action
+                && runner.send(action).is_err()
+            {
+                log::warn!("runner :: gone: {action:?} not run");
             }
         }
         if (refresh || !events.is_empty())

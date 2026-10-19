@@ -6,14 +6,25 @@
 //! change or an ALERT floated its pads under it).
 //!
 //! The probe: the lines (a low one gets the 9-clock clear and is reported), two scans at 100 kHz, the read-only id
-//! reads of crates/proper_ui::probe for every address that answered both.
+//! reads of crates/proper_ui::probe for every address that answered both. The straps: SDO (wire 6) driven low, then
+//! high, each level followed by a replug (a strap latches at power-up) and a scan. validate and tune (P5): a part on its
+//! flight driver (crates/proper_ui::validate), at the fleet's clock or up the ladder, each a retune of the port (so a
+//! wedge cure drops back to the port's own clock), the port's own clock again after.
 
 use buses::i2c::I2cPort;
 use esp_idf_svc::hal::delay::Delay;
 use esp_idf_svc::sys;
 use proper_ui::probe::{Report, both, identify};
+use proper_ui::validate::{self, Part, Step, Validation, Verdict};
 
+use crate::pins::{Pull, drive_pad, float_pad};
 use crate::wires;
+
+/// SDO: wire 6, the dual-mode parts' address strap.
+const SDO: i32 = 19;
+
+/// The straps' two scans: the addresses with SDO low, then with it high.
+pub type Straps = (Vec<u8>, Vec<u8>);
 
 /// The HP I2C controller.
 const PORT: u8 = 0;
@@ -27,12 +38,32 @@ const SCL: u8 = 20;
 /// The probe's clock, Hz.
 pub const PROBE_HZ: u32 = 100_000;
 
+/// The microsecond clock the drivers judge freshness by.
+fn now_us() -> u64 {
+    // SAFETY: a plain read of IDF's microsecond timer.
+    unsafe { sys::esp_timer_get_time() as u64 }
+}
+
+/// What a tune found.
+pub struct Tuned {
+    /// The verdict.
+    pub verdict: Verdict,
+    /// Why, in a few words.
+    pub reason: String,
+    /// The result page's lines.
+    pub lines: Vec<String>,
+    /// The steps as they ran.
+    pub steps: Vec<Step>,
+}
+
 /// The test port and the release it was made after.
 pub struct TestBus {
     /// The port and [`wires::releases`] when it was made.
     port: Option<(I2cPort, u32)>,
     /// The clock the port runs at (`i2c speed`), Hz.
     clock_hz: u32,
+    /// The straps' scan with SDO low, kept for the scan with it high.
+    strap_low: Vec<u8>,
 }
 
 impl Default for TestBus {
@@ -47,6 +78,7 @@ impl TestBus {
         TestBus {
             port: None,
             clock_hz: PROBE_HZ,
+            strap_low: Vec::new(),
         }
     }
 
@@ -102,6 +134,95 @@ impl TestBus {
             .scan()
             .map_err(|error| format!("the scan stopped: {error}"))?;
         Ok(addresses.iter().collect())
+    }
+
+    /// SDO (wire 6) driven to `level`, or floating (None).
+    ///
+    /// Errors: IDF refused the pad.
+    pub fn strap(&mut self, level: Option<bool>) -> Result<(), String> {
+        match level {
+            Some(level) => drive_pad(SDO, level),
+            None => float_pad(SDO, Pull::None),
+        }
+    }
+
+    /// The addresses that answered two scans.
+    ///
+    /// Errors: a scan stopped.
+    pub fn scan_twice(&mut self) -> Result<Vec<u8>, String> {
+        let first = self.scan()?;
+        let second = self.scan()?;
+        Ok(both(&first, &second))
+    }
+
+    /// The straps' scan at `level` (after its replug): low is kept, high gives the verdict's two lists.
+    ///
+    /// Errors: a scan stopped.
+    pub fn strap_scan(&mut self, level: bool) -> Result<Option<Straps>, String> {
+        let found = self.scan_twice()?;
+        if level {
+            Ok(Some((core::mem::take(&mut self.strap_low), found)))
+        } else {
+            self.strap_low = found;
+            Ok(None)
+        }
+    }
+
+    /// validate on the part `name` at `address`: its flight driver's setup, self-test and reads at the part's fleet
+    /// clock.
+    ///
+    /// Errors: no driver for the part here, the port could not be made, or not run at that clock.
+    pub fn validate(&mut self, name: &str, address: u8) -> Result<Validation, String> {
+        let mut part = Part::new(name, address).ok_or(format!("no driver for {name} here"))?;
+        let own_hz = self.clock_hz;
+        let port = self.port()?;
+        let fleet_hz = part.fleet_hz();
+        port.retune(fleet_hz)
+            .map_err(|error| format!("{fleet_hz} Hz: {error}"))?;
+        let validation = validate::validate(&mut part, port, &mut Delay::new_default(), &mut now_us, validate::READS);
+        let _ = port.retune(own_hz);
+        Ok(validation)
+    }
+
+    /// tune on the part `name` at `address`: its flight driver's setup at the port's own clock, then
+    /// [`validate::ROUNDS`] rounds at each of `steps` (Hz), the wedges the bus layer cured in each counted.
+    ///
+    /// Errors: no driver for the part here, the port could not be made, or a step's clock not set.
+    pub fn tune(&mut self, name: &str, address: u8, steps: &[u32]) -> Result<Tuned, String> {
+        let mut part = Part::new(name, address).ok_or(format!("no driver for {name} here"))?;
+        let own_hz = self.clock_hz;
+        let port = self.port()?;
+        if let Err(fault) = part.setup(port, &mut Delay::new_default()) {
+            let reason = format!("setup: {fault}");
+            return Ok(Tuned {
+                verdict: Verdict::Reject,
+                lines: vec![Verdict::Reject.word().into(), reason.clone()],
+                reason,
+                steps: Vec::new(),
+            });
+        }
+        let mut ran = Vec::with_capacity(steps.len());
+        for &clock_hz in steps {
+            if let Err(error) = port.retune(clock_hz) {
+                let _ = port.retune(own_hz);
+                return Err(format!("{clock_hz} Hz: {error}"));
+            }
+            let before = port.figures().wedges;
+            let tally = validate::step(&mut part, port, &mut now_us, validate::ROUNDS);
+            ran.push(Step {
+                clock_hz,
+                tally,
+                wedges: port.figures().wedges - before,
+            });
+        }
+        let _ = port.retune(own_hz);
+        let (verdict, reason, lines) = validate::tune_report(&ran, part.fleet_hz());
+        Ok(Tuned {
+            verdict,
+            reason,
+            lines,
+            steps: ran,
+        })
     }
 
     /// The probe: the lines, two scans, each address that answered both identified.

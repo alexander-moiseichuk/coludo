@@ -95,6 +95,24 @@ fn plain_output(gpio: i32) {
     unsafe { sys::esp_rom_gpio_connect_out_signal(gpio as u32, sys::SIG_GPIO_OUT_IDX, false, false) };
 }
 
+/// A pad driven at `level`, its input on (a read sees the pad), its output the plain GPIO's.
+pub(crate) fn drive_pad(gpio: i32, level: bool) -> Result<(), String> {
+    // SAFETY: the level first, so the pad comes out at it; then a filled config for a test wire.
+    unsafe {
+        check(sys::gpio_set_level(gpio, u32::from(level)), "gpio_set_level")?;
+        let config = sys::gpio_config_t {
+            pin_bit_mask: 1 << gpio,
+            mode: sys::gpio_mode_t_GPIO_MODE_INPUT_OUTPUT,
+            pull_up_en: 0,
+            pull_down_en: 0,
+            intr_type: sys::gpio_int_type_t_GPIO_INTR_DISABLE,
+        };
+        check(sys::gpio_config(&config), "gpio_config")?;
+    }
+    plain_output(gpio);
+    Ok(())
+}
+
 /// IDF's answer as a Result with its name.
 fn check(code: sys::esp_err_t, what: &str) -> Result<(), String> {
     if code == sys::ESP_OK {
@@ -108,7 +126,7 @@ fn check(code: sys::esp_err_t, what: &str) -> Result<(), String> {
 }
 
 /// A pad as an input with `pull`.
-fn float_pad(gpio: i32, pull: Pull) -> Result<(), String> {
+pub(crate) fn float_pad(gpio: i32, pull: Pull) -> Result<(), String> {
     let config = sys::gpio_config_t {
         pin_bit_mask: 1 << gpio,
         mode: sys::gpio_mode_t_GPIO_MODE_INPUT,
@@ -189,19 +207,7 @@ impl Pins {
         self.settle();
         let (gpio, index) = wire_pin(wire)?;
         self.stop_pwm(index);
-        // SAFETY: the level first, so the pad comes out at it; then a filled config for a test wire.
-        unsafe {
-            check(sys::gpio_set_level(gpio, u32::from(level)), "gpio_set_level")?;
-            let config = sys::gpio_config_t {
-                pin_bit_mask: 1 << gpio,
-                mode: sys::gpio_mode_t_GPIO_MODE_INPUT_OUTPUT,
-                pull_up_en: 0,
-                pull_down_en: 0,
-                intr_type: sys::gpio_int_type_t_GPIO_INTR_DISABLE,
-            };
-            check(sys::gpio_config(&config), "gpio_config")?;
-        }
-        plain_output(gpio);
+        drive_pad(gpio, level)?;
         self.modes[index] = Mode::Driven;
         Ok(())
     }

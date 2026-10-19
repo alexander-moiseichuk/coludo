@@ -282,6 +282,51 @@ impl Report {
     }
 }
 
+/// The dual-mode parts' address pairs, by their SDO (or ALT ADDRESS) strap: one address for each level.
+pub const PAIRS: [(u8, u8, &str); 6] = [
+    (0x6A, 0x6B, "lsm6dso32"),
+    (0x68, 0x69, "bmi323"),
+    (0x76, 0x77, "bmp280"),
+    (0x46, 0x47, "bmp581"),
+    (0x14, 0x15, "bmm350"),
+    (0x53, 0x1D, "adxl375"),
+];
+
+/// The strap test's verdict (doc/specs/proper.md "I2C" step 4): the addresses that answered with SDO low and with SDO
+/// high, each after its own replug. Two addresses of one pair prove wire 6 reaches the part's SDO; the screen's lines
+/// and the proof (or why not) for wire 6.
+pub fn strap_report(low: &[u8], high: &[u8]) -> (Vec<String>, Result<String, String>) {
+    let hex = |addresses: &[u8]| {
+        let list: Vec<String> = addresses.iter().map(|address| format!("{address:02x}")).collect();
+        if list.is_empty() { "none".into() } else { list.join(" ") }
+    };
+    let mut lines = vec![format!("sdo low:  {}", hex(low)), format!("sdo high: {}", hex(high))];
+    let proven = PAIRS.iter().find(|(first, second, _)| {
+        (low.contains(first) && high.contains(second)) || (low.contains(second) && high.contains(first))
+    });
+    let verdict = match proven {
+        Some((first, second, part)) => {
+            lines.push(format!("{part}: sdo proven"));
+            Ok(format!("strap {first:02x}/{second:02x}"))
+        }
+        None if low.is_empty() || high.is_empty() => {
+            lines.push("nothing at one level:".into());
+            lines.push("replugged each time?".into());
+            Err("no answer at a level".into())
+        }
+        None if low == high => {
+            lines.push("the same either way:".into());
+            lines.push("sdo not on wire 6?".into());
+            Err("sdo ignored".into())
+        }
+        None => {
+            lines.push("no strap pair of ours".into());
+            Err("no pair".into())
+        }
+    };
+    (lines, verdict)
+}
+
 /// An `expect=` pattern: two hex digits a byte, `.` any nibble (`..6c`).
 ///
 /// Errors: an odd count, or a character that is neither.
@@ -522,6 +567,27 @@ mod tests {
             ["result;probe;i2c;?;0x50;unknown;not in the table"]
         );
         assert!(unknown.proofs().is_empty());
+    }
+
+    #[test]
+    fn the_straps_prove_sdo_by_two_addresses_of_one_pair() {
+        let (lines, verdict) = strap_report(&[0x6A], &[0x6B]);
+        assert_eq!(lines, ["sdo low:  6a", "sdo high: 6b", "lsm6dso32: sdo proven"]);
+        assert_eq!(verdict, Ok("strap 6a/6b".into()));
+        // the ADXL375's strap runs the other way (ALT ADDRESS high is the lower address)
+        assert!(strap_report(&[0x53], &[0x1D]).1.is_ok());
+        // a second part on the bus does not spoil it
+        assert!(strap_report(&[0x28, 0x76], &[0x28, 0x77]).1.is_ok());
+    }
+
+    #[test]
+    fn the_straps_say_why_sdo_is_not_proven() {
+        // NEGATIVE: the same address both times, nothing at one level, a pair that is not ours
+        assert_eq!(strap_report(&[0x6A], &[0x6A]).1, Err("sdo ignored".into()));
+        assert_eq!(strap_report(&[0x6A], &[]).1, Err("no answer at a level".into()));
+        assert_eq!(strap_report(&[0x10], &[0x11]).1, Err("no pair".into()));
+        let (lines, _) = strap_report(&[0x6A], &[0x6A]);
+        assert!(lines.iter().all(|line| line.chars().count() <= crate::screen::COLUMNS));
     }
 
     #[test]

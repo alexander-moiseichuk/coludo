@@ -24,8 +24,9 @@ use crate::settings::{Editor, Request, Values};
 use crate::wiring::{Bus, Checklist, Colours, volts};
 
 /// The actions, in the menu's order, with the milestone that brings each.
-pub const ACTIONS: [(&str, &str); 5] = [
+pub const ACTIONS: [(&str, &str); 6] = [
     ("probe", "p4..p8"),
+    ("straps", "i2c only"),
     ("validate", "p5..p8"),
     ("tune", "p9"),
     ("power", "p2"),
@@ -63,6 +64,16 @@ pub enum Page {
 pub enum Action {
     /// The bus's probe.
     Probe,
+    /// The straps: SDO (wire 6) driven to the level, the replug asked for.
+    StrapDrive(bool),
+    /// The replug at the level done: its scan, then the next level or the verdict.
+    StrapScan(bool),
+    /// The straps left: SDO floats again.
+    StrapRelease,
+    /// The probe, then validate on every part it identified that has a flight driver here.
+    Validate,
+    /// The probe, then tune on every part it identified that has a flight driver here.
+    Tune,
 }
 
 /// The probe's index in [`ACTIONS`].
@@ -78,7 +89,16 @@ const SETTINGS_ENTRY: usize = Bus::ALL.len();
 pub const TRACE_LINES: usize = 6;
 
 /// The power action's index in [`ACTIONS`].
-const POWER_ACTION: usize = 3;
+const POWER_ACTION: usize = 4;
+
+/// The straps action's index in [`ACTIONS`].
+const STRAPS_ACTION: usize = 1;
+
+/// The validate action's index in [`ACTIONS`].
+const VALIDATE_ACTION: usize = 2;
+
+/// The tune action's index in [`ACTIONS`].
+const TUNE_ACTION: usize = 3;
 
 /// The body lines a page has under its title: the screen less the status, title and hint lines.
 const BODY: usize = LINES - 3;
@@ -103,6 +123,10 @@ pub struct Menu {
     action_request: Option<Action>,
     /// The result page's title and lines.
     result: (String, Vec<String>),
+    /// The result's screenful shown (a turn moves it).
+    result_page: usize,
+    /// The strap level waiting for its replug (the result page's push scans it).
+    strap: Option<bool>,
     /// The chosen part, an index into [`PARTS`].
     part: usize,
     /// The chosen action, an index into [`ACTIONS`].
@@ -132,6 +156,8 @@ impl Menu {
             notice: String::new(),
             action_request: None,
             result: (String::new(), Vec::new()),
+            result_page: 0,
+            strap: None,
             part: 0,
             action: 0,
             alert_ma: 0,
@@ -182,7 +208,24 @@ impl Menu {
     /// An action's result: its page, from wherever the menu was.
     pub fn result(&mut self, title: String, lines: Vec<String>) {
         self.result = (title, lines);
+        self.result_page = 0;
         self.page = Page::Result;
+    }
+
+    /// The result's screenfuls.
+    fn result_pages(&self) -> usize {
+        self.result.1.len().div_ceil(BODY).max(1)
+    }
+
+    /// An action asked of the firmware, its result page saying it runs.
+    fn run(&mut self, action: Action, title: &str, running: &str) {
+        self.action_request = Some(action);
+        self.result(title.into(), vec![running.into()]);
+    }
+
+    /// The strap level now waiting for its replug (the push scans it), or none.
+    pub fn awaiting_replug(&mut self, level: Option<bool>) {
+        self.strap = level;
     }
 
     /// The console's `bus`: that bus's checklist, fresh.
@@ -238,15 +281,31 @@ impl Menu {
             (Page::Actions, Event::Next | Event::Previous) => self.action = step(self.action, ACTIONS.len(), event),
             (Page::Actions, Event::Select) if self.action == POWER_ACTION => self.page = Page::Power,
             (Page::Actions, Event::Select) if self.action == PROBE_ACTION && self.bus() == Bus::I2c => {
-                self.action_request = Some(Action::Probe);
-                self.result = ("i2c probe".into(), vec!["probing...".into()]);
-                self.page = Page::Result;
+                self.run(Action::Probe, "i2c probe", "probing...");
+            }
+            (Page::Actions, Event::Select) if self.action == STRAPS_ACTION && self.bus() == Bus::I2c => {
+                self.run(Action::StrapDrive(false), "i2c straps", "");
+            }
+            (Page::Actions, Event::Select) if self.action == VALIDATE_ACTION && self.bus() == Bus::I2c => {
+                self.run(Action::Validate, "i2c validate", "validating...");
+            }
+            (Page::Actions, Event::Select) if self.action == TUNE_ACTION && self.bus() == Bus::I2c => {
+                self.run(Action::Tune, "i2c tune", "tuning...");
+            }
+            (Page::Result, Event::Next) => self.result_page = (self.result_page + 1).min(self.result_pages() - 1),
+            (Page::Result, Event::Previous) => self.result_page = self.result_page.saturating_sub(1),
+            (Page::Result, Event::Select) if self.strap.is_some() => {
+                self.action_request = self.strap.take().map(Action::StrapScan);
+            }
+            (Page::Result, Event::Back) if self.strap.take().is_some() => {
+                self.action_request = Some(Action::StrapRelease);
+                self.page = Page::Actions;
             }
             (Page::Actions, Event::Select) => self.page = Page::NotYet,
             // back to a fresh list: the part may have been replugged meanwhile
             (Page::Actions, Event::Back) => self.open_checklist(),
             (Page::NotYet | Page::Power | Page::Result, Event::Select | Event::Back) => self.page = Page::Actions,
-            (Page::NotYet | Page::Power | Page::Result, Event::Next | Event::Previous) => {}
+            (Page::NotYet | Page::Power, Event::Next | Event::Previous) => {}
             (Page::Alert, Event::Select | Event::Back) => self.open_checklist(),
             (Page::Alert, Event::Next | Event::Previous) => {}
             (Page::Settings, Event::Next) => self.editor.turn(1),
@@ -284,9 +343,21 @@ impl Menu {
                 Some(self.top),
             ),
             Page::Result => {
-                let mut lines = self.result.1.clone();
-                lines.truncate(BODY);
-                (self.result.0.clone(), lines, None)
+                let lines = self
+                    .result
+                    .1
+                    .iter()
+                    .skip(self.result_page * BODY)
+                    .take(BODY)
+                    .cloned()
+                    .collect();
+                let pages = self.result_pages();
+                let title = if pages > 1 {
+                    format!("{} {}/{pages}", self.result.0, self.result_page + 1)
+                } else {
+                    self.result.0.clone()
+                };
+                (title, lines, None)
             }
             Page::Settings => {
                 let (mut lines, cursor) = self.editor.lines(&self.values);
@@ -355,6 +426,8 @@ impl Menu {
             Page::Buses => "turn:pick push:select",
             Page::Parts | Page::Actions => "turn:pick push:ok hold:bk",
             Page::Wiring => "push:confirm hold:back",
+            Page::Result if self.strap.is_some() => "push: replugged hold:stop",
+            Page::Result if self.result_pages() > 1 => "turn:page push/hold:back",
             Page::NotYet | Page::Power | Page::Result => "push/hold: back",
             Page::Alert => "push: wiring again",
             Page::Settings if self.editor.editing.is_some() => "turn:edit push:keep hold:x",
@@ -422,10 +495,10 @@ mod tests {
         menu.handle(Event::Select);
         assert_eq!(menu.page(), Page::Actions);
         assert!(menu.checklist().confirmed(), "the push confirmed the list");
-        menu.handle(Event::Next);
+        menu.handle(Event::Previous);
         menu.handle(Event::Select);
         assert_eq!(menu.page(), Page::NotYet);
-        assert_eq!(menu.body(&Colours::default(), &[]).0, "i2c validate");
+        assert_eq!(menu.body(&Colours::default(), &[]).0, "i2c scripts");
         for page in [Page::Actions, Page::Wiring, Page::Parts, Page::Buses, Page::Buses] {
             menu.handle(Event::Back);
             assert_eq!(menu.page(), page);
@@ -652,6 +725,78 @@ mod tests {
         ]);
         assert_eq!(spi.take_action(), None);
         assert_eq!(spi.page(), Page::NotYet);
+    }
+
+    #[test]
+    fn validate_and_tune_are_asked_of_the_firmware_and_their_pages_turn() {
+        let actions = [
+            Event::Next,
+            Event::Select,
+            Event::Select,
+            Event::Select,
+            Event::Next,
+            Event::Next,
+        ];
+        let mut menu = after(&actions);
+        menu.handle(Event::Select);
+        assert_eq!(menu.take_action(), Some(Action::Validate));
+        assert_eq!(menu.body(&Colours::default(), &[]).1, ["validating..."]);
+        let lines: Vec<String> = (0..BODY + 3).map(|index| format!("line {index}")).collect();
+        menu.result("i2c validate".into(), lines);
+        let (title, body, _) = menu.body(&Colours::default(), &[]);
+        assert_eq!((title.as_str(), body.len()), ("i2c validate 1/2", BODY));
+        assert_eq!(menu.hints(), "turn:page push/hold:back");
+        menu.handle(Event::Next);
+        let (title, body, _) = menu.body(&Colours::default(), &[]);
+        assert_eq!(title, "i2c validate 2/2");
+        assert_eq!(body, ["line 13", "line 14", "line 15"]);
+        // NEGATIVE: no turn past the last page or before the first
+        menu.handle(Event::Next);
+        assert_eq!(menu.body(&Colours::default(), &[]).0, "i2c validate 2/2");
+        menu.handle(Event::Previous);
+        menu.handle(Event::Previous);
+        assert_eq!(menu.body(&Colours::default(), &[]).0, "i2c validate 1/2");
+        menu.handle(Event::Back);
+        menu.handle(Event::Next);
+        menu.handle(Event::Select);
+        assert_eq!(menu.take_action(), Some(Action::Tune));
+        // NEGATIVE: one screenful has no page number and no turn hint
+        menu.result("i2c tune".into(), vec!["pass".into()]);
+        assert_eq!(menu.body(&Colours::default(), &[]).0, "i2c tune");
+        assert_eq!(menu.hints(), "push/hold: back");
+    }
+
+    #[test]
+    fn the_straps_drive_scan_and_stop_through_the_firmware() {
+        let mut menu = after(&[Event::Next, Event::Select, Event::Select, Event::Select, Event::Next]);
+        menu.handle(Event::Select);
+        assert_eq!(menu.take_action(), Some(Action::StrapDrive(false)));
+        menu.result("i2c straps".into(), vec!["sdo low: replug".into()]);
+        menu.awaiting_replug(Some(false));
+        assert_eq!(menu.hints(), "push: replugged hold:stop");
+        menu.handle(Event::Select);
+        assert_eq!(menu.take_action(), Some(Action::StrapScan(false)));
+        menu.awaiting_replug(Some(true));
+        menu.handle(Event::Select);
+        assert_eq!(menu.take_action(), Some(Action::StrapScan(true)));
+        menu.awaiting_replug(None);
+        menu.handle(Event::Select);
+        assert_eq!(menu.take_action(), None, "done: the push leaves the result");
+        assert_eq!(menu.page(), Page::Actions);
+        // a hold mid-way stops and lets SDO float
+        let mut menu = after(&[
+            Event::Next,
+            Event::Select,
+            Event::Select,
+            Event::Select,
+            Event::Next,
+            Event::Select,
+        ]);
+        menu.take_action();
+        menu.awaiting_replug(Some(false));
+        menu.handle(Event::Back);
+        assert_eq!(menu.take_action(), Some(Action::StrapRelease));
+        assert_eq!(menu.page(), Page::Actions);
     }
 
     #[test]

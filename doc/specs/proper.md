@@ -390,8 +390,8 @@ Three layers, from the action down to one pin. The display shows what runs, whic
 |---|---|
 | `bus auto\|i2c\|spi\|uart\|servo\|pins` | select what the wires are (the display follows); `pins` leaves every wire to the pin commands |
 | `probe` | as the menu |
-| `validate part=<name>` | as the menu; `part` skips the identification (`validate part=icp10111`) |
-| `tune low=<hz> high=<hz>` | as the menu, within a range of clock steps |
+| `validate part=<name> address=<hex>` | as the menu; `part` skips the identification (`validate part=bmp280`), at its driver's address unless given |
+| `tune part=<name> address=<hex> low=<hz> high=<hz>` | as the menu, within a range of clock steps; a `step;tune;...` line per step with its counts |
 | `scan` | the I2C scan only, every address with its answer |
 | `status` | the part's current, the bus, the last verdict, USB or the battery and its volts |
 | `wiring part=<name>` | the wiring checklist with its states, as on the display (the selected bus or part without `part`); `wiring confirm` stands for the push |
@@ -426,6 +426,8 @@ The raw transactions, on the selected bus at its current settings:
 | `i2c write address=<hex> bytes=<hex>` | one write |
 | `i2c read address=<hex> count=<n> bytes=<hex>` | a write of `bytes` (a register), then a read of `count` |
 | `i2c general-call` | the general call (the part is alone on the bus) |
+| `i2c strap sdo=low\|high\|float` | wire 6 (SDO, the dual-mode parts' address strap) driven or floating; it latches at power-up, so replug after |
+| `i2c watch address=<hex> bytes=<hex> count=<n> reads=<n> period_us=<us>` | a register read many times: how often it changed and the gaps between changes (a part's real conversion cadence) |
 | `spi speed hz=<hz> mode=<0..3>` | the clock and the mode |
 | `spi transfer bytes=<hex>` | one full-duplex transfer under CS: `ok bytes=<the bytes read>` |
 | `uart speed baud=<n>` | the rate |
@@ -583,7 +585,16 @@ change).
 **Verdicts**: REJECT when the identity fails after a replug, a self-test fails, the driver's errors exceed the
 limit at the fleet's speed, a GNSS is in safe boot or deaf, or the current is off its reference. MARGINAL when the part
 is clean at the fleet's speed but with less than one step of margin, or its current is near the reference's edge. The
-limits start conservative and move with data.
+limits start conservative and move with data: now (P5a) 200 reads at the fleet's period and clock; a fault (a bus
+error, a wrong identity, an implausible pair, a stale part, a frozen fusion) in more than 1 read of 100 rejects, any
+fault is marginal, torn pairs past 1 in 10 are marginal (a conversion landing between the two bursts: 1 in 80 at the
+firmware's tick, 1 in 20 back to back at 100 kHz), and no good read at all rejects.
+
+**What the bench found in a flight driver (P5a)**: the BMP280 driver called a healthy part stale, and the firmware
+unhealthy, whenever its six data bytes repeated for three conversion periods. `i2c watch` showed why: STATUS's
+measuring bit cycled every 12.0 ms while the IIR filter (plan B's x4) held a still part's output bit-identical for up to
+108 ms, its temperature for 386 ms. The bench logs held 2928 such lines for `baro_bmp280`. The driver now asks
+CTRL_MEAS when the bytes stay unchanged: normal mode is a converting part, only sleep (a reset) is stale.
 
 ## tune
 
@@ -624,7 +635,8 @@ OK, NAK, CRC, torn and mismatched answers per step: a statistic per step, not bu
 - **New code** in proper: the SH1107 driver (over embedded-hal), the menu and the encoder (PCNT quadrature), the tune
   runner, the pin layer (LEDC, RMT, PCNT, ADC on the test wires), the RMT clock measure, the script
   store.
-- **Threads**: the UI (the encoder and the display), the runner (one action at a time), the console.
+- **Threads**: the UI (the encoder and the display, under the task watchdog), the runner (one action at a time, so a
+  validate's seconds neither freeze the screen nor starve the watchdog), the power thread, the console.
 
 ## Milestones
 
@@ -650,6 +662,14 @@ supply, SDA, SCL: a sleeping part's 1 uA proves nothing by current); 3 of 3 at 1
 (id reads only, the real clock not yet measured: P9). An ICP-10111 from a crashed TMS-7x drew its 0.19 mA plug-in
 blip and never acknowledged: a reject, found before it reached a board, as proper is for. `i2c read` with `expect=`
 matched and refused byte for byte. The flight firmware on the taster after the bus layer's move: the same contract.
+
+**P5a done 2026-10-19** (P5b next: the ICP-10111 and the LSM6DSO32 on their drivers, a REJECT on the dead ICP-10111,
+the live views): validate and tune on the SEN0253, each part on its flight driver through the runner thread. The
+BNO055: setup to NDOF, POST 0f, 196 of 200 reads live (4 starting after the switch into NDOF): pass. The BMP280:
+calibration sane, 97 fresh, 100 unchanged, 3 torn, 1017.15 hPa: pass, after the driver's stale fix above (before it:
+stale 3-5 in 200, a reject). tune, 400 rounds a step (the identity read and the driver's read): both clean at every
+step to 1 MHz with no wedge (asked, not measured: P9), the advice 800 kHz over the fleet's 400 kHz. The straps (P4b)
+drive wire 6 from the console and the menu; their verdict waits for a dual-mode part on the cable.
 
 **P3 done 2026-10-19**: jumpers 4-6, 5-7, 8-9, `pin loop` both ways on each pair (every wire driver and reader):
 levels 01, 1000.0 Hz / 250.0 per mille, 500-501 edges in 500 ms, 100 kHz on the 12.5 ns ticks, 3 x 200 us, and on
