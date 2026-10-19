@@ -23,9 +23,13 @@
 //! a still part's value, so proper (doc/specs/proper.md) measured all six bytes identical for up to 108 ms (nine
 //! conversions) on a still bench while STATUS's measuring bit cycled every 12.0 ms, and the temperature alone for 386
 //! ms; the bytes-only rule called that part stale (and the firmware unhealthy) every few seconds on the pad. So bytes
-//! unchanged for [`STALE_PERIODS`] periods are [`Outcome::Stale`] only when CTRL_MEAS no longer says normal mode (a
-//! reset leaves it in SLEEP), one more byte read per tick while the bytes stay unchanged. The data registers are shadowed for a burst read (the datasheet), so a pair that
-//! disagrees is a conversion landing between the two bursts or garbage, never a half-updated frame.
+//! unchanged for `STALE_PERIODS` periods are [`Outcome::Stale`] only when CTRL_MEAS no longer says normal mode (a
+//! reset leaves it in SLEEP), one more byte read per tick while the bytes stay unchanged. A reset also leaves the data
+//! registers at their reset values (0x80 0x00 0x00 a half), which would compensate to an in-range ~820 hPa: that
+//! frame is no sample (`SKIPPED`), never judged, published or averaged into the ground.
+//!
+//! The data registers are shadowed for a burst read (the datasheet), so a pair that disagrees is a conversion landing
+//! between the two bursts or garbage, never a half-updated frame.
 //!
 //! Units: f32 throughout, the conversions as plan B's single-precision floats make them (the integer pressure to f32,
 //! then the exact division by 256; the integer centidegrees to f32 over 100); the altitude is commons' ISA formula.
@@ -42,7 +46,7 @@ use serde_json::Value;
 
 use crate::commons::{id_classify, python_float};
 use crate::device::{Device, Fault};
-use crate::freshness::{Change, Changes, STALE_PERIODS};
+use crate::freshness::{Change, Changes};
 
 /// The default address (SDO low; 0x77 when high).
 pub const ADDRESS: u8 = 0x76;
@@ -85,8 +89,15 @@ pub const CONFIGURATION: [RegisterWrite; 2] = [(CONFIG, 0x08), (CTRL_MEAS, 0x2F)
 /// 0.5 ms standby, rounded up.
 pub const CONVERSION_PERIOD_US: u64 = 14_000;
 
-/// The re-zero's window: an altitude older than this is no ground to latch.
-pub const REZERO_WINDOW_US: u64 = STALE_PERIODS * CONVERSION_PERIOD_US;
+/// The re-zero's window: an altitude older than this is no ground to latch. A second, not three periods: a still part
+/// keeps converting while its filtered bytes repeat for up to ~0.1 s (the module notes), publishing nothing new, and
+/// a second-old altitude on the pad is still the ground.
+pub const REZERO_WINDOW_US: u64 = 1_000_000;
+
+/// What a data register holds after a reset, and in a skipped measurement (the datasheet's reset values: msb 0x80,
+/// lsb and xlsb 0): compensated, it would pass the range guard as some 820 hPa, so a frame with it in either half is no
+/// sample.
+const SKIPPED: [u8; 3] = [0x80, 0x00, 0x00];
 
 /// The wait after the configuration for the first normal-mode conversion (plan B's 50 ms).
 pub const FIRST_CONVERSION_MS: u32 = 50;
@@ -225,6 +236,8 @@ enum Pair {
     Torn,
     /// Both alike, out of range: the reading.
     Implausible(Reading),
+    /// Both alike, carrying the reset or skipped marker ([`SKIPPED`]): no sample.
+    Skipped,
 }
 
 /// Why an operator `update` was refused (as the BMP581's).
@@ -311,6 +324,11 @@ impl Bmp280 {
         Ok(match self.read_pair(bus)? {
             Pair::Torn => Outcome::Torn,
             Pair::Implausible(reading) => Outcome::Implausible(reading),
+            // a reset part's registers: nothing judged or stored, stale once its clock runs out and the mode is sleep
+            Pair::Skipped => match self.changes.hold(now_us, CONVERSION_PERIOD_US) {
+                Change::Stale if !self.converting(bus)? => Outcome::Stale,
+                _ => Outcome::Unchanged,
+            },
             Pair::Agreed(frame, reading) => match self.changes.judge(&frame, now_us, CONVERSION_PERIOD_US) {
                 Change::Fresh => Outcome::Fresh(reading),
                 Change::Unchanged => Outcome::Unchanged,
@@ -338,6 +356,9 @@ impl Bmp280 {
         if first != second {
             return Ok(Pair::Torn);
         }
+        if first[..3] == SKIPPED || first[3..] == SKIPPED {
+            return Ok(Pair::Skipped);
+        }
         let reading = Reading::decode(&first, &self.calibration);
         if !PRESSURE_RANGE_PA.contains(&reading.pressure) || !TEMPERATURE_RANGE_C.contains(&reading.temperature) {
             return Ok(Pair::Implausible(reading));
@@ -345,7 +366,8 @@ impl Bmp280 {
         Ok(Pair::Agreed(first, reading))
     }
 
-    /// One guarded ground sample: up to [`GROUND_TRIES`] pairs; [`Fault::Garbage`] when none agrees in range.
+    /// One guarded ground sample: up to [`GROUND_TRIES`] pairs; [`Fault::Garbage`] when none agrees in range (a reset
+    /// part's [`SKIPPED`] marker is no sample either).
     fn ground_sample<Bus: I2c>(&self, bus: &mut Bus) -> Result<Reading, Fault<Bus::Error>> {
         for _ in 0..GROUND_TRIES {
             if let Pair::Agreed(_, reading) = self.read_pair(bus)? {
