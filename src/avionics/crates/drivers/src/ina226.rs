@@ -33,6 +33,7 @@
 //! over-current trips, the channel push, the probe's log lines and the inspect JSON.
 
 use embedded_hal::delay::DelayNs;
+use embedded_hal::digital::InputPin;
 use embedded_hal::i2c::I2c;
 use serde_json::Value;
 
@@ -63,8 +64,14 @@ pub const REGISTER_MASK_ENABLE: u8 = 0x06;
 /// Alert limit register: the trip, in the selected condition's LSBs.
 pub const REGISTER_ALERT_LIMIT: u8 = 0x07;
 
+/// Manufacturer id register.
+pub const REGISTER_MANUFACTURER_ID: u8 = 0xFE;
+
 /// Die id register.
 pub const REGISTER_DIE_ID: u8 = 0xFF;
+
+/// What the manufacturer id reads: "TI" in ASCII.
+pub const MANUFACTURER_ID: u16 = 0x5449;
 
 /// The INA226's die id: its device id bits (15:4) with revision 0.
 pub const DIE_ID: u16 = 0x2260;
@@ -80,6 +87,16 @@ pub const CONFIGURATION: u16 = 0x4327;
 /// Mask/Enable SOL: ALERT on Shunt Over-Voltage, which is over-current independent of the rail voltage. Transient
 /// (the latch bit LEN stays clear), so the line drops again with the current.
 pub const MASK_ENABLE_SOL: u16 = 0x8000;
+
+/// Mask/Enable BUL: ALERT while the bus voltage is under the limit. The ALERT test's forcing condition: under
+/// [`ALERT_LIMIT_TOP`] it holds on any supply, VBS wired or not, and no current needs to flow.
+const MASK_ENABLE_BUL: u16 = 0x1000;
+
+/// The alert limit's top for a bus-voltage condition: 0x7FFF, 40.96 V.
+const ALERT_LIMIT_TOP: u16 = 0x7FFF;
+
+/// The ALERT test's wait for the forcing condition to be compared, ms: two of [`CONFIGURATION`]'s ~9 ms updates.
+const ALERT_SETTLE_MS: u32 = 20;
 
 /// The calibration numerator for milli-unit inputs: 0.00512 x 2^15 x 1e6.
 pub const CALIBRATION_NUMERATOR: i128 = 167_772_160;
@@ -134,6 +151,67 @@ pub struct Measurement {
     pub current_ma: i32,
     /// Power, mW; the part reports it unsigned.
     pub power_mw: i32,
+}
+
+/// What the register self-test read ([`Ina226::self_test`]): the ids, and the configuration and calibration back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SelfTest {
+    /// The manufacturer id.
+    pub manufacturer: u16,
+    /// The die id.
+    pub die: u16,
+    /// CONFIGURATION as read back.
+    pub configuration: u16,
+    /// CALIBRATION as read back.
+    pub calibration: u16,
+    /// CALIBRATION as setup wrote it; None before a setup.
+    pub written: Option<u16>,
+}
+
+impl SelfTest {
+    /// What failed, in a few words; empty for a pass.
+    pub fn failures(&self) -> Vec<String> {
+        let mut failures = Vec::new();
+        if self.manufacturer != MANUFACTURER_ID {
+            failures.push(format!("maker {:04x}, not ti", self.manufacturer));
+        }
+        if self.die & DIE_ID_MASK != DIE_ID {
+            failures.push(format!("die {:04x}", self.die));
+        }
+        if self.configuration != CONFIGURATION {
+            failures.push(format!("config reads {:04x}", self.configuration));
+        }
+        if self.written != Some(self.calibration) {
+            failures.push(format!("calibration reads {:04x}", self.calibration));
+        }
+        failures
+    }
+}
+
+/// What the ALERT line showed ([`Ina226::alert_test`]), true for high: with the alert off, forced on, off again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AlertTest {
+    /// The line with the alert off (high: open drain, idle).
+    pub idle: bool,
+    /// With the alert forced on (low).
+    pub forced: bool,
+    /// Off again (high).
+    pub released: bool,
+}
+
+impl AlertTest {
+    /// What failed, in a few words; empty for a pass.
+    pub fn failures(&self) -> Vec<String> {
+        if !self.idle {
+            vec!["alert stuck low".to_string()]
+        } else if self.forced {
+            vec!["alert never low (wired?)".to_string()]
+        } else if !self.released {
+            vec!["alert stays low".to_string()]
+        } else {
+            Vec::new()
+        }
+    }
 }
 
 /// The INA226's settings, from its config block (the keys plan B's setup() reads, with its defaults).
@@ -309,6 +387,67 @@ impl Ina226 {
         } else {
             Err(Fault::Identity { expected: DIE_ID, read })
         }
+    }
+
+    /// The register self-test (proper's validate): the manufacturer and die ids, CONFIGURATION and CALIBRATION read
+    /// back against what setup wrote. Read-only.
+    pub fn self_test<Bus: I2c>(&self, bus: &mut Bus) -> Result<SelfTest, Fault<Bus::Error>> {
+        let mut word = |register: u8| self.register(bus, register).map(u16::from_be_bytes).map_err(Fault::Bus);
+        Ok(SelfTest {
+            manufacturer: word(REGISTER_MANUFACTURER_ID)?,
+            die: word(REGISTER_DIE_ID)?,
+            configuration: word(REGISTER_CONFIGURATION)?,
+            calibration: word(REGISTER_CALIBRATION)?,
+            written: self.calibration,
+        })
+    }
+
+    /// The ALERT line test (proper's validate, `alert` the line as the board reads it): the alert off and its flag
+    /// read clear, the line read; the bus-voltage-under condition armed with the limit at its top, so it holds on any
+    /// supply, and after two updates the line read; off again, read. Then, whatever happened, the alert as setup left
+    /// it: the over-current trip armed again, or off.
+    ///
+    /// Errors: a bus failure, or the line could not be read ([`Fault::Pin`]); the alert is restored all the same.
+    pub fn alert_test<Bus: I2c, Line: InputPin>(
+        &mut self,
+        bus: &mut Bus,
+        delay: &mut dyn DelayNs,
+        alert: &mut Line,
+    ) -> Result<AlertTest, Fault<Bus::Error>> {
+        let measured = self.run_alert_test(bus, delay, alert);
+        let restored = match self.alert_limit {
+            Some(limit) => self.arm_alert(bus, limit),
+            None => self
+                .write_register(bus, REGISTER_MASK_ENABLE, 0)
+                .and_then(|()| self.write_register(bus, REGISTER_ALERT_LIMIT, 0)),
+        };
+        let measured = measured?;
+        restored.map_err(Fault::Bus)?;
+        Ok(measured)
+    }
+
+    /// The ALERT line test's writes and reads, the forcing condition left off.
+    fn run_alert_test<Bus: I2c, Line: InputPin>(
+        &self,
+        bus: &mut Bus,
+        delay: &mut dyn DelayNs,
+        alert: &mut Line,
+    ) -> Result<AlertTest, Fault<Bus::Error>> {
+        let off = |bus: &mut Bus| {
+            self.write_register(bus, REGISTER_MASK_ENABLE, 0)?;
+            self.register(bus, REGISTER_MASK_ENABLE).map(|_| ())
+        };
+        off(bus).map_err(Fault::Bus)?;
+        let idle = alert.is_high().map_err(|_| Fault::Pin)?;
+        self.write_register(bus, REGISTER_ALERT_LIMIT, ALERT_LIMIT_TOP)
+            .map_err(Fault::Bus)?;
+        self.write_register(bus, REGISTER_MASK_ENABLE, MASK_ENABLE_BUL)
+            .map_err(Fault::Bus)?;
+        delay.delay_ms(ALERT_SETTLE_MS);
+        let forced = alert.is_high().map_err(|_| Fault::Pin)?;
+        off(bus).map_err(Fault::Bus)?;
+        let released = alert.is_high().map_err(|_| Fault::Pin)?;
+        Ok(AlertTest { idle, forced, released })
     }
 
     /// The on-demand self-test (ina226.probe): the die id reads back, then one live read.

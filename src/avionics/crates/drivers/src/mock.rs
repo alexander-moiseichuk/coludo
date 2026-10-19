@@ -1,7 +1,8 @@
 //! Coludo project, copyright under MIT license, Alexander Moiseichuk
 //!
 //! The scripted bus the host tests drive the drivers with: an embedded-hal `I2c` ([`MockBus`]), a `DelayNs`
-//! ([`MockDelay`]) and an `OutputPin` ([`MockPin`]) that all check their calls against ONE script, in order.
+//! ([`MockDelay`]) and a pin ([`MockPin`]: driven as an `OutputPin`, read as an `InputPin`) that all check their calls
+//! against ONE script, in order.
 //!
 //! One script for the three is the point: a driver's correctness is often an ORDER -- the SDP810 must be stopped,
 //! left 3 ms, and only then started; the INA226's three registers are three separate reads; the VL53's XSHUT goes
@@ -18,7 +19,7 @@ use std::convert::Infallible;
 use std::rc::Rc;
 
 use embedded_hal::delay::DelayNs;
-use embedded_hal::digital::{self, OutputPin};
+use embedded_hal::digital::{self, InputPin, OutputPin};
 use embedded_hal::i2c::{self, ErrorKind, I2c, NoAcknowledgeSource, Operation};
 
 /// One step of a script: what the driver must do next, and what the part answers.
@@ -55,6 +56,11 @@ pub enum Step {
     /// A control pin driven high (true) or low (false).
     Pin {
         /// The level driven.
+        high: bool,
+    },
+    /// A line read (an ALERT, an INT); `high` is the level the part holds it at.
+    Level {
+        /// The level read.
         high: bool,
     },
 }
@@ -119,6 +125,7 @@ fn matches_step(expected: &Step, actual: &Step) -> bool {
                 read: asked_read,
             },
         ) => address == asked_address && write == asked_write && read.len() == asked_read.len(),
+        (Step::Level { .. }, Step::Level { .. }) => true,
         _ => expected == actual,
     }
 }
@@ -134,6 +141,7 @@ fn describe(step: &Step) -> String {
         }
         Step::Delay { nanoseconds } => format!("delay {nanoseconds} ns"),
         Step::Pin { high } => format!("pin {}", if *high { "high" } else { "low" }),
+        Step::Level { high } => format!("level read ({})", if *high { "high" } else { "low" }),
     }
 }
 
@@ -228,6 +236,11 @@ impl MockBus {
     /// Script a control pin driven `high` (true) or low.
     pub fn expect_pin(&self, high: bool) -> &MockBus {
         self.push(Step::Pin { high })
+    }
+
+    /// Expect a line read, answered `high`.
+    pub fn expect_level(&self, high: bool) -> &MockBus {
+        self.push(Step::Level { high })
     }
 
     /// Script any step, as a golden transcript lists them.
@@ -415,6 +428,22 @@ impl OutputPin for MockPin {
     /// Drive the line high.
     fn set_high(&mut self) -> Result<(), MockPinError> {
         self.drive(true)
+    }
+}
+
+impl InputPin for MockPin {
+    /// The scripted level.
+    fn is_high(&mut self) -> Result<bool, MockPinError> {
+        let expectation = self.script.borrow_mut().next(&Step::Level { high: false });
+        match (expectation.failure, expectation.step) {
+            (None, Step::Level { high }) => Ok(high),
+            _ => Err(MockPinError),
+        }
+    }
+
+    /// The scripted level, inverted.
+    fn is_low(&mut self) -> Result<bool, MockPinError> {
+        self.is_high().map(|high| !high)
     }
 }
 

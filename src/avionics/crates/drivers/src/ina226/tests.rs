@@ -333,3 +333,92 @@ fn an_alert_that_does_not_fit_or_fails_leaves_the_alert_as_it_was() {
     assert_eq!(power.alert_ma(), 0);
     mock.done();
 }
+
+/// The fleet's monitor (TMS-8: 10 mOhm, 5 A, the trip at 3 A on a wired ALERT) after a healthy setup.
+fn fleet_monitor(mock: &MockBus) -> Ina226 {
+    let mut power = monitor(
+        json!({"shunt_mohms": 10, "max_current_ma": 5000, "alert_ma": 3000}),
+        true,
+    );
+    healthy_setup(mock);
+    // the trip: 3000 mA x 10 mOhm = 30 mV = 12000 LSBs of 2.5 uV (0x2EE0), then SOL
+    mock.expect_write(ADDRESS, &[0x07, 0x2E, 0xE0])
+        .expect_write(ADDRESS, &[0x06, 0x80, 0x00]);
+    power.setup(&mut mock.clone(), &mut mock.delay()).unwrap();
+    power
+}
+
+#[test]
+fn the_register_self_test_reads_the_ids_and_the_writes_back() {
+    let mock = MockBus::new();
+    let power = fleet_monitor(&mock);
+    mock.expect_write_read(ADDRESS, &[0xFE], &[0x54, 0x49])
+        .expect_write_read(ADDRESS, &[0xFF], &[0x22, 0x61])
+        .expect_write_read(ADDRESS, &[0x00], &[0x43, 0x27])
+        .expect_write_read(ADDRESS, &[0x05], &[0x0D, 0x1B]);
+    let tested = power.self_test(&mut mock.clone()).unwrap();
+    mock.done();
+    assert!(tested.failures().is_empty(), "{:?}", tested.failures());
+    // NEGATIVE: another maker, a calibration lost (a general call), a configuration that did not take
+    let wrong = super::SelfTest {
+        manufacturer: 0x0000,
+        calibration: 0,
+        configuration: 0x4127,
+        ..tested
+    };
+    assert_eq!(
+        wrong.failures(),
+        ["maker 0000, not ti", "config reads 4127", "calibration reads 0000"]
+    );
+}
+
+/// Script the ALERT test with the line answering `levels` (idle, forced, released).
+fn script_alert_test(mock: &MockBus, levels: [bool; 3]) {
+    mock.expect_write(ADDRESS, &[0x06, 0x00, 0x00])
+        .expect_write_read(ADDRESS, &[0x06], &[0x00, 0x00])
+        .expect_level(levels[0])
+        .expect_write(ADDRESS, &[0x07, 0x7F, 0xFF])
+        .expect_write(ADDRESS, &[0x06, 0x10, 0x00])
+        .expect_delay_ms(20)
+        .expect_level(levels[1])
+        .expect_write(ADDRESS, &[0x06, 0x00, 0x00])
+        .expect_write_read(ADDRESS, &[0x06], &[0x00, 0x08])
+        .expect_level(levels[2]);
+}
+
+#[test]
+fn the_alert_line_is_forced_low_and_let_go_and_the_trip_armed_again() {
+    let mock = MockBus::new();
+    let mut power = fleet_monitor(&mock);
+    script_alert_test(&mock, [true, false, true]);
+    // the over-current trip as setup armed it
+    mock.expect_write(ADDRESS, &[0x07, 0x2E, 0xE0])
+        .expect_write(ADDRESS, &[0x06, 0x80, 0x00]);
+    let tested = power
+        .alert_test(&mut mock.clone(), &mut mock.delay(), &mut mock.pin())
+        .unwrap();
+    mock.done();
+    assert!(tested.failures().is_empty(), "{:?}", tested.failures());
+}
+
+#[test]
+fn a_dead_or_unwired_alert_line_is_named_and_an_unarmed_alert_is_left_off() {
+    // NEGATIVE: never low (no wire, or a dead output), stuck low, low for good once forced
+    let line = |idle, forced, released| super::AlertTest { idle, forced, released };
+    assert_eq!(line(true, true, true).failures(), ["alert never low (wired?)"]);
+    assert_eq!(line(false, false, false).failures(), ["alert stuck low"]);
+    assert_eq!(line(true, false, false).failures(), ["alert stays low"]);
+    // a monitor with no ALERT pin: the test runs, then leaves the alert off and its limit 0
+    let mock = MockBus::new();
+    let mut power = monitor(json!({}), false);
+    healthy_setup(&mock);
+    power.setup(&mut mock.clone(), &mut mock.delay()).unwrap();
+    script_alert_test(&mock, [true, true, true]);
+    mock.expect_write(ADDRESS, &[0x06, 0x00, 0x00])
+        .expect_write(ADDRESS, &[0x07, 0x00, 0x00]);
+    let tested = power
+        .alert_test(&mut mock.clone(), &mut mock.delay(), &mut mock.pin())
+        .unwrap();
+    mock.done();
+    assert_eq!(tested.failures(), ["alert never low (wired?)"]);
+}
