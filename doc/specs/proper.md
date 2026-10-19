@@ -672,6 +672,13 @@ supply, SDA, SCL: a sleeping part's 1 uA proves nothing by current); 3 of 3 at 1
 blip and never acknowledged: a reject, found before it reached a board, as proper is for. `i2c read` with `expect=`
 matched and refused byte for byte. The flight firmware on the taster after the bus layer's move: the same contract.
 
+**The I2C clock measured (P9's I2C half), 2026-10-19**: each tune step runs one more round with an RMT receiver on
+SCL (12.5 ns ticks; IDF 5.3's receiver makes the pad input-only, so the I2C's open-drain output is reconnected, and
+the port is made again after its teardown resets the pad); the median high-plus-low period is the step's real clock,
+shown beside the asked one. On the LSM6DSO32 at proper's 2.2 kOhm: 100, 200 and 400 kHz run exactly; 600 -> 588,
+800 -> 714, 1000 -> 833 kHz (the C6 counts each high from the line's rise). The advice stays in asked clocks, the
+fleet's 400 kHz being one too; the real column says what a step above 400 kHz really ran.
+
 **P5b, the LSM6DSO32, done 2026-10-19** (on I2C at 0x6A; the rest of P5b: the ICP-10111 on its driver, a REJECT on
 the dead one, the BNO055's built-in self-test, the live views): ST's self-test, new in the flight driver
 (`Lsm6dso32::self_test`), on a still breakout twice: accel 362/460/301 mg and 362/459/300 mg on minus off (50-1700),
@@ -707,8 +714,8 @@ levels 01, 1000.0 Hz / 250.0 per mille, 500-501 edges in 500 ms, 100 kHz on the 
 
 ## Open
 
-- **1 MHz I2C on the C6** is outside its specification; the measured clock tells what the steps above 400 kHz really
-  ran.
+- **1 MHz I2C on the C6** is outside its specification; asked 1 MHz runs 833 kHz on proper's 2.2 kOhm (measured),
+  so "clean to 1000k" means clean to 833 kHz.
 - **GPIO0 and GPIO1 during start-up** (the 32 kHz oscillator powered briefly with no crystal): scope once.
 - **VL53L4CX and VL53L4CD** read the same model id; only their range separates them.
 

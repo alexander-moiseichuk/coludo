@@ -290,8 +290,9 @@ pub fn tune_parts(
     for (name, address) in targets(shared, bus, part, address)? {
         let tuned = test_bus(bus).tune(name, address, &steps)?;
         for step in &tuned.steps {
+            let measured = step.measured_hz.map_or("?".to_string(), |hz| hz.to_string());
             crate::console::say(&format!(
-                "step;tune;i2c;{name};0x{address:02x};{};{};wedges {}",
+                "step;tune;i2c;{name};0x{address:02x};{};measured {measured};{};wedges {}",
                 step.clock_hz,
                 step.tally.text(),
                 step.wedges

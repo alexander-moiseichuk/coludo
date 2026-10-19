@@ -560,6 +560,32 @@ unsafe extern "C" fn received(
     false
 }
 
+/// One RMT reception at 12.5 ns ticks on `gpio` while another peripheral drives it (the test port's SCL): the
+/// receiver armed, the pad given back as open-drain to `out_signal` (IDF 5.3's receiver makes it input-only and
+/// reconnects the plain GPIO output), `during` run, the levels waited up to `ms` for. IDF's teardown resets the pad
+/// after: the peripheral must make its pin again.
+///
+/// Errors: the RMT or the pad refused.
+pub(crate) fn receive_around(
+    gpio: i32,
+    out_signal: u32,
+    ms: u32,
+    during: impl FnOnce(),
+) -> Result<Vec<(bool, u32)>, String> {
+    let receiver = Receiver::arm(gpio, 80_000_000, 50, 400_000)?;
+    // SAFETY: the pad back to its peripheral, open-drain, its pull-up off (the board's 2.2 kOhm hold the line).
+    unsafe {
+        check(
+            sys::gpio_set_direction(gpio, sys::gpio_mode_t_GPIO_MODE_INPUT_OUTPUT_OD),
+            "gpio_set_direction",
+        )?;
+        check(sys::gpio_pullup_dis(gpio), "gpio_pullup_dis")?;
+        sys::esp_rom_gpio_connect_out_signal(gpio as u32, out_signal, false, false);
+    }
+    during();
+    receiver.finish(ms)
+}
+
 /// One RMT reception on `gpio` at `resolution_hz`, waiting up to `ms`: the levels received (none when nothing ended
 /// the reception in time: a steady line).
 fn receive(gpio: i32, resolution_hz: u32, min_ns: u32, max_ns: u32, ms: u32) -> Result<Vec<(bool, u32)>, String> {

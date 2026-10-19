@@ -30,6 +30,12 @@ pub type Straps = (Vec<u8>, Vec<u8>);
 /// The wait after SDO changes level, before its scans (the pad and the part's input settle in microseconds).
 const STRAP_SETTLE: std::time::Duration = std::time::Duration::from_millis(2);
 
+/// The I2C controller's SCL output in the C6's GPIO matrix (gpio_sig_map.h `I2CEXT0_SCL_OUT_IDX`).
+const SCL_OUT_SIGNAL: u32 = 45;
+
+/// How long the clock's reception may wait for the round it watches, ms.
+const CLOCK_WAIT_MS: u32 = 50;
+
 /// The HP I2C controller.
 const PORT: u8 = 0;
 
@@ -197,7 +203,9 @@ impl TestBus {
     }
 
     /// tune on the part `name` at `address`: its flight driver's setup at the port's own clock, then
-    /// [`validate::ROUNDS`] rounds at each of `steps` (Hz), the wedges the bus layer cured in each counted.
+    /// [`validate::ROUNDS`] rounds at each of `steps` (Hz), the wedges the bus layer cured in each counted, and one
+    /// more round with an RMT receiver on SCL: the clock the step really ran (the C6 stretches each high by the
+    /// line's rise time, so it runs slower than asked).
     ///
     /// Errors: no driver for the part here, the port could not be made, or a step's clock not set.
     pub fn tune(&mut self, name: &str, address: u8, steps: &[u32]) -> Result<Tuned, String> {
@@ -215,19 +223,23 @@ impl TestBus {
         }
         let mut ran = Vec::with_capacity(steps.len());
         for &clock_hz in steps {
+            let port = self.port()?;
             if let Err(error) = port.retune(clock_hz) {
                 let _ = port.retune(own_hz);
                 return Err(format!("{clock_hz} Hz: {error}"));
             }
             let before = port.figures().wedges;
             let tally = validate::step(&mut part, port, &mut now_us, validate::ROUNDS);
+            let wedges = port.figures().wedges - before;
+            let measured_hz = self.measure_clock(&mut part);
             ran.push(Step {
                 clock_hz,
                 tally,
-                wedges: port.figures().wedges - before,
+                wedges,
+                measured_hz,
             });
         }
-        let _ = port.retune(own_hz);
+        let _ = self.port()?.retune(own_hz);
         let (verdict, reason, lines) = validate::tune_report(&ran, part.fleet_hz());
         Ok(Tuned {
             verdict,
@@ -235,6 +247,25 @@ impl TestBus {
             lines,
             steps: ran,
         })
+    }
+
+    /// The clock one round of `part`'s reads runs at, at the port's present clock: an RMT receiver on SCL around the
+    /// round, then the port made again (the receiver's teardown resets the pad); None when nothing usable came.
+    fn measure_clock(&mut self, part: &mut Part) -> Option<u32> {
+        let speed_hz = self.port.as_ref().map(|(port, _)| port.figures().speed_hz)?;
+        let levels = {
+            let (port, _) = self.port.as_mut()?;
+            crate::pins::receive_around(i32::from(SCL), SCL_OUT_SIGNAL, CLOCK_WAIT_MS, || {
+                validate::step(part, port, &mut now_us, 1);
+            })
+        };
+        if let Some((port, _)) = self.port.take() {
+            port.delete();
+        }
+        if let Ok(port) = self.port() {
+            let _ = port.retune(speed_hz);
+        }
+        proper_ui::pins::clock_hz(&levels.ok()?, 12.5).map(|hz| hz as u32)
     }
 
     /// The probe: the lines, two scans, each address that answered both identified.

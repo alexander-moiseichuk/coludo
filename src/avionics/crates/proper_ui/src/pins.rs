@@ -157,6 +157,26 @@ impl Waveform {
     }
 }
 
+/// A bus clock from its clock line's levels at `tick_ns` a tick, Hz: the median of the complete high-then-low pairs'
+/// periods, so a START, a STOP, an acknowledge's longer low or a clock stretch does not move it; None with fewer than
+/// three pairs.
+pub fn clock_hz(levels: &[(bool, u32)], tick_ns: f64) -> Option<f64> {
+    if levels.len() < 3 {
+        return None;
+    }
+    let inner = &levels[1..levels.len() - 1];
+    let mut periods: Vec<f64> = inner
+        .windows(2)
+        .filter(|pair| pair[0].0 && !pair[1].0)
+        .map(|pair| f64::from(pair[0].1 + pair[1].1) * tick_ns)
+        .collect();
+    if periods.len() < 3 {
+        return None;
+    }
+    periods.sort_by(f64::total_cmp);
+    Some(1e9 / periods[periods.len() / 2])
+}
+
 /// The levels received at `tick_ns` a tick, summed up; None when no complete level is among them.
 pub fn waveform(levels: &[(bool, u32)], tick_ns: f64) -> Option<Waveform> {
     if levels.len() < 3 {
@@ -311,5 +331,27 @@ mod tests {
         assert_eq!(pulse.frequency_hz(), None);
         // NEGATIVE: under three levels nothing is complete
         assert_eq!(waveform(&[(true, 5), (false, 5)], 12.5), None);
+    }
+
+    #[test]
+    fn a_clock_is_the_median_period_so_a_stretch_or_a_start_does_not_move_it() {
+        // 80 MHz ticks: 2.5 us high + 2.5 us low = 200 kHz, with a START's long high, an ACK's long low and a stretch
+        let mut levels = vec![(true, 40_000), (false, 400)];
+        for _ in 0..9 {
+            levels.push((true, 200));
+            levels.push((false, 200));
+        }
+        levels.push((true, 200));
+        levels.push((false, 4_000));
+        levels.push((true, 200));
+        levels.push((false, 200));
+        levels.push((true, 40_000));
+        let hz = clock_hz(&levels, 12.5).unwrap();
+        assert!((hz - 200_000.0).abs() < 1.0, "{hz}");
+        // NEGATIVE: two periods are not a clock
+        assert_eq!(
+            clock_hz(&[(true, 9), (false, 200), (true, 200), (false, 200), (true, 9)], 12.5),
+            None
+        );
     }
 }

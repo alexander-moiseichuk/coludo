@@ -422,6 +422,9 @@ pub fn step<B: I2c>(part: &mut Part, bus: &mut B, now: &mut dyn FnMut() -> u64, 
     tally
 }
 
+/// The column names over the steps' lines ([`Step::line`]).
+pub const STEPS_HEADER: &str = "clock  real faults";
+
 /// One clock step of a tune, as it ran.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Step {
@@ -431,6 +434,8 @@ pub struct Step {
     pub tally: Tally,
     /// Wedges the bus layer cured during it (each one dropped the rest of the step to the configured clock).
     pub wedges: u32,
+    /// The clock SCL really ran at during one round of the step, Hz (None when it was not measured).
+    pub measured_hz: Option<u32>,
 }
 
 impl Step {
@@ -450,7 +455,8 @@ impl Step {
         self.tally.faults() as f32 * 100.0 / total as f32
     }
 
-    /// The step on one screen line: `400k   0.0% clean`, or its largest fault.
+    /// The step on one screen line: the clock asked, the clock measured (kHz, under [`STEPS_HEADER`]'s `real`), the
+    /// faults' share, then `clean` or the largest fault: `1000k  833   0.0% clean`.
     pub fn line(&self) -> String {
         let worst = if self.wedges > 0 {
             format!("wedge {}", self.wedges)
@@ -464,7 +470,14 @@ impl Step {
                 .max_by_key(|(_, count)| *count)
                 .map_or(String::new(), |(name, count)| format!("{name} {count}"))
         };
-        format!("{:>4}k {:>5.1}% {worst}", self.clock_hz / 1000, self.fault_percent())
+        let measured = self
+            .measured_hz
+            .map_or("   ?".to_string(), |hz| format!("{:>4}", (hz + 500) / 1000));
+        format!(
+            "{:>4}k {measured} {:>5.1}% {worst}",
+            self.clock_hz / 1000,
+            self.fault_percent()
+        )
     }
 }
 
@@ -475,7 +488,8 @@ impl Step {
 /// the advice is one step below it, as bustune's rule. Pass when the advice is at or above the fleet's clock, marginal
 /// when only the highest clean step is, reject when even that is below it.
 pub fn tune_report(steps: &[Step], fleet_hz: u32) -> (Verdict, String, Vec<String>) {
-    let mut lines: Vec<String> = steps.iter().map(Step::line).collect();
+    let mut lines: Vec<String> = vec![STEPS_HEADER.to_string()];
+    lines.extend(steps.iter().map(Step::line));
     let clean = steps.iter().take_while(|step| step.clean()).count();
     if clean == 0 {
         let reason = "no clean step".to_string();
@@ -843,6 +857,7 @@ mod tests {
             clock_hz: khz * 1000,
             tally,
             wedges,
+            measured_hz: Some(khz * 900),
         }
     }
 
@@ -861,8 +876,9 @@ mod tests {
         // NEGATIVE: the clean 1 MHz above the failed 800k is luck, not the highest clean step
         assert_eq!(reason, "clean to 600k, advice 400k");
         assert_eq!(lines[0], "pass");
-        assert_eq!(lines[1], " 100k   0.0% clean");
-        assert_eq!(lines[5], " 800k  12.5% wedge 1");
+        assert_eq!(lines[1], "clock  real faults");
+        assert_eq!(lines[2], " 100k   90   0.0% clean");
+        assert_eq!(lines[6], " 800k  720  12.5% wedge 1");
         assert!(
             lines.iter().all(|line| line.len() <= crate::screen::COLUMNS),
             "{lines:?}"
@@ -887,6 +903,6 @@ mod tests {
         let dead = [ran(100, 0, 800, 3)];
         let (verdict, reason, lines) = tune_report(&dead, 400_000);
         assert_eq!((verdict, reason.as_str()), (Verdict::Reject, "no clean step"));
-        assert_eq!(lines[2], " 100k 100.0% wedge 3");
+        assert_eq!(lines[3], " 100k   90 100.0% wedge 3");
     }
 }
