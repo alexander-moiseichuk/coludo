@@ -466,7 +466,7 @@ impl TestBus {
     /// The UART probe (doc/specs/proper.md "UART (GNSS)"): a listen at each rate until checksum-valid traffic comes;
     /// silent at every rate, the same again with RX and TX swapped (a part whose TX is on wire 4 is named, and its
     /// crossing reported); then the polls at that rate (u-blox MON-VER and MON-HW, CASIC PCAS06) and a listen for their
-    /// answers; silent everywhere, one MON-VER at 9600.
+    /// answers; silent everywhere, MON-VER and MON-HW at 9600.
     ///
     /// Errors: a release since the action began, or the driver refused.
     pub fn uart_probe(&mut self) -> Result<UartReport, String> {
@@ -488,7 +488,7 @@ impl TestBus {
         let polls = if report.rate.is_some() {
             uart::polls()
         } else {
-            vec![uart::silent_poll()]
+            uart::silent_polls()
         };
         let _ = self.uart(at)?.clear_rx();
         for poll in polls {

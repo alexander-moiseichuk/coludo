@@ -139,9 +139,13 @@ pub fn polls() -> Vec<Vec<u8>> {
     ]
 }
 
-/// The one poll sent at 9600 to a module silent at every rate: MON-VER.
-pub fn silent_poll() -> Vec<u8> {
-    ubx::frame(ubx::MONITOR_CLASS, ubx::VERSION, &[])
+/// The polls sent at 9600 to a module silent at every rate: MON-VER (does it hear proper at all) and MON-HW (its
+/// safe-boot flag tells a module in safe boot from one whose output was turned off).
+pub fn silent_polls() -> Vec<Vec<u8>> {
+    vec![
+        ubx::frame(ubx::MONITOR_CLASS, ubx::VERSION, &[]),
+        ubx::frame(ubx::MONITOR_CLASS, ubx::HARDWARE, &[]),
+    ]
 }
 
 /// What the UART probe found.
@@ -151,7 +155,7 @@ pub struct UartReport {
     pub rate: Option<u32>,
     /// What came at that rate, listening only.
     pub listened: Heard,
-    /// What came after the polls at that rate (or, silent everywhere, after the MON-VER at 9600).
+    /// What came after the polls at that rate (or, silent everywhere, after MON-VER and MON-HW at 9600).
     pub polled: Heard,
     /// The traffic came only with RX and TX swapped (proper's RX on wire 4): the part's TX and RX are crossed, the
     /// usual slip (whose TX?), so proper uses them as wired from then on and only says so.
@@ -202,9 +206,14 @@ impl UartReport {
     pub fn verdict(&self) -> (&'static str, String) {
         let safe_boot = self.polled.hardware.is_some_and(|hardware| hardware.safe_boot);
         match self.rate {
+            _ if safe_boot => ("reject", "safe boot, it will not navigate".into()),
+            // MEASURED: the operator's NEO-6M answered MON-VER and MON-HW at 9600 and sent nothing else, no safe-boot
+            // flag: its periodic output turned off and kept (backup RAM), which the flight bring-up turns back on
+            None if self.polled.hardware.is_some() => {
+                ("marginal", "answers at 9600, sends nothing, its output off?".into())
+            }
             None if self.answered() => ("reject", "answers a poll, sends nothing: safe boot?".into()),
             None => ("none", "silent at every rate".into()),
-            Some(_) if safe_boot => ("reject", "safe boot, it will not navigate".into()),
             Some(rate) if !self.answered() => ("marginal", format!("{rate} baud, no poll answered, wire 4 to its rx?")),
             Some(rate) => {
                 let mut why = format!("{rate} baud");
@@ -223,15 +232,20 @@ impl UartReport {
     pub fn lines(&self) -> Vec<String> {
         let (verdict, why) = self.verdict();
         let mut lines = vec![verdict.to_string()];
-        let Some(rate) = self.rate else {
-            lines.extend(why.split(", ").map(String::from));
-            return lines;
-        };
-        lines.push(format!("{rate} baud"));
-        let heard = &self.listened;
-        lines.push(format!("nmea {} ubx {}", heard.sentences, heard.frames));
-        if !heard.talkers.is_empty() {
-            lines.push(format!("talkers {}", heard.talkers.join(" ")));
+        match self.rate {
+            Some(rate) => {
+                lines.push(format!("{rate} baud"));
+                let heard = &self.listened;
+                lines.push(format!("nmea {} ubx {}", heard.sentences, heard.frames));
+                if !heard.talkers.is_empty() {
+                    lines.push(format!("talkers {}", heard.talkers.join(" ")));
+                }
+            }
+            None if !self.answered() => {
+                lines.extend(why.split(", ").map(String::from));
+                return lines;
+            }
+            None => {}
         }
         if let Some(module) = self.module() {
             lines.push(module);
@@ -438,6 +452,31 @@ mod tests {
         assert_eq!(silent.verdict(), ("none", "silent at every rate".to_string()));
         assert!(silent.proofs().is_empty());
         assert_eq!(silent.result_line(), "result;probe;uart;;;none;silent at every rate");
+        // the operator's NEO-6M: both polls answered at 9600, no safe-boot flag, nothing else sent: its output off
+        let mut quiet = ubx::frame(
+            ubx::MONITOR_CLASS,
+            ubx::VERSION,
+            &version("7.03 (45969)", "00040007", &[]),
+        );
+        quiet.extend(ubx::frame(ubx::MONITOR_CLASS, ubx::HARDWARE, &hardware(2, 0)));
+        let quiet = UartReport {
+            polled: heard(&quiet),
+            ..UartReport::default()
+        };
+        assert_eq!(quiet.module().as_deref(), Some("neo-6m"));
+        assert_eq!(quiet.verdict().0, "marginal");
+        assert_eq!(
+            quiet.lines(),
+            [
+                "marginal",
+                "neo-6m",
+                "7.03 (45969)",
+                "antenna ok",
+                "answers at 9600",
+                "sends nothing",
+                "its output off?"
+            ]
+        );
         // NEGATIVE: an answer to the 9600 MON-VER from a module that sends nothing: a safe-boot suspect
         let mute = UartReport {
             polled: heard(&ubx::frame(

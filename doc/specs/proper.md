@@ -514,12 +514,14 @@ Each finished action also prints one result line, `;`-separated like every Colud
    00040007 names it) and MON-HW (safe boot, antenna OK / OPEN / SHORT, jamming); CASIC `$PCAS06,0` and `,1`, answered
    as `$GPTXT` texts (`SW=`, `HW=ATGM336H,...`). Each family ignores the other's polls. An answer proves the part's RX
    (our wire 4); traffic alone is marginal ("no poll answered, wire 4 to its rx?").
-4. **Silent at every rate**: one MON-VER at 9600. An answer means a safe-boot suspect (M8N #1 answered and acknowledged
-   but never navigated): rejected, as a MON-HW safe-boot flag is.
+4. **Silent at every rate**: MON-VER and MON-HW at 9600. MON-HW's safe-boot flag rejects (M8N #1 answered and
+   acknowledged but never navigated); both answered with no flag is a module whose periodic output is off (kept in its
+   backup RAM: marginal, the flight bring-up turns it on); MON-VER alone stays a safe-boot suspect (rejected).
 
 On the operator's ATGM336H (2026-10-19): 9600 baud, 16 sentences in 1.2 s from GN, GP and BD, `HW=ATGM336H` (it
 answered PCAS06,1, not PCAS06,0), antenna OPEN (no external antenna), TX and RX crossed and used as is: pass; PPS
-silent indoors (no fix). The first probe deadlocked proper (the task watchdog): `match lock(&state)...` held the state
+silent indoors (no fix). The operator's NEO-6M (GY-NEO6MV2): 9600, NMEA, named by MON-VER's hardware 00040007, antenna
+OK (it answers the CASIC polls "PCAS inv format", harmless): pass. The first probe deadlocked proper (the task watchdog): `match lock(&state)...` held the state
 lock through the probe, which locks it again.
 
 ### I2C
