@@ -573,7 +573,7 @@ probe first, then for the identified part:
 
 | part | check |
 |---|---|
-| BNO055 | the power-on self-test result (0x36 = 0x0F), then the built-in self-test (SYS_TRIGGER bit 0 in CONFIG mode, SYS_ERR = 0) |
+| BNO055 | the power-on self-test result (0x36 = 0x0F), then the built-in self-test (`Bno055::built_in_test`: CONFIG read back, SYS_TRIGGER = 0x01 alone, 400 ms with the bus left alone, SYS_ERR = 0 read before leaving CONFIG, ST_RESULT, NDOF through the re-arm; a SYS_ERR already set before gives no verdict). On the operator's SEN0253: post 0f, bist ok 0f |
 | LSM6DSO32 | the accelerometer and gyroscope self-tests (ST's procedure and limits: 50-1700 mg, 150-700 dps; `drivers::lsm6dso32::Lsm6dso32::self_test`, the flight configuration written again after); the gravity-scale check: 1 g reads ~8200 LSB at FS 00 on the DSO32, ~16400 on a DSO/DSOX |
 | BMI323 | the feature engine's self-test (`st_result`, per axis) |
 | BMM350 | one axis at a time (never `st_p` and `st_n` together: the datasheet says that can damage it) |

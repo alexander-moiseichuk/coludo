@@ -460,12 +460,20 @@ impl Part {
                 }
             }
             Driver::Bno055(part) => {
+                // the power-on result first: the built-in test overwrites ST_RESULT
                 let bits = part.self_test(bus).map_err(|fault| fault.to_string())?;
                 let failed = bno055::self_test_failures(bits);
+                if !failed.is_empty() {
+                    return Err(format!("post {bits:02x}: {}", failed.join(" ")));
+                }
+                let tested = part
+                    .built_in_test(bus, delay)
+                    .map_err(|fault| format!("bist: {fault}"))?;
+                let failed = tested.failures();
                 if failed.is_empty() {
-                    Ok(format!("post {bits:02x}"))
+                    Ok(format!("post {bits:02x}\nbist ok {:02x}", tested.bits))
                 } else {
-                    Err(format!("post {bits:02x}: {}", failed.join(" ")))
+                    Err(format!("bist: {}", failed.join(", ")))
                 }
             }
             Driver::Icp10111(part) => {
@@ -1075,6 +1083,26 @@ mod tests {
         mock.expect_write_read(0x28, &[OPR_MODE], &[MODE_NDOF]);
     }
 
+    /// The BNO055's built-in self-test on the mock, passing: CONFIG read back, the trigger, the wait, the results,
+    /// the re-arm into NDOF.
+    fn bno055_built_in_test(mock: &MockBus) {
+        use drivers::bno055::{BUILT_IN_TEST_MS, SYS_ERR, SYS_TRIGGER};
+        mock.expect_write_read(0x28, &[SYS_ERR], &[0]);
+        mock.expect_write(0x28, &[OPR_MODE, MODE_CONFIG]);
+        mock.expect_delay_ms(MODE_SETTLE_MS);
+        mock.expect_write_read(0x28, &[OPR_MODE], &[0x10]);
+        mock.expect_write(0x28, &[SYS_TRIGGER, 0x01]);
+        mock.expect_delay_ms(BUILT_IN_TEST_MS);
+        mock.expect_write_read(0x28, &[SYS_ERR], &[0]);
+        mock.expect_write_read(0x28, &[ST_RESULT], &[SELF_TEST_PASSED]);
+        mock.expect_write(0x28, &[OPR_MODE, MODE_CONFIG]);
+        mock.expect_delay_ms(MODE_SETTLE_MS);
+        mock.expect_write(0x28, &[UNIT_SEL, UNITS]);
+        mock.expect_write(0x28, &[OPR_MODE, MODE_NDOF]);
+        mock.expect_delay_ms(MODE_SETTLE_MS);
+        mock.expect_write_read(0x28, &[OPR_MODE], &[MODE_NDOF]);
+    }
+
     /// A BNO055 block with the Euler heading at `heading` sixteenths of a degree.
     fn block(heading: i16) -> [u8; 24] {
         let mut block = [0u8; 24];
@@ -1088,6 +1116,7 @@ mod tests {
         let mock = MockBus::new();
         bno055_setup(&mock);
         mock.expect_write_read(0x28, &[ST_RESULT], &[SELF_TEST_PASSED]);
+        bno055_built_in_test(&mock);
         mock.expect_write_read(0x28, &[0x08], &block(0));
         mock.expect_delay_ms(20);
         mock.expect_write_read(0x28, &[0x08], &block(160));
@@ -1097,6 +1126,11 @@ mod tests {
         // the restarted fusion's zero Euler is "starting", not a fault
         assert_eq!(validation.verdict, Verdict::Pass, "{validation:?}");
         assert!(validation.lines.contains(&"post 0f".to_string()));
+        assert!(
+            validation.lines.contains(&"bist ok 0f".to_string()),
+            "{:?}",
+            validation.lines
+        );
         assert!(
             validation.lines.contains(&"h 10.0 r 0.0 p 0.0".to_string()),
             "{:?}",
@@ -1119,6 +1153,7 @@ mod tests {
         let mock = MockBus::new();
         bno055_setup(&mock);
         mock.expect_write_read(0x28, &[ST_RESULT], &[SELF_TEST_PASSED]);
+        bno055_built_in_test(&mock);
         mock.expect_write_read(0x28, &[0x08], &block(0));
         let mut part = Part::new("bno055", 0x28).unwrap();
         let validation = validate(&mut part, &mut mock.clone(), &mut mock.delay(), &mut clock(), 1);
