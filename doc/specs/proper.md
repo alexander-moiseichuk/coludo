@@ -341,7 +341,7 @@ AUTO never picks SERVO.
 
 ## Command line: GCL
 
-The console speaks the **Glider Command Language**, the flight firmware's own (`firmware/src/gcl.rs`,
+The console speaks the **Glider Command Language**, the flight firmware's own (`crates/gcl`,
 doc/specs/cc-protocol.md): positional words, then `name=value` parameters; one declaration per command (its words,
 its parameters with kind, range and default, its help), which the parser, the validation and `help` all read, so a
 typo is answered with the names the command does take; replies are CC lines, `ok ...` with `name=value` figures or
@@ -570,8 +570,8 @@ OK, NAK, CRC, torn and mismatched answers per step: a statistic per step, not bu
 - **Shared code**: `crates/drivers` and `crates/gnss` as they are (embedded-hal 1.0, no P4 code). The bus layer
   (`firmware/src/buses/i2c.rs`, `spi.rs`: the wedge rule, the error mapping, the SPI discard) moves into a member both
   the firmware and proper use, so both run the same rules.
-- **GCL**: the registry and its parser move from `firmware/src/gcl.rs` into `crates/gcl` (host-tested), used by the
-  firmware and proper alike; it gains the hex kind. The firmware keeps its gates (SETTING, disarmed) and origins;
+- **GCL**: the registry and its parser moved from `firmware/src/gcl.rs` into `crates/gcl` (host-tested), used by
+  the firmware and proper alike; it gained the hex kind. The firmware keeps its gates (SETTING, disarmed) and origins;
   proper runs every command from the console.
 - **Driver testability**: proper never wraps or forks a driver: a missing step (a self-test) is added to the driver
   in `crates/drivers` with its host test, so the flight firmware gains it too. `trace on` logs every bus transaction

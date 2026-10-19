@@ -4,7 +4,8 @@
 
 pub mod allocator;
 pub mod buses;
-pub mod gcl;
+// the Glider Command Language lives in crates/gcl (shared with proper); `firmware::gcl` keeps its path
+pub use gcl;
 pub mod sd;
 pub mod thermal;
 pub mod threads;

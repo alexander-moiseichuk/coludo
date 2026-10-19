@@ -18,6 +18,7 @@ authors = ["Alexander Moiseichuk"]
 
 [workspace.dependencies]
 cc_protocol = { path = "crates/cc_protocol" }
+gcl = { path = "crates/gcl" }
 base64 = { version = "0.22", default-features = false, features = ["alloc"] }
 sequencer = { path = "crates/sequencer" }
 golden = { path = "crates/golden" }

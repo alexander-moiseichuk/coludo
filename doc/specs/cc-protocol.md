@@ -297,7 +297,7 @@ previous config.
 ### The Glider Command Language (the Rust board)
 
 The Rust firmware (`src/avionics`) keeps every command above and adds the operator's own: the **Glider Command
-Language** (GCL, `src/avionics/firmware/src/gcl.rs`). It is not a second protocol. A GCL line is a CC line,
+Language** (GCL, `src/avionics/crates/gcl`, shared with proper). It is not a second protocol. A GCL line is a CC line,
 `command [sub] [word ...] name=value ...`: positional words, `name=value` named parameters, `base64:` for a value
 with a space, parsed by the same parser.
 

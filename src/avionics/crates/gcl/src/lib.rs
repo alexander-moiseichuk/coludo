@@ -37,6 +37,9 @@
 //!
 //! The registry is behind a lock: the console reads it a line at a time, components write it at activation --
 //! neither is a hot path, and nothing in the flight loop ever touches it.
+//!
+//! **Shared** by the flight firmware and proper, the part prober (doc/specs/proper.md "Command line: GCL"): the
+//! firmware passes its stage's refusals to [`handle`]; proper has no stages and passes none. Host-tested here.
 
 use std::collections::BTreeMap;
 use std::sync::RwLock;
@@ -57,6 +60,12 @@ pub enum Kind {
     Text,
     /// One of a fixed set of words.
     Choice(&'static [&'static str]),
+    /// Bytes in hex, two digits each, 1..=`most` of them: an address (`address=63`), a register and its data
+    /// (`bytes=efc8`).
+    Hex {
+        /// The most bytes accepted.
+        most: usize,
+    },
 }
 
 /// One named parameter of a command: `name=value`.
@@ -109,7 +118,7 @@ pub enum Reach {
 /// Where a line came from.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Origin {
-    /// The USB console (UART0).
+    /// The USB console (the flight firmware's UART0, proper's USB-Serial-JTAG).
     Console,
     /// The CC hub, over Wi-Fi.
     Hub,
@@ -158,6 +167,14 @@ impl Arguments {
     /// A Text or Choice parameter's value ('' for an undeclared name).
     pub fn text(&self, name: &str) -> &str {
         self.values.get(name).map_or("", String::as_str)
+    }
+
+    /// A Hex parameter's bytes (none for an undeclared name; a declared one was validated).
+    pub fn hex(&self, name: &str) -> Vec<u8> {
+        self.values
+            .get(name)
+            .and_then(|value| hex_bytes(value))
+            .unwrap_or_default()
     }
 
     /// Whether the bare word was given.
@@ -335,7 +352,26 @@ fn check(parameter: &Parameter, value: &str) -> Result<(), String> {
             parameter.name,
             choices.join(" or ")
         )),
+        Kind::Hex { most } => match hex_bytes(value) {
+            Some(bytes) if (1..=most).contains(&bytes.len()) => Ok(()),
+            _ => Err(format!(
+                "{}= takes 1..{most} bytes in hex, two digits each, not {value}",
+                parameter.name
+            )),
+        },
     }
+}
+
+/// Hex text as bytes, two digits each; None for an odd count or anything but a hex digit (`from_str_radix` alone
+/// would take a sign: `+1`).
+fn hex_bytes(text: &str) -> Option<Vec<u8>> {
+    if !text.len().is_multiple_of(2) || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    (0..text.len())
+        .step_by(2)
+        .map(|start| u8::from_str_radix(&text[start..start + 2], 16).ok())
+        .collect()
 }
 
 /// What a command takes, for an error line: `it takes bars width= height= ...`.
@@ -396,10 +432,294 @@ fn accepts(kind: Kind) -> String {
         Kind::Integer { low, high } => format!("{low}..{high}"),
         Kind::Text => "text".into(),
         Kind::Choice(choices) => choices.join("|"),
+        Kind::Hex { most } => format!("hex, 1..{most} bytes"),
     }
 }
 
 /// A GCL failure line: `err badargs <why>`, the CC code for malformed arguments.
 fn failure(problem: &str) -> String {
     cc_protocol::build("err", &["badargs", problem], &[])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The registry is one per process and the tests run at once: each test registers its own command words.
+    /// A command that answers `ok <its bare words>` with its parameters as figures.
+    fn echo(words: &'static str, parameters: &'static [Parameter], bare_words: &'static [Word]) -> Command {
+        Command {
+            owner: words,
+            words,
+            about: "a test command",
+            gate: Gate::Open,
+            reach: Reach::Everywhere,
+            parameters,
+            bare_words,
+            run: Box::new(|arguments| {
+                let named: Vec<(&str, &str)> = arguments
+                    .values
+                    .iter()
+                    .map(|(name, value)| (*name, value.as_str()))
+                    .collect();
+                let words = arguments.words.join(",");
+                cc_protocol::build("ok", &[if words.is_empty() { "-" } else { &words }], &named)
+            }),
+        }
+    }
+
+    /// A command that answers a fixed line.
+    fn fixed(words: &'static str, gate: Gate, reach: Reach, answer: &'static str) -> Command {
+        Command {
+            owner: words,
+            words,
+            about: "a test command",
+            gate,
+            reach,
+            parameters: &[],
+            bare_words: &[],
+            run: Box::new(move |_| answer.to_string()),
+        }
+    }
+
+    /// `line` from the console in SETTING, its answer parsed: the status, the positional values and the figures.
+    fn answer(line: &str) -> (String, Vec<String>, BTreeMap<String, String>) {
+        let reply = handle(line, Origin::Console, None, None).expect("a GCL command");
+        let message = cc_protocol::parse(&reply).expect("a CC line");
+        (message.command.unwrap_or_default(), message.args, message.named)
+    }
+
+    const RANGE: &[Parameter] = &[Parameter {
+        name: "n",
+        kind: Kind::Integer { low: 1, high: 5 },
+        default: Some("3"),
+        about: "a number",
+    }];
+
+    #[test]
+    fn a_value_in_range_runs_and_a_default_fills_in() {
+        register(vec![echo("trange", RANGE, &[])]);
+        assert_eq!(answer("trange n=4").2["n"], "4");
+        assert_eq!(answer("trange").2["n"], "3");
+        assert_eq!(answer("trange n=1").2["n"], "1");
+        assert_eq!(answer("trange n=5").2["n"], "5");
+    }
+
+    #[test]
+    fn a_value_out_of_range_or_not_a_number_is_refused_with_the_range() {
+        register(vec![echo("trefused", RANGE, &[])]);
+        for value in ["0", "6", "-1", "three", "2.5"] {
+            let (status, args, _) = answer(&format!("trefused n={value}"));
+            assert_eq!(status, "err");
+            assert_eq!(args, ["badargs", &format!("n= takes a whole number 1..5, not {value}")]);
+        }
+    }
+
+    #[test]
+    fn a_missing_required_parameter_is_named_with_its_help() {
+        const REQUIRED: &[Parameter] = &[Parameter {
+            name: "wire",
+            kind: Kind::Integer { low: 1, high: 9 },
+            default: None,
+            about: "the J1 wire",
+        }];
+        register(vec![echo("trequired", REQUIRED, &[])]);
+        assert_eq!(
+            answer("trequired").1,
+            ["badargs", "trequired needs wire= (the J1 wire)"]
+        );
+        assert_eq!(answer("trequired wire=4").2["wire"], "4");
+    }
+
+    #[test]
+    fn an_unknown_parameter_or_word_is_answered_with_what_it_takes() {
+        const WORDS: &[Word] = &[Word {
+            name: "bars",
+            about: "a test pattern",
+        }];
+        register(vec![echo("tunknown", RANGE, WORDS)]);
+        assert_eq!(
+            answer("tunknown m=1").1,
+            ["badargs", "tunknown takes no m= (it takes bars n=)"]
+        );
+        assert_eq!(
+            answer("tunknown stripes").1,
+            ["badargs", "tunknown takes no word stripes (it takes bars n=)"]
+        );
+        assert_eq!(answer("tunknown bars").1, ["bars"]);
+    }
+
+    #[test]
+    fn a_choice_takes_only_its_words() {
+        const CHOICE: &[Parameter] = &[Parameter {
+            name: "pull",
+            kind: Kind::Choice(&["none", "up", "down"]),
+            default: Some("none"),
+            about: "the pull",
+        }];
+        register(vec![echo("tchoice", CHOICE, &[])]);
+        assert_eq!(answer("tchoice pull=up").2["pull"], "up");
+        assert_eq!(answer("tchoice").2["pull"], "none");
+        assert_eq!(
+            answer("tchoice pull=sideways").1,
+            ["badargs", "pull= takes none or up or down, not sideways"]
+        );
+    }
+
+    #[test]
+    fn hex_takes_whole_bytes_up_to_its_most() {
+        const HEX: &[Parameter] = &[Parameter {
+            name: "bytes",
+            kind: Kind::Hex { most: 2 },
+            default: None,
+            about: "a register and its data",
+        }];
+        register(vec![echo("thex", HEX, &[])]);
+        for good in ["63", "efc8", "EFc8", "00"] {
+            assert_eq!(answer(&format!("thex bytes={good}")).2["bytes"], good);
+        }
+        for bad in ["6", "efc", "zz", "efc8a1", "", "+1"] {
+            let (status, args, _) = answer(&format!("thex bytes={bad}"));
+            assert_eq!(status, "err", "{bad}");
+            assert_eq!(
+                args[1],
+                format!("bytes= takes 1..2 bytes in hex, two digits each, not {bad}")
+            );
+        }
+    }
+
+    #[test]
+    fn a_hex_value_reads_as_its_bytes() {
+        let arguments = Arguments {
+            values: BTreeMap::from([("bytes", "efC8".to_string()), ("address", "63".to_string())]),
+            words: Vec::new(),
+        };
+        assert_eq!(arguments.hex("bytes"), [0xef, 0xc8]);
+        assert_eq!(arguments.hex("address"), [0x63]);
+        assert!(arguments.hex("undeclared").is_empty());
+        assert_eq!(hex_bytes("é1"), None, "a multibyte character is no hex digit");
+    }
+
+    #[test]
+    fn the_longest_match_wins_whatever_the_order() {
+        register(vec![
+            fixed("tlongest", Gate::Open, Reach::Everywhere, "ok bare"),
+            fixed("tlongest log", Gate::Open, Reach::Everywhere, "ok log"),
+        ]);
+        assert_eq!(
+            handle("tlongest log", Origin::Console, None, None).as_deref(),
+            Some("ok log")
+        );
+        assert_eq!(
+            handle("tlongest", Origin::Console, None, None).as_deref(),
+            Some("ok bare")
+        );
+    }
+
+    #[test]
+    fn a_command_word_without_its_subcommand_lists_them() {
+        register(vec![
+            fixed("tsub start", Gate::Open, Reach::Everywhere, "ok"),
+            fixed("tsub stop", Gate::Open, Reach::Everywhere, "ok"),
+        ]);
+        let expected = ["badargs", "tsub takes a subcommand: start, stop (help tsub)"];
+        assert_eq!(answer("tsub").1, expected);
+        assert_eq!(answer("tsub go").1, expected);
+        assert_eq!(handle("tsub stop", Origin::Console, None, None).as_deref(), Some("ok"));
+    }
+
+    #[test]
+    fn an_unknown_command_is_left_to_the_caller() {
+        assert_eq!(handle("tnosuchcommand", Origin::Console, None, None), None);
+        assert_eq!(handle("", Origin::Console, None, None), None);
+    }
+
+    #[test]
+    fn a_console_command_refuses_the_hub() {
+        register(vec![fixed("tconsole", Gate::Open, Reach::Console, "ok")]);
+        assert_eq!(handle("tconsole", Origin::Console, None, None).as_deref(), Some("ok"));
+        for origin in [Origin::Hub, Origin::Entry] {
+            let reply = handle("tconsole", origin, None, None).expect("an answer");
+            let message = cc_protocol::parse(&reply).expect("a CC line");
+            assert_eq!(
+                message.args,
+                [
+                    "unsafe",
+                    "tconsole is console only: its arguments must not cross the network"
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn each_gate_refuses_with_its_own_reason_and_open_never() {
+        register(vec![
+            fixed("tgate open", Gate::Open, Reach::Everywhere, "ok"),
+            fixed("tgate setting", Gate::Setting, Reach::Everywhere, "ok"),
+            fixed("tgate disarmed", Gate::Disarmed, Reach::Everywhere, "ok"),
+        ]);
+        let run = |line, refusal, diagnostic| handle(line, Origin::Console, refusal, diagnostic);
+        assert_eq!(run("tgate open", Some("flying"), Some("armed")).as_deref(), Some("ok"));
+        assert_eq!(
+            run("tgate setting", Some("flying"), None).as_deref(),
+            Some("err unsafe flying")
+        );
+        assert_eq!(run("tgate setting", None, Some("armed")).as_deref(), Some("ok"));
+        assert_eq!(
+            run("tgate disarmed", None, Some("armed")).as_deref(),
+            Some("err unsafe armed")
+        );
+        assert_eq!(run("tgate disarmed", Some("flying"), None).as_deref(), Some("ok"));
+    }
+
+    #[test]
+    fn confirm_is_required_where_declared() {
+        const CONFIRMED: &[Word] = &[CONFIRM];
+        register(vec![echo("tconfirm", &[], CONFIRMED)]);
+        assert_eq!(
+            answer("tconfirm").1,
+            [
+                "badargs",
+                "tconfirm needs the word confirm: this command takes the board away"
+            ]
+        );
+        assert_eq!(answer("tconfirm confirm").1, ["confirm"]);
+    }
+
+    #[test]
+    fn a_registration_replaces_the_same_words_and_withdraw_removes_its_owner() {
+        register(vec![fixed("treplace", Gate::Open, Reach::Everywhere, "ok first")]);
+        register(vec![fixed("treplace", Gate::Open, Reach::Everywhere, "ok second")]);
+        assert_eq!(
+            handle("treplace", Origin::Console, None, None).as_deref(),
+            Some("ok second")
+        );
+        withdraw("treplace");
+        assert_eq!(handle("treplace", Origin::Console, None, None), None);
+    }
+
+    #[test]
+    fn help_lists_a_command_with_its_parameters_and_refuses_an_unknown_one() {
+        const HEX: &[Parameter] = &[Parameter {
+            name: "address",
+            kind: Kind::Hex { most: 1 },
+            default: Some("63"),
+            about: "the address",
+        }];
+        register(vec![echo("thelp", HEX, &[CONFIRM])]);
+        let (status, args, _) = answer("help thelp");
+        assert_eq!(status, "ok");
+        let body: serde_json::Value = serde_json::from_str(&args[0]).expect("JSON");
+        let command = &body["commands"][0];
+        assert_eq!(command["command"], "thelp");
+        assert_eq!(command["parameters"][0]["accepts"], "hex, 1..1 bytes");
+        assert_eq!(command["parameters"][0]["default"], "63");
+        assert_eq!(command["words"][0]["name"], "confirm");
+        assert_eq!(body["grammar"], "command [sub] [word ...] name=value ...");
+        assert_eq!(answer("? thelp").0, "ok");
+        assert_eq!(
+            answer("help tnosuchhelp").1,
+            ["badargs", "no command tnosuchhelp on this board (help lists them)"]
+        );
+    }
 }

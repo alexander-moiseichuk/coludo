@@ -240,3 +240,45 @@ fn a_wrong_die_is_named() {
     );
     mock.done();
 }
+
+#[test]
+fn the_current_in_microamps_keeps_the_register_s_resolution() {
+    // proper's R100 at 819 mA full scale: one LSB is 24.99 uA, floored as the milliamps are
+    let proper = monitor(json!({"shunt_mohms": 100, "max_current_ma": 819}), false);
+    assert_eq!(proper.convert_current_ua(1), 24);
+    assert_eq!(
+        proper.convert_current_ua(40),
+        999,
+        "1 mA reads 999 uA, not the 0 mA read() floors it to"
+    );
+    assert_eq!(proper.convert_current_ua(0), 0);
+    assert_eq!(
+        proper.convert_current_ua(-1),
+        -25,
+        "floored toward minus, as Python's //"
+    );
+    assert_eq!(proper.convert_current_ua(i16::MAX), 818_975);
+    assert_eq!(
+        proper.convert(0, 40, 0).current_ma,
+        0,
+        "the milliamp channel is unchanged"
+    );
+    // NEGATIVE: an absurd full scale saturates instead of overflowing
+    let absurd = monitor(json!({"max_current_ma": 1_000_000_000_000_i64}), false);
+    assert_eq!(absurd.convert_current_ua(i16::MAX), i32::MAX);
+}
+
+#[test]
+fn the_current_in_microamps_is_one_read_of_the_current_register() {
+    let proper = monitor(json!({"shunt_mohms": 100, "max_current_ma": 819}), false);
+    let mock = MockBus::new();
+    mock.expect_write_read(ADDRESS, &[0x04], &[0x00, 0x48]);
+    assert_eq!(proper.current_ua(&mut mock.clone()).ok(), Some(1799), "72 LSB: 1.8 mA");
+    mock.done();
+    // NEGATIVE: a NAK is the bus's fault, reported
+    let mock = MockBus::new();
+    mock.expect_write_read(ADDRESS, &[0x04], &[0x00, 0x00]).then_fail();
+    let outcome = proper.current_ua(&mut mock.clone());
+    assert!(matches!(outcome, Err(Fault::Bus(_))), "{outcome:?}");
+    mock.done();
+}

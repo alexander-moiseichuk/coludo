@@ -287,6 +287,20 @@ impl Ina226 {
         Ok(self.convert(bus_voltage, current, power))
     }
 
+    /// The current in microamps from the current register alone (one read), at the register's own resolution
+    /// (Current_LSB = max_current / 2^15: 25 uA on proper's 0.82 A scale), which [`Ina226::read`]'s whole mA would
+    /// hide. proper's part current (doc/specs/proper.md); the flight channels keep plan B's mA.
+    pub fn current_ua<Bus: I2c>(&self, bus: &mut Bus) -> Result<i32, Fault<Bus::Error>> {
+        let current = i16::from_be_bytes(self.register(bus, REGISTER_CURRENT).map_err(Fault::Bus)?);
+        Ok(self.convert_current_ua(current))
+    }
+
+    /// The current register's raw value in microamps, floored like [`Ina226::convert`]'s milliamps.
+    pub fn convert_current_ua(&self, current: i16) -> i32 {
+        let microamps = (i128::from(current) * i128::from(self.max_current_ma) * 1000).div_euclid(CURRENT_FULL_SCALE);
+        microamps.clamp(i128::from(i32::MIN), i128::from(i32::MAX)) as i32
+    }
+
     /// Read the die id; [`Fault::Identity`] when its device bits are not the INA226's (any die revision passes).
     pub fn identify<Bus: I2c>(&self, bus: &mut Bus) -> Result<(), Fault<Bus::Error>> {
         let read = u16::from_be_bytes(self.register(bus, REGISTER_DIE_ID).map_err(Fault::Bus)?);

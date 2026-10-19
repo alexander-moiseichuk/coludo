@@ -746,6 +746,7 @@ dependencies = [
  "embuild",
  "esp-idf-svc",
  "flash_ring",
+ "gcl",
  "gnss",
  "layout",
  "log",
@@ -836,6 +837,14 @@ dependencies = [
  "futures-task",
  "pin-project-lite",
  "slab",
+]
+
+[[package]]
+name = "gcl"
+version = "0.1.0"
+dependencies = [
+ "cc_protocol",
+ "serde_json",
 ]
 
 [[package]]
