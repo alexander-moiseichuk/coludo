@@ -132,7 +132,13 @@ def main():
     # the encoder: idle levels, then turned and pushed while the screen asks
     clk, dt, push = Pin(_CLK, Pin.IN), Pin(_DT, Pin.IN), Pin(_SW, Pin.IN, Pin.PULL_UP)
     verdict('encoder idle', (clk.value(), dt.value(), push.value()) == (1, 1, 1),
-            'CLK %d DT %d SW %d' % (clk.value(), dt.value(), push.value()))
+            'CLK %d DT %d SW %d (a knob between two clicks reads a 0: one click and rerun)'
+            % (clk.value(), dt.value(), push.value()))
+    # the operator cannot see when this run starts: a countdown on the screen before the first window
+    for left in range(5, 0, -1):
+        if screen:
+            screen.show(['proper', 'encoder:', '', 'GET READY', '', 'turn right in', '%d s' % left])
+        time.sleep(1)
     for prompt, seconds in (('TURN RIGHT', 10), ('TURN LEFT', 10), ('PUSH 3x', 10)):
         if screen:
             screen.show(['proper', 'encoder:', '', prompt, '', 'now, %d s' % seconds])
