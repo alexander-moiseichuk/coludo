@@ -18,14 +18,15 @@
 
 use drivers::bmp280::{self, Bmp280};
 use drivers::bno055::{self, Bno055};
-use drivers::device::Device;
+use drivers::device::{Device, Fault};
+use drivers::icp10111::{self, Icp10111};
 use drivers::lsm6dso32::{self, Interface, Lsm6dso32, OverI2c, OverSpi};
 use embedded_hal::delay::DelayNs;
 use embedded_hal::i2c::I2c;
 use embedded_hal::spi::SpiDevice;
 
 /// The parts validate and tune run on I2C, by the probe's names.
-pub const PARTS: [&str; 3] = ["bmp280", "bno055", "lsm6dso32"];
+pub const PARTS: [&str; 4] = ["bmp280", "bno055", "icp10111", "lsm6dso32"];
 
 /// The parts validate and tune run on SPI.
 pub const SPI_PARTS: [&str; 1] = ["lsm6dso32"];
@@ -165,8 +166,9 @@ pub trait Runs<B> {
     fn self_test(&mut self, bus: &mut B, delay: &mut dyn DelayNs) -> Result<String, String>;
     /// The driver's identity read: `id` when the part answers as itself, `identity` as another, `bus` not at all.
     fn identify(&self, bus: &mut B) -> &'static str;
-    /// One read as the firmware makes it at `now_us`, by the driver's verdict's name; a good one kept.
-    fn read(&mut self, bus: &mut B, now_us: u64) -> &'static str;
+    /// One read as the firmware makes it at `now_us`, by the driver's verdict's name; a good one kept. `delay` is
+    /// for a read that is a whole conversion (the ICP-10111's: the command, its wait, the frame).
+    fn read(&mut self, bus: &mut B, delay: &mut dyn DelayNs, now_us: u64) -> &'static str;
     /// The last good reading, in a few words.
     fn last(&self) -> Option<&str>;
     /// The last good reading as the live view's lines.
@@ -245,6 +247,8 @@ enum Driver {
     Bmp280(Bmp280),
     /// A BNO055: setup brings the fusion up in NDOF.
     Bno055(Bno055),
+    /// An ICP-10111: setup reads its OTP and captures the ground; a read is one whole conversion (the driver's probe).
+    Icp10111(Icp10111),
     /// An LSM6DSO32 on I2C (the fleet runs it on SPI: P6), no INT1 declared.
     Lsm6dso32(Lsm6dso32<OverI2c>),
 }
@@ -265,6 +269,7 @@ impl Part {
         let driver = match name {
             "bmp280" => Driver::Bmp280(Bmp280::new(address)),
             "bno055" => Driver::Bno055(Bno055::new(address)),
+            "icp10111" => Driver::Icp10111(Icp10111::new(address, icp10111::DEFAULT_PERIOD_MS)),
             "lsm6dso32" => Driver::Lsm6dso32(Lsm6dso32::new(OverI2c { address }, false)),
             _ => return None,
         };
@@ -280,6 +285,7 @@ impl Part {
         match name {
             "bmp280" => Some(bmp280::ADDRESS),
             "bno055" => Some(bno055::ADDRESS),
+            "icp10111" => Some(icp10111::ADDRESS),
             "lsm6dso32" => Some(lsm6dso32::ADDRESS),
             _ => None,
         }
@@ -290,6 +296,7 @@ impl Part {
         match self.driver {
             Driver::Bmp280(_) => "bmp280",
             Driver::Bno055(_) => "bno055",
+            Driver::Icp10111(_) => "icp10111",
             Driver::Lsm6dso32(_) => "lsm6dso32",
         }
     }
@@ -299,17 +306,21 @@ impl Part {
         self.address
     }
 
-    /// The clock the fleet runs the part at, Hz: i2c:0's 400 kHz (the LSM6DSO32 flies on SPI; 400 kHz is its I2C
-    /// fleet clock should a config name i2c).
+    /// The clock the fleet runs the part at, Hz: i2c:1's 100 kHz for the ICP-10111 (its bus on the v1.x boards and
+    /// TMS-8), i2c:0's 400 kHz for the rest (the LSM6DSO32 flies on SPI; 400 kHz is its I2C fleet clock should a
+    /// config name i2c).
     pub fn fleet_hz(&self) -> u32 {
-        400_000
+        match self.driver {
+            Driver::Icp10111(_) => 100_000,
+            _ => 400_000,
+        }
     }
 
     /// How often the firmware reads the part, ms: the BMP280 on the owner's 10 ms tick, the LSM6DSO32 on the control
     /// tick, the BNO055 at its default.
     fn period_ms(&self) -> u32 {
         match self.driver {
-            Driver::Bmp280(_) | Driver::Lsm6dso32(_) => 10,
+            Driver::Bmp280(_) | Driver::Lsm6dso32(_) | Driver::Icp10111(_) => 10,
             Driver::Bno055(_) => bno055::DEFAULT_PERIOD_MS,
         }
     }
@@ -321,6 +332,7 @@ impl Part {
         let outcome = match &mut self.driver {
             Driver::Bmp280(part) => part.setup(bus, delay),
             Driver::Bno055(part) => part.setup(bus, delay),
+            Driver::Icp10111(part) => part.setup(bus, delay),
             Driver::Lsm6dso32(part) => part.setup(bus, delay),
         };
         outcome.map_err(|fault| fault.to_string())
@@ -349,6 +361,15 @@ impl Part {
                     Err(format!("post {bits:02x}: {}", failed.join(" ")))
                 }
             }
+            Driver::Icp10111(part) => {
+                let tested = part.self_test(bus).map_err(|fault| fault.to_string())?;
+                let failed = tested.failures();
+                if failed.is_empty() {
+                    Ok(format!("id {:04x} crc ok\notp words crc ok", tested.identity))
+                } else {
+                    Err(failed.join(", "))
+                }
+            }
             Driver::Lsm6dso32(part) => lsm6_self_test(part, bus, delay),
         }
     }
@@ -358,6 +379,13 @@ impl Part {
         let (read, expected) = match &self.driver {
             Driver::Bmp280(part) => (part.identity(bus).map_err(|_| ()), bmp280::IDENTITY),
             Driver::Bno055(part) => (part.identity(bus).map_err(|_| ()), bno055::IDENTITY),
+            Driver::Icp10111(part) => {
+                return match part.identity(bus) {
+                    Ok(word) if word & icp10111::IDENTITY_MASK == icp10111::IDENTITY => "id",
+                    Ok(_) => "identity",
+                    Err(_) => "bus",
+                };
+            }
             Driver::Lsm6dso32(part) => return lsm6_identify(part, bus),
         };
         match read {
@@ -368,8 +396,25 @@ impl Part {
     }
 
     /// One read as the firmware makes it at `now_us`, by the driver's verdict's name; a good one kept as the last.
-    fn read<B: I2c>(&mut self, bus: &mut B, now_us: u64) -> &'static str {
+    fn read<B: I2c>(&mut self, bus: &mut B, delay: &mut dyn DelayNs, now_us: u64) -> &'static str {
         match &mut self.driver {
+            Driver::Icp10111(part) => match part.probe(bus, delay) {
+                Ok(reading) => {
+                    self.seen.last = Some(format!(
+                        "{:.2} hPa {:.2} C",
+                        reading.pressure / 100.0,
+                        reading.temperature
+                    ));
+                    self.seen.view = vec![
+                        format!("{:.2} hPa", reading.pressure / 100.0),
+                        format!("{:.2} C", reading.temperature),
+                        format!("elevation {:.2} m", part.elevation(&reading).unwrap_or(0.0)),
+                    ];
+                    "fresh"
+                }
+                Err(Fault::Checksum) => "crc",
+                Err(_) => "bus",
+            },
             Driver::Bmp280(part) => match part.read_fresh(bus, now_us) {
                 Ok(bmp280::Outcome::Fresh(reading)) => {
                     self.seen.last = Some(format!(
@@ -416,8 +461,8 @@ impl Part {
 
 impl Part {
     /// One read for the live view ([`live`]).
-    pub fn live<B: I2c>(&mut self, bus: &mut B, now_us: u64) -> Vec<String> {
-        live(self, bus, now_us)
+    pub fn live<B: I2c>(&mut self, bus: &mut B, delay: &mut dyn DelayNs, now_us: u64) -> Vec<String> {
+        live(self, bus, delay, now_us)
     }
 }
 
@@ -446,8 +491,8 @@ impl<B: I2c> Runs<B> for Part {
         Part::identify(self, bus)
     }
 
-    fn read(&mut self, bus: &mut B, now_us: u64) -> &'static str {
-        Part::read(self, bus, now_us)
+    fn read(&mut self, bus: &mut B, delay: &mut dyn DelayNs, now_us: u64) -> &'static str {
+        Part::read(self, bus, delay, now_us)
     }
 
     fn last(&self) -> Option<&str> {
@@ -503,7 +548,7 @@ impl<B: SpiDevice> Runs<B> for SpiPart {
         lsm6_identify(&self.imu, bus)
     }
 
-    fn read(&mut self, bus: &mut B, now_us: u64) -> &'static str {
+    fn read(&mut self, bus: &mut B, _delay: &mut dyn DelayNs, now_us: u64) -> &'static str {
         lsm6_read(&mut self.imu, bus, now_us, &mut self.seen)
     }
 
@@ -518,8 +563,8 @@ impl<B: SpiDevice> Runs<B> for SpiPart {
 
 /// One read for the live view: the part's name and the read's verdict, then the last good reading's lines (an IMU's
 /// axes, a fusion's attitude, a barometer's pressure, temperature and elevation).
-pub fn live<B, P: Runs<B>>(part: &mut P, bus: &mut B, now_us: u64) -> Vec<String> {
-    let verdict = part.read(bus, now_us);
+pub fn live<B, P: Runs<B>>(part: &mut P, bus: &mut B, delay: &mut dyn DelayNs, now_us: u64) -> Vec<String> {
+    let verdict = part.read(bus, delay, now_us);
     let mut lines = vec![format!("{} {verdict}", part.name())];
     lines.extend(part.view().iter().cloned());
     lines
@@ -567,7 +612,7 @@ pub fn validate<B, P: Runs<B>>(
         if index > 0 {
             delay.delay_ms(part.period_ms());
         }
-        tally.add(part.read(bus, now()));
+        tally.add(part.read(bus, delay, now()));
     }
     lines.push(format!("{reads} reads:"));
     lines.extend(tally.counts().iter().map(|(name, count)| format!("  {name} {count}")));
@@ -620,11 +665,17 @@ fn judge(tally: &Tally) -> (Verdict, Vec<String>) {
 
 /// One tune step: `rounds` of the driver's identity read and its read, back to back, `now` their microsecond clock.
 /// The bus runs at the step's clock (the caller set it).
-pub fn step<B, P: Runs<B>>(part: &mut P, bus: &mut B, now: &mut dyn FnMut() -> u64, rounds: u32) -> Tally {
+pub fn step<B, P: Runs<B>>(
+    part: &mut P,
+    bus: &mut B,
+    delay: &mut dyn DelayNs,
+    now: &mut dyn FnMut() -> u64,
+    rounds: u32,
+) -> Tally {
     let mut tally = Tally::default();
     for _ in 0..rounds {
         tally.add(part.identify(bus));
-        tally.add(part.read(bus, now()));
+        tally.add(part.read(bus, delay, now()));
     }
     tally
 }
@@ -1028,7 +1079,7 @@ mod tests {
         lsm6_burst(&mock, 0x03, [10, -20, 0], [5, -7, 1025]);
         lsm6_burst(&mock, 0x00, [10, -20, 0], [5, -7, 1025]);
         let mut part = Part::new("lsm6dso32", IMU).unwrap();
-        let first = part.live(&mut mock.clone(), 10_000);
+        let first = part.live(&mut mock.clone(), &mut mock.delay(), 10_000);
         assert_eq!(
             first,
             [
@@ -1040,7 +1091,7 @@ mod tests {
             ]
         );
         // NEGATIVE: a read with nothing new keeps the reading and says so
-        let second = part.live(&mut mock.clone(), 20_000);
+        let second = part.live(&mut mock.clone(), &mut mock.delay(), 20_000);
         mock.done();
         assert_eq!(second[0], "lsm6dso32 unchanged");
         assert_eq!(second[1..], first[1..]);
@@ -1057,13 +1108,74 @@ mod tests {
         lsm6_burst(&mock, 0x03, [0, 0, 0], [0, 0, 0]);
         let mut part = Part::new("lsm6dso32", IMU).unwrap();
         let mut now = clock();
-        let verdicts: Vec<&str> = (0..6).map(|_| part.read(&mut mock.clone(), now())).collect();
+        let verdicts: Vec<&str> = (0..6)
+            .map(|_| part.read(&mut mock.clone(), &mut mock.delay(), now()))
+            .collect();
         mock.done();
         // reads 10 ms apart: 10, 20, 30 ms quiet are the firmware's three ticks; 40 is past them
         assert_eq!(
             verdicts,
             ["fresh", "unchanged", "unchanged", "unchanged", "stale", "implausible"]
         );
+    }
+
+    /// An ICP-10111 word answer: the word and its CRC.
+    fn icp_word(value: i16) -> [u8; 3] {
+        let [high, low] = value.to_be_bytes();
+        [high, low, drivers::commons::sensirion_crc8(high, low)]
+    }
+
+    /// A captured ICP-10111 frame (the drivers' tests' LIVE): ~1005 hPa, its CRCs good.
+    const ICP_FRAME: [u8; 9] = [0xAE, 0x54, 0xA9, 0x3D, 0x00, 0x73, 0x6E, 0x7A, 0x9A];
+
+    /// The ICP-10111's id and OTP reads on the mock.
+    fn icp_identity_and_otp(mock: &MockBus) {
+        use drivers::icp10111::{OTP_READ, OTP_UNLOCK, READ_ID};
+        mock.expect_write(0x63, &READ_ID).expect_read(0x63, &icp_word(0x0848));
+        mock.expect_write(0x63, &OTP_UNLOCK);
+        for constant in [211, 371, 553, 3833] {
+            mock.expect_write(0x63, &OTP_READ)
+                .expect_read(0x63, &icp_word(constant));
+        }
+    }
+
+    /// One ICP-10111 conversion on the mock: the command, its wait, `frame`.
+    fn icp_conversion(mock: &MockBus, frame: &[u8; 9]) {
+        use drivers::icp10111::{MEASURE, MEASURE_MS};
+        mock.expect_write(0x63, &MEASURE)
+            .expect_delay_ms(MEASURE_MS)
+            .expect_read(0x63, frame);
+    }
+
+    #[test]
+    fn an_icp10111_passes_on_its_driver_with_every_word_s_crc_checked() {
+        let mock = MockBus::new();
+        // setup's first touch is an id read of its own, then the checked one with the OTP
+        mock.expect_write(0x63, &drivers::icp10111::READ_ID)
+            .expect_read(0x63, &icp_word(0x0848));
+        icp_identity_and_otp(&mock);
+        for _ in 0..drivers::icp10111::GROUND_SAMPLES {
+            icp_conversion(&mock, &ICP_FRAME);
+        }
+        icp_identity_and_otp(&mock);
+        icp_conversion(&mock, &ICP_FRAME);
+        mock.expect_delay_ms(10);
+        let mut torn = ICP_FRAME;
+        torn[4] ^= 0x01;
+        icp_conversion(&mock, &torn);
+        let mut part = Part::new("icp10111", 0x63).unwrap();
+        assert_eq!(part.fleet_hz(), 100_000, "the ICP-10111 flies on i2c:1 at 100 kHz");
+        let validation = validate(&mut part, &mut mock.clone(), &mut mock.delay(), &mut clock(), 2);
+        mock.done();
+        assert!(
+            validation.lines.contains(&"id 0848 crc ok".to_string()),
+            "{:?}",
+            validation.lines
+        );
+        assert!(validation.lines.contains(&"otp words crc ok".to_string()));
+        // NEGATIVE: the second frame's flipped bit is a crc fault: one in two reads rejects
+        assert_eq!(validation.detail.split(';').next(), Some("fresh 1 crc 1"));
+        assert_eq!(validation.verdict, Verdict::Reject);
     }
 
     #[test]
@@ -1091,7 +1203,7 @@ mod tests {
         bmp280_pair(&mock, &NEXT, &NEXT);
         mock.expect_write_read(0x76, &[CHIP_ID], &[0x5A]);
         mock.expect_write_read(0x76, &[DATA], &NEXT).then_fail();
-        let tally = step(&mut part, &mut mock.clone(), &mut clock(), 2);
+        let tally = step(&mut part, &mut mock.clone(), &mut mock.delay(), &mut clock(), 2);
         mock.done();
         assert_eq!(tally.text(), "id 1 fresh 1 identity 1 bus 1");
         assert_eq!(tally.faults(), 2);
@@ -1201,7 +1313,13 @@ mod tests {
             super::SpiPart::new("bmp280").is_none(),
             "only the LSM6DSO32 runs on SPI"
         );
-        let tally = step(&mut part, &mut imu, &mut clock(), 2);
+        let tally = step(
+            &mut part,
+            &mut imu,
+            &mut drivers::mock::MockBus::new().delay(),
+            &mut clock(),
+            2,
+        );
         assert_eq!(tally.text(), "id 2 fresh 1 unchanged 1");
         assert_eq!(super::Runs::<SpiImu>::place(&part), "cs 7");
         assert_eq!(super::Runs::<SpiImu>::last(&part), Some("a 0.00 -0.01 1.00 g"));

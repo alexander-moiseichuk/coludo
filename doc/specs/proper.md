@@ -678,6 +678,15 @@ supply, SDA, SCL: a sleeping part's 1 uA proves nothing by current); 3 of 3 at 1
 blip and never acknowledged: a reject, found before it reached a board, as proper is for. `i2c read` with `expect=`
 matched and refused byte for byte. The flight firmware on the taster after the bus layer's move: the same contract.
 
+**P5, the ICP-10111, 2026-10-19**: its flight driver's self-test is new (`Icp10111::self_test`: the id and all four OTP
+words read again with their CRCs, read-only; setup takes them on trust), and validate reads it through the driver's
+own blocking conversion (a part's read may wait now: the command, 12 ms, the CRC-checked frame), at its fleet clock,
+i2c:1's 100 kHz on the v1.x boards and TMS-8. On a good SEN0517: id 0148 with its CRC, the OTP words' CRCs good, 200 of
+200 conversions fresh, 1017.32 hPa, 25.49 C: pass; the live view shows hPa, C and elevation (-0.03..-0.01 m); tune clean
+to 1 MHz (measured 606, 755, 889 kHz at 600, 800, 1000: faster than the LSM6DSO32's breakout, the module's own pull-ups
+in parallel), advice 800 kHz over the fleet's 100: pass; at 0x62, a reject at setup. The crashed TMS-7x's ICP-10111
+(P4a: no acknowledge) went in the bin.
+
 **P6, the SD card, 2026-10-19**: on the operator's microSD breakout (3.3 V, CS wire 7) the probe reads "SDABC 14.6
 GiB, maker c4, OEM BT, serial aa000cc4" at 20 MHz and proves the SPI checklist; validate mounts its FAT (never a
 format), writes a 4 MiB test file, syncs it, reads it back with a CRC-32 and removes it: write 671-682 KB/s, read

@@ -390,6 +390,7 @@ impl TestBus {
             let tally = validate::step(
                 &mut part,
                 &mut self.spi_device_at(clock_hz)?,
+                &mut Delay::new_default(),
                 &mut now_us,
                 validate::ROUNDS,
             );
@@ -419,7 +420,7 @@ impl TestBus {
         let levels = {
             let mut device = self.spi_device_at(clock_hz).ok()?;
             crate::pins::receive_around(i32::from(gpio), signal, false, CLOCK_WAIT_MS, || {
-                validate::step(part, &mut device, &mut now_us, 1);
+                validate::step(part, &mut device, &mut Delay::new_default(), &mut now_us, 1);
             })
         };
         self.close_spi();
@@ -601,7 +602,13 @@ impl TestBus {
                 return Err(format!("{clock_hz} Hz: {error}"));
             }
             let before = bus.port.figures().wedges;
-            let tally = validate::step(&mut part, &mut bus, &mut now_us, validate::ROUNDS);
+            let tally = validate::step(
+                &mut part,
+                &mut bus,
+                &mut Delay::new_default(),
+                &mut now_us,
+                validate::ROUNDS,
+            );
             let wedges = bus.port.figures().wedges - before;
             let measured_hz = self.measure_clock(&mut part);
             ran.push(Step {
@@ -630,7 +637,7 @@ impl TestBus {
             let (port, _) = self.port.as_mut()?;
             let mut bus = Guarded { port, armed };
             crate::pins::receive_around(i32::from(SCL), SCL_OUT_SIGNAL, true, CLOCK_WAIT_MS, || {
-                validate::step(part, &mut bus, &mut now_us, 1);
+                validate::step(part, &mut bus, &mut Delay::new_default(), &mut now_us, 1);
             })
         };
         if let Some((port, _)) = self.port.take() {
@@ -662,7 +669,7 @@ impl TestBus {
         let mut bus = self.guarded()?;
         let lines = parts
             .iter_mut()
-            .flat_map(|part| part.live(&mut bus, now_us()))
+            .flat_map(|part| part.live(&mut bus, &mut Delay::new_default(), now_us()))
             .collect();
         self.armed()?;
         Ok(lines)
