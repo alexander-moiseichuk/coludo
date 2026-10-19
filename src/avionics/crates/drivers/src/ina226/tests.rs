@@ -282,3 +282,54 @@ fn the_current_in_microamps_is_one_read_of_the_current_register() {
     assert!(matches!(outcome, Err(Fault::Bus(_))), "{outcome:?}");
     mock.done();
 }
+
+/// proper's monitor, set up without an alert: R100 at 819 mA, CALIBRATION 2048.
+fn proper_monitor(mock: &MockBus) -> Ina226 {
+    let mut power = monitor(json!({"shunt_mohms": 100, "max_current_ma": 819}), false);
+    mock.expect_write_read(ADDRESS, &[0xFF], &[0x22, 0x60])
+        .expect_write(ADDRESS, &[0x00, 0x43, 0x27])
+        .expect_write(ADDRESS, &[0x05, 0x08, 0x00]);
+    power.setup(&mut mock.clone(), &mut mock.delay()).expect("setup");
+    power
+}
+
+#[test]
+fn an_alert_armed_while_running_is_kept_for_the_rearm() {
+    let mock = MockBus::new();
+    let mut power = proper_monitor(&mock);
+    assert_eq!(power.alert_ma(), 0, "no alert at setup");
+    // 150 mA on 100 mOhm: 15 mV, 6000 LSB of 2.5 uV
+    mock.expect_write(ADDRESS, &[0x07, 0x17, 0x70])
+        .expect_write(ADDRESS, &[0x06, 0x80, 0x00]);
+    power.arm(&mut mock.clone(), 150).expect("armed");
+    assert_eq!(power.alert_ma(), 150);
+    // moved to 5 mA: 200 LSB
+    mock.expect_write(ADDRESS, &[0x07, 0x00, 0xC8])
+        .expect_write(ADDRESS, &[0x06, 0x80, 0x00]);
+    power.arm(&mut mock.clone(), 5).expect("moved");
+    assert_eq!(power.alert_ma(), 5);
+    // a general call later: the re-arm restores the moved trip
+    mock.expect_write(ADDRESS, &[0x00, 0x43, 0x27])
+        .expect_write(ADDRESS, &[0x05, 0x08, 0x00])
+        .expect_write(ADDRESS, &[0x07, 0x00, 0xC8])
+        .expect_write(ADDRESS, &[0x06, 0x80, 0x00]);
+    power.rearm(&mut mock.clone(), &mut mock.delay()).expect("rearm");
+    mock.done();
+}
+
+#[test]
+fn an_alert_that_does_not_fit_or_fails_leaves_the_alert_as_it_was() {
+    let mock = MockBus::new();
+    let mut power = proper_monitor(&mock);
+    // NEGATIVE: 1000 A on 100 mOhm is past the register: nothing is written
+    let outcome = power.arm(&mut mock.clone(), 1_000_000);
+    assert!(matches!(outcome, Err(Fault::Configuration)), "{outcome:?}");
+    // NEGATIVE: a NAK on the mask: reported, and the trip not taken as armed
+    mock.expect_write(ADDRESS, &[0x07, 0x17, 0x70])
+        .expect_write(ADDRESS, &[0x06, 0x80, 0x00])
+        .then_fail();
+    let outcome = power.arm(&mut mock.clone(), 150);
+    assert!(matches!(outcome, Err(Fault::Bus(_))), "{outcome:?}");
+    assert_eq!(power.alert_ma(), 0);
+    mock.done();
+}

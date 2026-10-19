@@ -126,6 +126,9 @@ The part runs from the XIAO's own 3V3 and 5V; one INA226 in its ground return me
   away, so the signals do not notice.
 - **R100**: 25 uA steps, 0.82 A full scale (the MG90S peaks at ~0.79 A; nothing heavier is planned). CAL = 2048,
   Current_LSB 25 uA.
+- **The resolution**: one step is 25 uA, and the INA226's own offset is about a step, so a current under 0.1 mA
+  cannot be told from nothing: it shows as `<0.10mA`, plugs no part in and proves no wire (a 326 kOhm on 3.3 V, 10 uA,
+  read 14 uA). A part's uA sleep current needs a larger shunt or a uA meter.
 - **Both supplies are measured, neither assumed.** The INA226 reads the voltage of one node only, the one its VBS
   pin is wired to: **VBS reads J1-3**, the 3.3 V, in 1.25 mV steps. **D2 reads J1-1**, the 5 V (the host's USB VBUS,
   4.75-5.25 V in the USB spec, sagging under a servo), through a 10k/10k divider on the C6's calibrated ADC (about
@@ -135,8 +138,9 @@ The part runs from the XIAO's own 3V3 and 5V; one INA226 in its ground return me
   80 mV at 0.8 A); the firmware subtracts it, so the volts shown are the part's own. The power is worked out per bus
   (the INA226's power register assumes VBS's node): a servo's from the current and the 5 V, every other part's from the
   current and the 3.3 V. A sagging supply shows on the power page and in the result.
-- **`power zero`** (J1 empty) measures the INA226's own offset (up to 10 uV, 100 uA on R100) and keeps it in NVS;
-  every reading after subtracts it.
+- **`power zero`** (J1 empty) measures the INA226's own offset (up to 10 uV, 100 uA on R100), the mean of 64
+  readings, and keeps it in NVS (`zero_ua`; refused past 250 uA: a part still drawing); every reading after subtracts
+  it. The first board: -19 uA.
 - **`power trim`** takes a meter's reading of J1-1 (`vbus_mv=`) or of the cell at BAT+ (`cell_mv=`) and keeps the
   divider's trim, the meter over the ADC in ppm, in NVS (namespace `proper`, keys `vbus_ppm` and `cell_ppm`; refused
   past 5 %: a wrong probe point); every reading after is scaled by it. An equal pair halves whatever its value, but
@@ -144,9 +148,16 @@ The part runs from the XIAO's own 3V3 and 5V; one INA226 in its ground return me
   (2026-10-18): the cell 0.9809 (ADC 3.689 V, meter 3.618 V: R6 and R7 about 4 % apart), the 5 V 0.9974 (5.335 V,
   meter 5.321 V). The bring-up check (`tools/proper_bringup.py`) reads the same keys, so its trims carry over: the
   firmware's partition table keeps `nvs` where MicroPython has it.
-- **The ALERT** (latched, on MTMS) trips at the part's limit (`power limit ma=`, default 150; 1000 for a servo): the
-  firmware stops driving the part at once (every wire floats, a servo's pulses stop and it goes limp) and the display
-  says to unplug it. There is no switch to cut the supply.
+- **`power trim ohms=<R>`** (`rail=3v3`, or `5v` for a load on J1-1) takes a measured load and keeps the current's
+  trim: the rail's volts less the shunt drop over R, against the zeroed mean of 64 readings (`current_ppm`; at least
+  2 mA through the load, 80 steps for a 1 % trim; refused past 25 %: a wrong `ohms=`). The first board's INA226 read
+  x1.137 on 3576 Ohm and 357.4 Ohm on 3.3 V and 129.3 Ohm on 5 V alike: one gain, not the rails or the chip -- the
+  module's header pins and solder carry the current inside its sense points, with the R100 (~114 mOhm effective).
+- **The ALERT** (on MTMS, each fall counted by an interrupt, so a trip shorter than a reading is still seen) trips at
+  the part's limit (`power limit ma=`, default 150; 1000 for a servo; back to the bus's own when the bus changes),
+  written in the INA226's own scale so the current trim holds there too (150 true mA reads 170 on the first board):
+  the firmware stops driving the part at once (every wire floats, a servo's pulses stop and it goes limp) and the
+  display says to unplug it; a push then opens the checklist afresh. There is no switch to cut the supply.
 - **The capacitors sit across J1 to GND** (the system's): they hold the supplies through a part's peaks, and since the
   part's current still returns through J1-2, the shunt still reads its true peaks. 100 uF on 5 V, not more: USB limits
   what a device may load VBUS with at plug-in, and hosts tolerate about that much.
@@ -178,12 +189,15 @@ The part's current is measured all the time, and shown everywhere:
 - **Every screen's top line**: the part's milliamps and its supply's volts (the 3.3 V, or the 5 V for a servo), live
   (5 Hz), and the battery's charge when there is no USB.
 - **The power page** (from any result, or the menu): the current over time (the 128 px trace, auto-scaled to the
-  action's length), now / minimum / average / maximum, the peak at plug-in, and the energy since plug-in (mAh and mJ).
+  action's length: each column the largest reading of its span, neighbours merging as the time grows, so no peak is
+  lost), now / minimum / average / maximum, the peak at plug-in, and the energy since plug-in (mAh and mJ). A plug-in
+  is the current rising past 0.1 mA; under it for 0.5 s is an unplug, and the figures stay until the next part.
 - **Every result** carries the part's current at rest, while measuring, and its peak, next to its reference (P11);
   a servo's adds the energy per move.
 - **The console**: `power` answers the same figures; `power watch` streams them (below).
-- **Sampling**: shunt and bus every 1.1 ms with 4 averaged (one reading per ~9 ms) for the trace and the energy; at
-  plug-in, the shunt alone at 140 us for the inrush peak; a servo's move at 1.1 ms, unaveraged.
+- **Sampling**: shunt and bus every 1.1 ms with 4 averaged, read every 9 ms by the power thread for the trace, the
+  figures and the energy; the plug-in's peak is the largest reading within 200 ms of it. Still to come: the shunt
+  alone at 140 us for the true inrush peak, and a servo's move at 1.1 ms unaveraged (P8).
 
 ## Wiring
 
@@ -381,6 +395,7 @@ unplug and a replug, sees both in the current, identifies again).
 | `power limit ma=<ma>` | the ALERT's threshold (default 150; 1000 for a servo): past it the firmware stops driving the part |
 | `power zero` | with J1 empty: the INA226's own offset, kept in NVS and subtracted from every reading after |
 | `power trim vbus_mv=<mv>` / `cell_mv=<mv>` | a meter's reading of J1-1 or the cell: the divider's trim, kept in NVS (refused past 5 %) |
+| `power trim ohms=<R> rail=3v3\|5v` | a measured load on that rail: the current's trim, kept in NVS (at least 2 mA; refused past 25 %) |
 
 ### Buses
 
@@ -593,10 +608,17 @@ pass, the same 2 FAIL (`sdtest`'s reply shape, older than the move), nothing cha
 it shares esp-idf-sys's output with the nose logger (one C6 build directory; their sdkconfig.defaults set the same
 options), so switching between the two never rebuilds ESP-IDF.
 
+**P2 done 2026-10-19**, on the first board with the operator's 1/4 W parts (no 33 Ohm or 22 Ohm at 0.5-0.8 W): the
+zero -19 uA; the current trim x0.8796 from 358.1 Ohm on 3.3 V, which then reads 9.16-9.18 mA against Ohm's 9.17
+(0.15 %); 130.47 Ohm on 5 V +0.86 % (the part warming at 0.22 W: its readings crept up); 3568 Ohm 0.90 mA against
+0.92 (-19 uA, under one step); the meter's 3.292 V and 5.322 V against 3.286 V and 5.32 V. The ALERT at
+`power limit ma=5` tripped on 358 Ohm on either rail (14.9 mA on 5 V, 9.2 mA on 3.3 V), floated the wires, showed
+its page, and a push after the unplug opened the checklist afresh. A 326 kOhm (10 uA) read 14 uA: the resolution.
+
 | # | milestone | done when |
 |---|---|---|
 | P1 | skeleton: the build, the display, the encoder and BOOT menu, the wiring checklist for each bus (the supply proven by the INA226) and the cable's colours, the GCL console (`crates/gcl` shared with the firmware) | the menu turns, selects and goes back; `help` and `status` answer; the firmware's GCL cases still pass |
-| P2 | power: the INA226 in the part's GND return, `power zero`, the ALERT, the 5 V sense | both supplies within 1 % of a meter; known loads read within 1 %: 330 Ohm on 3.3 V (10 mA), 33 Ohm on 5 V (150 mA), 3.3 kOhm (1 mA); a 22 Ohm load on 3.3 V (150 mA) trips the ALERT |
+| P2 | power: the INA226 in the part's GND return, `power zero`, `power trim`, the ALERT, the 5 V sense, the power page | both supplies within 1 % of a meter; known loads read within 1 % from ~3 mA up (330 Ohm on 3.3 V, ~130 Ohm on 5 V) and within one step (25 uA) at 1 mA (3.3 kOhm), where one step is already 2.4 %; a load past a lowered `power limit` trips the ALERT on either rail |
 | P3 | the pin layer | `pin set/get/pulse/pwm/count/measure/analog` on every wire, checked with a loop-back wire |
 | P4 | I2C probe and the `i2c` commands: the scan, the identification, the dual-mode straps, the I2C parts' checklists (lines high, the ACK) | every I2C part we own identified, both straps |
 | P5 | I2C validate: the drivers, the self-tests, the live views | PASS on known-good parts; a REJECT shown on a known-bad one |

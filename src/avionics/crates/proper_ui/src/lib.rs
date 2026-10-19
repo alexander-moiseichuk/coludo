@@ -7,9 +7,11 @@
 //! - [`screen`]: the 128 x 128 frame, its text lines, and the SH1107 that shows it;
 //! - [`input`]: the encoder's clicks and the two buttons' pushes and holds, as the menu's events;
 //! - [`wiring`]: the buses' wire roles and the wiring checklist, with what proper proves by itself;
-//! - [`menu`]: the pages (bus, part, wiring, action) and what each screen line says.
+//! - [`power`]: the INA226's current made true, the figures since a plug-in, the trace, the trims;
+//! - [`menu`]: the pages (bus, part, wiring, action, power, ALERT) and what each screen line says.
 
 pub mod input;
 pub mod menu;
+pub mod power;
 pub mod screen;
 pub mod wiring;

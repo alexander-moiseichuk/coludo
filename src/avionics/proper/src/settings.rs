@@ -2,8 +2,10 @@
 //!
 //! What proper keeps across a reset, in NVS (namespace `proper`, the one the bring-up check writes too):
 //!
-//! - `vbus_ppm`, `cell_ppm`: the dividers' trims, a meter's reading over the ADC's in ppm (`power trim`, P2; the
-//!   bring-up check's one-liner until then); none kept is 1;
+//! - `vbus_ppm`, `cell_ppm`: the dividers' trims, a meter's reading over the ADC's in ppm (`power trim vbus_mv=`,
+//!   `cell_mv=`; the bring-up check writes the same keys); none kept is 1;
+//! - `current_ppm`: the INA226's current trim from a measured load (`power trim ohms=`); `zero_ua`: its own reading
+//!   with J1 empty (`power zero`);
 //! - `colour1` .. `colour9`: the cable's colour of each J1 wire (`cable colour wire=<n> name=<text>`).
 
 use esp_idf_svc::nvs::{EspDefaultNvs, EspDefaultNvsPartition};
@@ -14,9 +16,6 @@ const NAMESPACE: &str = "proper";
 
 /// A trim of 1, ppm.
 const UNTRIMMED: i64 = 1_000_000;
-
-/// A trim further than this from 1 is refused as a wrong probe point (doc/specs/proper.md `power trim`), ppm.
-const MOST_TRIM: i64 = 50_000;
 
 /// The longest colour name kept, bytes (NVS reads it into a buffer one longer).
 pub const MOST_COLOUR: usize = 15;
@@ -37,16 +36,30 @@ impl Settings {
         })
     }
 
-    /// A divider's trim (`vbus_ppm` or `cell_ppm`), ppm; 1 when none is kept, or one past 5 % (logged).
-    pub fn trim(&self, key: &str) -> i64 {
+    /// A trim (`vbus_ppm`, `cell_ppm`, `current_ppm`), ppm; 1 when none is kept, or one further than `most` from 1
+    /// (logged: a corrupt key, never a reading).
+    pub fn trim(&self, key: &str, most: i64) -> i64 {
         match self.nvs.get_i32(key).ok().flatten().map(i64::from) {
             None => UNTRIMMED,
-            Some(trim) if (trim - UNTRIMMED).abs() <= MOST_TRIM => trim,
+            Some(trim) if (trim - UNTRIMMED).abs() <= most => trim,
             Some(trim) => {
-                log::warn!("settings :: {key} {trim} is past 5 %: ignored");
+                log::warn!("settings :: {key} {trim} is past its bound: ignored");
                 UNTRIMMED
             }
         }
+    }
+
+    /// The INA226's zero, uA (0 when none is kept).
+    pub fn zero_ua(&self) -> i32 {
+        self.nvs.get_i32("zero_ua").ok().flatten().unwrap_or(0)
+    }
+
+    /// An integer saved (a trim, the zero).
+    ///
+    /// Errors: NVS refused the write.
+    pub fn set(&self, key: &str, value: i64) -> anyhow::Result<()> {
+        self.nvs.set_i32(key, i32::try_from(value)?)?;
+        Ok(())
     }
 
     /// The cable's colours.

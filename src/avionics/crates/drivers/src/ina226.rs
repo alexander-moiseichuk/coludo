@@ -328,6 +328,19 @@ impl Ina226 {
         id_classify(read, DIE_ID.to_be_bytes()[0])
     }
 
+    /// Arms the over-current alert at `alert_ma`, or moves it, while the part runs: proper's `power limit`, which
+    /// changes with the part on the cable. The trip is kept, so a re-arm restores it.
+    ///
+    /// Errors: [`Fault::Configuration`] when the trip does not fit the register (nothing written, the alert as it
+    /// was); [`Fault::Bus`] when a write failed.
+    pub fn arm<Bus: I2c>(&mut self, bus: &mut Bus, alert_ma: i64) -> Result<(), Fault<Bus::Error>> {
+        let limit = alert_limit(alert_ma, self.shunt_mohms).ok_or(Fault::Configuration)?;
+        self.arm_alert(bus, limit).map_err(Fault::Bus)?;
+        self.alert_ma = Some(alert_ma);
+        self.alert_limit = Some(limit);
+        Ok(())
+    }
+
     /// Write the over-current trip and the SOL mask, in plan B's order.
     fn arm_alert<Bus: I2c>(&self, bus: &mut Bus, limit: u16) -> Result<(), Bus::Error> {
         self.write_register(bus, REGISTER_ALERT_LIMIT, limit)?;

@@ -104,6 +104,22 @@ impl Screen {
         self.draw_line(line, text, true);
     }
 
+    /// Draws `values` as bars, one column each from the left, over `lines` text lines from `top_line` (cleared first),
+    /// scaled so the largest fills the height: the power page's trace.
+    pub fn bars(&mut self, top_line: usize, lines: usize, values: &[i32]) {
+        let lines = lines.min(LINES.saturating_sub(top_line));
+        self.frame[top_line * WIDTH..(top_line + lines) * WIDTH].fill(0);
+        let height = lines * 8;
+        let bottom = (top_line + lines) * 8;
+        let largest = i64::from(values.iter().copied().max().unwrap_or(0).max(1));
+        for (x, value) in values.iter().take(WIDTH).enumerate() {
+            let bar = (i64::from((*value).max(0)) * height as i64 / largest) as usize;
+            for y in bottom - bar..bottom {
+                self.frame[y / 8 * WIDTH + x] |= 1 << (y % 8);
+            }
+        }
+    }
+
     /// One page of the frame.
     fn page(&self, page: usize) -> &[u8] {
         &self.frame[page * WIDTH..(page + 1) * WIDTH]
@@ -280,6 +296,32 @@ mod tests {
             "the bar is lit but for the glyph: {lit}"
         );
         assert!(lit_rows(&screen).iter().all(|row| *row < 8));
+    }
+
+    #[test]
+    fn bars_scale_to_the_largest_and_stay_in_their_lines() {
+        /// Column `x`'s lit pixels on lines 1 and 2.
+        fn height(screen: &Screen, x: usize) -> usize {
+            (8..24).filter(|&y| screen.pixel(x, y)).count()
+        }
+        let mut screen = Screen::new();
+        screen.line(0, "status");
+        screen.line(3, "under");
+        screen.bars(1, 2, &[0, 50, 100, -5]);
+        let heights: Vec<usize> = (0..4).map(|x| height(&screen, x)).collect();
+        assert_eq!(heights, [0, 8, 16, 0]);
+        assert!(screen.pixel(2, 8) && screen.pixel(2, 23), "the largest fills the lines");
+        assert!(screen.pixel(1, 23) && !screen.pixel(1, 15), "bars stand on the bottom");
+        let rows = lit_rows(&screen);
+        assert!(
+            rows.iter().any(|row| *row < 8) && rows.iter().any(|row| (24..32).contains(row)),
+            "the lines around untouched"
+        );
+        // NEGATIVE: nothing but zeros draws nothing, and no line past the screen is touched
+        screen.bars(1, 2, &[0, 0]);
+        assert_eq!(height(&screen, 0) + height(&screen, 1), 0);
+        screen.bars(LINES - 1, 4, &[1; 200]);
+        assert!(screen.pixel(127, 127));
     }
 
     #[test]

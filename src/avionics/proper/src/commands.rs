@@ -1,22 +1,31 @@
 //! Coludo project, copyright under MIT license, Alexander Moiseichuk
 //!
-//! proper's console commands at P1 (doc/specs/proper.md "Actions"), registered with crates/gcl, each answering one CC
-//! line; the display follows what they change:
+//! proper's console commands (doc/specs/proper.md "Actions", "Power"), registered with crates/gcl, each answering one
+//! CC line; the display follows what they change:
 //!
 //! - `status`: the bus, the page, the part's current and supply, USB or the cell and its volts, the last verdict;
 //! - `bus auto|i2c|spi|uart|servo|pins`: that bus's wiring checklist, fresh;
 //! - `wiring [part=any]`: the checklist with its states, as JSON; `wiring confirm` stands for the push;
-//! - `cable`: the cable's colours; `cable colour wire=<n> name=<text>` names one, kept in NVS.
+//! - `cable`: the cable's colours; `cable colour wire=<n> name=<text>` names one, kept in NVS;
+//! - `power`: the part's figures; `power watch` one figures line per period; `power limit ma=` the ALERT's limit;
+//!   `power zero` the INA226's offset (J1 empty); `power trim` a divider's trim from a meter (`vbus_mv=`, `cell_mv=`)
+//!   or the current's from a measured load (`ohms=`), each kept in NVS.
 
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use gcl::{Arguments, Command, Gate, Kind, Parameter, Reach};
 use proper_ui::menu::{PARTS, Page};
+use proper_ui::power::{PPM, RESOLVED_UA, current_trim, voltage_trim, zero};
 use proper_ui::wiring::{Bus, state_text};
 use serde_json::json;
 
 use crate::settings::{MOST_COLOUR, Settings};
-use crate::state::{Shared, lock};
+use crate::state::{Shared, State, lock};
+
+/// How long `power zero` and `power trim ohms=` wait, so every reading they average came after the command: the
+/// recent readings' span and a margin.
+const SETTLE: Duration = Duration::from_millis(700);
 
 /// The registering component.
 const OWNER: &str = "proper";
@@ -48,6 +57,58 @@ const COLOUR: &[Parameter] = &[
     },
 ];
 
+/// `power watch`'s parameters.
+const WATCH: &[Parameter] = &[
+    Parameter {
+        name: "period_ms",
+        kind: Kind::Integer { low: 50, high: 10_000 },
+        default: Some("1000"),
+        about: "one figures line per period",
+    },
+    Parameter {
+        name: "seconds",
+        kind: Kind::Integer { low: 1, high: 600 },
+        default: Some("10"),
+        about: "for this long",
+    },
+];
+
+/// `power limit`'s parameter.
+const LIMIT: &[Parameter] = &[Parameter {
+    name: "ma",
+    kind: Kind::Integer { low: 1, high: 1000 },
+    default: None,
+    about: "the ALERT's limit for this bus, true mA (default 150; 1000 for a servo)",
+}];
+
+/// `power trim`'s parameters: one of the first three.
+const TRIM: &[Parameter] = &[
+    Parameter {
+        name: "vbus_mv",
+        kind: Kind::Integer { low: 0, high: 6000 },
+        default: Some("0"),
+        about: "a meter's reading of J1-1 (the USB 5 V)",
+    },
+    Parameter {
+        name: "cell_mv",
+        kind: Kind::Integer { low: 0, high: 4500 },
+        default: Some("0"),
+        about: "a meter's reading of the cell at BAT+",
+    },
+    Parameter {
+        name: "ohms",
+        kind: Kind::Text,
+        default: Some(""),
+        about: "a measured load's resistance, on the rail= wire (at least 2 mA through it)",
+    },
+    Parameter {
+        name: "rail",
+        kind: Kind::Choice(&["3v3", "5v"]),
+        default: Some("3v3"),
+        about: "the load's rail: J1-3 (3v3) or J1-1 (5v)",
+    },
+];
+
 /// A command any origin may run at any time (proper has no stages).
 fn command(words: &'static str, about: &'static str, parameters: &'static [Parameter], run: gcl::Run) -> Command {
     Command {
@@ -69,7 +130,9 @@ fn page_name(page: Page) -> &'static str {
         Page::Parts => "parts",
         Page::Wiring => "wiring",
         Page::Actions => "actions",
+        Page::Power => "power",
         Page::NotYet => "not-yet",
+        Page::Alert => "alert",
     }
 }
 
@@ -78,7 +141,7 @@ fn figure(value: Option<i32>) -> String {
     value.map_or("none".into(), |value| value.to_string())
 }
 
-/// Registers P1's commands over the shared state and the settings.
+/// Registers the commands over the shared state and the settings.
 pub fn register(shared: &Shared, settings: &Arc<Mutex<Settings>>) {
     let mut commands = vec![
         status(shared.clone()),
@@ -86,6 +149,11 @@ pub fn register(shared: &Shared, settings: &Arc<Mutex<Settings>>) {
         wiring_confirm(shared.clone()),
         cable(shared.clone()),
         cable_colour(shared.clone(), settings.clone()),
+        power(shared.clone()),
+        power_watch(shared.clone()),
+        power_limit(shared.clone()),
+        power_zero(shared.clone(), settings.clone()),
+        power_trim(shared.clone(), settings.clone()),
     ];
     for (words, bus) in BUS_WORDS.into_iter().zip(Bus::ALL) {
         debug_assert_eq!(words, format!("bus {}", bus.name()));
@@ -102,7 +170,7 @@ fn status(shared: Shared) -> Command {
         &[],
         Box::new(move |_| {
             let state = lock(&shared);
-            let readings = state.readings;
+            let power = &state.power;
             let bus = state.menu.bus();
             cc_protocol::build(
                 "ok",
@@ -110,11 +178,12 @@ fn status(shared: Shared) -> Command {
                 &[
                     ("bus", bus.name()),
                     ("page", page_name(state.menu.page())),
-                    ("part_ua", &figure(readings.part_ua)),
-                    ("supply_mv", &figure(readings.supply_for(bus))),
-                    ("power", if readings.on_usb() { "usb" } else { "battery" }),
-                    ("vbus_mv", &figure(readings.vbus_mv)),
-                    ("cell_mv", &figure(readings.cell_mv)),
+                    ("part_ua", &figure(power.part_ua())),
+                    ("supply_mv", &figure(power.part_mv(bus))),
+                    ("power", if power.on_usb() { "usb" } else { "battery" }),
+                    ("vbus_mv", &figure(power.vbus_mv())),
+                    ("cell_mv", &figure(power.cell_mv())),
+                    ("alerts", &power.alerts.to_string()),
                     ("verdict", "none"),
                 ],
             )
@@ -225,4 +294,200 @@ fn cable_colour(shared: Shared, settings: Arc<Mutex<Settings>>) -> Command {
             )
         }),
     )
+}
+
+/// Milliamps from microamps, two decimals.
+fn milliamps(microamps: i32) -> String {
+    format!("{:.2}", f64::from(microamps) / 1000.0)
+}
+
+/// `power`'s figures line: the part's current, volts and power now, then its figures since the plug-in, the ALERT's
+/// limit and count, and the senses.
+fn figures_line(state: &State) -> String {
+    let bus = state.menu.bus();
+    let power = &state.power;
+    let (part_ua, part_mv) = (power.part_ua(), power.part_mv(bus));
+    let milliwatts = match (part_ua, part_mv) {
+        (Some(microamps), Some(millivolts)) => format!("{:.1}", f64::from(microamps) * f64::from(millivolts) / 1e6),
+        _ => "none".into(),
+    };
+    let yes = |flag: bool| if flag { "yes" } else { "no" }.to_string();
+    let mut named = vec![
+        ("ma", part_ua.map_or("none".into(), milliamps)),
+        ("mv", figure(part_mv)),
+        ("mw", milliwatts),
+        (
+            "resolved",
+            yes(part_ua.is_some_and(|microamps| microamps >= RESOLVED_UA)),
+        ),
+        ("plugged", yes(power.meter.plugged())),
+    ];
+    if let Some(figures) = power.meter.figures() {
+        named.extend([
+            ("min_ma", milliamps(figures.min_ua)),
+            ("avg_ma", milliamps(figures.average_ua)),
+            ("max_ma", milliamps(figures.max_ua)),
+            ("peak_ma", milliamps(figures.peak_ua)),
+            ("mah", format!("{:.4}", figures.charge_nah as f64 / 1e6)),
+            ("mj", format!("{:.1}", figures.energy_uj as f64 / 1000.0)),
+            ("seconds", format!("{:.1}", figures.elapsed_ms as f64 / 1000.0)),
+        ]);
+    }
+    named.extend([
+        ("limit_ma", power.limit_ma(bus).to_string()),
+        ("alerts", power.alerts.to_string()),
+        ("vbus_mv", figure(power.vbus_mv())),
+        ("cell_mv", figure(power.cell_mv())),
+    ]);
+    let pairs: Vec<(&str, &str)> = named.iter().map(|(key, value)| (*key, value.as_str())).collect();
+    cc_protocol::build("ok", &["power"], &pairs)
+}
+
+/// `power`.
+fn power(shared: Shared) -> Command {
+    command(
+        "power",
+        "the part's figures: now, since its plug-in, the ALERT's limit, the senses",
+        &[],
+        Box::new(move |_| figures_line(&lock(&shared))),
+    )
+}
+
+/// `power watch period_ms= seconds=`.
+fn power_watch(shared: Shared) -> Command {
+    command(
+        "power watch",
+        "one figures line per period, for a while; the console answers nothing else meanwhile",
+        WATCH,
+        Box::new(move |arguments: &Arguments| {
+            let period = Duration::from_millis(arguments.integer("period_ms") as u64);
+            let lines = arguments.integer("seconds") * 1000 / arguments.integer("period_ms");
+            for _ in 0..lines {
+                std::thread::sleep(period);
+                println!("{}", figures_line(&lock(&shared)));
+            }
+            cc_protocol::build("ok", &["power", "watch"], &[("lines", &lines.to_string())])
+        }),
+    )
+}
+
+/// `power limit ma=`.
+fn power_limit(shared: Shared) -> Command {
+    command(
+        "power limit",
+        "the ALERT's limit for the bus chosen now (a bus change puts its own back)",
+        LIMIT,
+        Box::new(move |arguments: &Arguments| {
+            let limit = arguments.integer("ma");
+            let mut state = lock(&shared);
+            state.power.limit_ma = Some(limit);
+            let raw = state.power.calibration.raw_ma(limit);
+            let pairs = [("ma", limit.to_string()), ("ina226_ma", raw.to_string())];
+            let pairs: Vec<(&str, &str)> = pairs.iter().map(|(key, value)| (*key, value.as_str())).collect();
+            cc_protocol::build("ok", &["power", "limit"], &pairs)
+        }),
+    )
+}
+
+/// `power zero`.
+fn power_zero(shared: Shared, settings: Arc<Mutex<Settings>>) -> Command {
+    command(
+        "power zero",
+        "with J1 empty: the INA226's own reading, kept in NVS and taken off every reading after",
+        &[],
+        Box::new(move |_| {
+            std::thread::sleep(SETTLE);
+            let Some(mean) = lock(&shared).power.recent_mean_ua() else {
+                return cc_protocol::build("err", &["refused", "no INA226 reading"], &[]);
+            };
+            let offset = match zero(mean) {
+                Ok(offset) => offset,
+                Err(why) => return cc_protocol::build("err", &["refused", &why], &[]),
+            };
+            if let Err(error) = settings
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .set("zero_ua", offset.into())
+            {
+                return cc_protocol::build("err", &["internal", &format!("not saved: {error}")], &[]);
+            }
+            lock(&shared).power.calibration.zero_ua = offset;
+            cc_protocol::build("ok", &["power", "zero"], &[("ua", &offset.to_string())])
+        }),
+    )
+}
+
+/// `power trim vbus_mv= | cell_mv= | ohms= [rail=]`.
+fn power_trim(shared: Shared, settings: Arc<Mutex<Settings>>) -> Command {
+    command(
+        "power trim",
+        "a divider's trim from a meter's reading (vbus_mv=, cell_mv=) or the current's from a measured load (ohms=)",
+        TRIM,
+        Box::new(move |arguments: &Arguments| {
+            let (vbus, cell, ohms) = (
+                arguments.integer("vbus_mv"),
+                arguments.integer("cell_mv"),
+                arguments.text("ohms"),
+            );
+            let given = [vbus > 0, cell > 0, !ohms.is_empty()];
+            if given.iter().filter(|given| **given).count() != 1 {
+                let why = "power trim takes one of vbus_mv=, cell_mv=, ohms=";
+                return cc_protocol::build("err", &["badargs", why], &[]);
+            }
+            let trim = if vbus > 0 {
+                trim_divider(&shared, "vbus_ppm", vbus as i32)
+            } else if cell > 0 {
+                trim_divider(&shared, "cell_ppm", cell as i32)
+            } else {
+                trim_current(&shared, ohms, arguments.text("rail"))
+            };
+            let (key, ppm) = match trim {
+                Ok(trim) => trim,
+                Err(why) => return cc_protocol::build("err", &["refused", &why], &[]),
+            };
+            if let Err(error) = settings.lock().unwrap_or_else(PoisonError::into_inner).set(key, ppm) {
+                return cc_protocol::build("err", &["internal", &format!("not saved: {error}")], &[]);
+            }
+            {
+                let mut state = lock(&shared);
+                match key {
+                    "vbus_ppm" => state.power.vbus_ppm = ppm,
+                    "cell_ppm" => state.power.cell_ppm = ppm,
+                    _ => state.power.calibration.current_ppm = ppm,
+                }
+            }
+            let factor = format!("{:.4}", ppm as f64 / PPM as f64);
+            cc_protocol::build(
+                "ok",
+                &["power", "trim"],
+                &[(key, &ppm.to_string()), ("factor", &factor)],
+            )
+        }),
+    )
+}
+
+/// A divider's trim from a meter's reading: its key and ppm.
+fn trim_divider(shared: &Shared, key: &'static str, meter_mv: i32) -> Result<(&'static str, i64), String> {
+    let state = lock(shared);
+    let untrimmed = if key == "vbus_ppm" {
+        state.power.vbus_untrimmed_mv
+    } else {
+        state.power.cell_untrimmed_mv
+    };
+    voltage_trim(meter_mv, untrimmed.unwrap_or(0)).map(|ppm| (key, ppm))
+}
+
+/// The current's trim from a measured load on `rail`: its key and ppm.
+fn trim_current(shared: &Shared, ohms: &str, rail: &str) -> Result<(&'static str, i64), String> {
+    let ohms: f64 = ohms
+        .parse()
+        .map_err(|_| format!("ohms= takes a number (357.4), not {ohms}"))?;
+    std::thread::sleep(SETTLE);
+    let state = lock(shared);
+    let power = &state.power;
+    let rail_mv = if rail == "5v" { power.vbus_mv() } else { power.supply_mv };
+    let (Some(rail_mv), Some(mean)) = (rail_mv, power.recent_mean_ua()) else {
+        return Err("no reading of the rail or the current yet".into());
+    };
+    current_trim(ohms, rail_mv, mean, power.calibration.zero_ua).map(|ppm| ("current_ppm", ppm))
 }

@@ -2,8 +2,9 @@
 //!
 //! The two senses on ADC1 (doc/specs/proper.md "Power and measurement"): the USB 5 V on D2 (GPIO2, channel 2) through
 //! its 10k/10k divider, and the cell on MTDI (GPIO5, channel 5) through its 220k/220k divider, both read at 12 dB
-//! through IDF's curve-fitting calibration and doubled. Each divider has its trim (crate::settings, `power trim`):
-//! the meter's reading over the ADC's, which the first board's 4 % apart 220k pair needed.
+//! through IDF's curve-fitting calibration and doubled. The dividers' trims (`power trim`: the meter's reading over
+//! these, which the first board's 4 % apart 220k pair needed) are applied by crate::state, where the console changes
+//! them.
 
 use esp_idf_svc::sys;
 
@@ -16,9 +17,6 @@ const CELL: sys::adc_channel_t = sys::adc_channel_t_ADC_CHANNEL_5;
 /// Readings averaged per value.
 const SAMPLES: i32 = 16;
 
-/// A trim's unit: parts per million.
-const PPM: i64 = 1_000_000;
-
 /// The ADC unit and a calibration per channel.
 pub struct Senses {
     /// ADC1.
@@ -27,20 +25,16 @@ pub struct Senses {
     five: sys::adc_cali_handle_t,
     /// The cell channel's calibration.
     cell: sys::adc_cali_handle_t,
-    /// The 5 V divider's trim, ppm.
-    five_ppm: i64,
-    /// The cell divider's trim, ppm.
-    cell_ppm: i64,
 }
 
-// SAFETY: IDF's handles are usable from any task; the UI loop alone reads them.
+// SAFETY: IDF's handles are usable from any task; the power thread alone reads them.
 unsafe impl Send for Senses {}
 
 impl Senses {
-    /// ADC1 set up for both channels, with the dividers' trims (ppm).
+    /// ADC1 set up for both channels.
     ///
     /// Errors: the unit, a channel or a calibration was refused.
-    pub fn new(five_ppm: i64, cell_ppm: i64) -> anyhow::Result<Senses> {
+    pub fn new() -> anyhow::Result<Senses> {
         let unit_config = sys::adc_oneshot_unit_init_cfg_t {
             unit_id: sys::adc_unit_t_ADC_UNIT_1,
             ..Default::default()
@@ -70,8 +64,6 @@ impl Senses {
             unit,
             five: calibration(FIVE)?,
             cell: calibration(CELL)?,
-            five_ppm,
-            cell_ppm,
         })
     }
 
@@ -93,12 +85,11 @@ impl Senses {
         Some(sum / SAMPLES)
     }
 
-    /// The USB 5 V and the cell, mV, each doubled (the dividers halve) and trimmed.
+    /// The USB 5 V and the cell, mV, each doubled (the dividers halve), not trimmed.
     pub fn read(&self) -> (Option<i32>, Option<i32>) {
-        let scaled = |pin_mv: i32, ppm: i64| (i64::from(pin_mv) * 2 * ppm / PPM) as i32;
         (
-            self.pin_mv(FIVE, self.five).map(|pin| scaled(pin, self.five_ppm)),
-            self.pin_mv(CELL, self.cell).map(|pin| scaled(pin, self.cell_ppm)),
+            self.pin_mv(FIVE, self.five).map(|pin| pin * 2),
+            self.pin_mv(CELL, self.cell).map(|pin| pin * 2),
         )
     }
 }

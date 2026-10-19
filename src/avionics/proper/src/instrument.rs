@@ -5,8 +5,9 @@
 //! `i2c_master` driver, as the flight firmware's buses are (the legacy driver linked beside it aborts at boot), clocked
 //! from XTAL_D2: an exact 20 MHz, where the LP domain's default RC clock is uncalibrated.
 //!
-//! An `embedded_hal::i2c::I2c` with the shapes the INA226 driver and the SH1107 use: a write, a read, a write then a
-//! read. The test buses (P4 on) take the flight firmware's bus layer instead, with its wedge rule.
+//! Each part gets its own [`Device`], an `embedded_hal::i2c::I2c` with the shapes the INA226 driver and the SH1107
+//! use (a write, a read, a write then a read), owned by the thread that talks to it. The test buses (P4 on) take the
+//! flight firmware's bus layer instead, with its wedge rule.
 
 use embedded_hal::i2c::{ErrorKind, ErrorType, NoAcknowledgeSource, Operation};
 use esp_idf_svc::sys;
@@ -47,16 +48,11 @@ impl embedded_hal::i2c::Error for BusError {
     }
 }
 
-/// The instrument bus and a device handle per address used.
+/// The instrument bus.
 pub struct Instrument {
     /// The LP I2C bus.
     bus: sys::i2c_master_bus_handle_t,
-    /// One device handle per address, made on its first use.
-    devices: Vec<(u8, sys::i2c_master_dev_handle_t)>,
 }
-
-// SAFETY: IDF's handles are usable from any task; the UI loop alone uses the bus.
-unsafe impl Send for Instrument {}
 
 impl Instrument {
     /// Creates the bus on the LP I2C controller.
@@ -76,17 +72,14 @@ impl Instrument {
         let mut bus: sys::i2c_master_bus_handle_t = core::ptr::null_mut();
         // SAFETY: a filled config and a live output; the bus lives for the program.
         sys::esp!(unsafe { sys::i2c_new_master_bus(&config, &mut bus) })?;
-        Ok(Instrument {
-            bus,
-            devices: Vec::new(),
-        })
+        Ok(Instrument { bus })
     }
 
-    /// The device handle for `address`, made on its first use.
-    fn device(&mut self, address: u8) -> Result<sys::i2c_master_dev_handle_t, BusError> {
-        if let Some(&(_, handle)) = self.devices.iter().find(|(known, _)| *known == address) {
-            return Ok(handle);
-        }
+    /// The part at `address` on the bus, for one thread: the driver takes its bus lock per transfer, so the display
+    /// (the UI loop) and the INA226 (the power thread) share the bus with no lock of ours.
+    ///
+    /// Errors: the driver refused the handle.
+    pub fn device(&self, address: u8) -> anyhow::Result<Device> {
         let config = sys::i2c_device_config_t {
             dev_addr_length: sys::i2c_addr_bit_len_t_I2C_ADDR_BIT_LEN_7,
             device_address: u16::from(address),
@@ -94,25 +87,35 @@ impl Instrument {
             ..Default::default()
         };
         let mut handle: sys::i2c_master_dev_handle_t = core::ptr::null_mut();
-        // SAFETY: a filled config and a live output on the program's bus.
-        match unsafe { sys::i2c_master_bus_add_device(self.bus, &config, &mut handle) } {
-            sys::ESP_OK => {
-                self.devices.push((address, handle));
-                Ok(handle)
-            }
-            code => Err(BusError(code)),
-        }
+        // SAFETY: a filled config and a live output on the program's bus; the handle lives for the program.
+        sys::esp!(unsafe { sys::i2c_master_bus_add_device(self.bus, &config, &mut handle) })?;
+        Ok(Device { address, handle })
     }
 }
 
-impl ErrorType for Instrument {
+/// One part on the instrument bus.
+pub struct Device {
+    /// Its address.
+    address: u8,
+    /// Its driver handle.
+    handle: sys::i2c_master_dev_handle_t,
+}
+
+// SAFETY: IDF's handle is usable from any task; one thread owns each device.
+unsafe impl Send for Device {}
+
+impl ErrorType for Device {
     type Error = BusError;
 }
 
-impl embedded_hal::i2c::I2c for Instrument {
-    /// A write, a read, or a write then a read; any other shape answers `ESP_ERR_NOT_SUPPORTED`.
+impl embedded_hal::i2c::I2c for Device {
+    /// A write, a read, or a write then a read to this device's address; any other shape or address answers
+    /// `ESP_ERR_NOT_SUPPORTED`.
     fn transaction(&mut self, address: u8, operations: &mut [Operation<'_>]) -> Result<(), BusError> {
-        let device = self.device(address)?;
+        if address != self.address {
+            return Err(BusError(sys::ESP_ERR_NOT_SUPPORTED));
+        }
+        let device = self.handle;
         let code = match operations {
             // SAFETY (each): a live handle and buffers valid for the call.
             [Operation::Write(bytes)] => unsafe {

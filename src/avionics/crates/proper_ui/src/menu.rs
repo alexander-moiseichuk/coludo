@@ -5,12 +5,18 @@
 //! checklist (the display follows the console).
 //!
 //! The screen is 16 lines: the top one is the status (the bus, the part's current and supply, the cell when there is
-//! no USB), then the page's title, its body, and at the bottom what a turn, a push and a hold do. The actions and the
-//! known parts arrive with their milestones (P2..P10); until then an action says which milestone brings it.
+//! no USB), then the page's title, its body, and at the bottom what a turn, a push and a hold do. The power action
+//! (P2) has its page, the trace over [`TRACE_LINES`] lines and the figures under it; the other actions and the known
+//! parts arrive with their milestones (P4..P10), and until then an action says which milestone brings it.
+//!
+//! **An ALERT** (the part past its current limit) takes the screen from any page: proper has let every wire float,
+//! and the page says to unplug the part. A push or a hold then opens the bus's checklist afresh, the supply wires
+//! first (doc/specs/proper.md "The wiring checklist").
 
 use crate::input::Event;
+use crate::power::current_text;
 use crate::screen::LINES;
-use crate::wiring::{Bus, Checklist, Colours, milliamps, volts};
+use crate::wiring::{Bus, Checklist, Colours, volts};
 
 /// The actions, in the menu's order, with the milestone that brings each.
 pub const ACTIONS: [(&str, &str); 5] = [
@@ -35,9 +41,19 @@ pub enum Page {
     Wiring,
     /// The action list.
     Actions,
+    /// The power page: the part's current over time and its figures.
+    Power,
     /// An action this firmware does not have yet.
     NotYet,
+    /// The part went past its current limit.
+    Alert,
 }
+
+/// The body lines the power page leaves blank at its top for the trace.
+pub const TRACE_LINES: usize = 6;
+
+/// The power action's index in [`ACTIONS`].
+const POWER_ACTION: usize = 3;
 
 /// The body lines a page has under its title: the screen less the status, title and hint lines.
 const BODY: usize = LINES - 3;
@@ -52,6 +68,8 @@ pub struct Menu {
     part: usize,
     /// The chosen action, an index into [`ACTIONS`].
     action: usize,
+    /// The current limit an ALERT reported, mA.
+    alert_ma: i64,
     /// The chosen bus's checklist.
     checklist: Checklist,
 }
@@ -70,6 +88,7 @@ impl Menu {
             bus: 0,
             part: 0,
             action: 0,
+            alert_ma: 0,
             checklist: Checklist::new(Bus::ALL[0]),
         }
     }
@@ -108,6 +127,12 @@ impl Menu {
         self.action = 0;
     }
 
+    /// The INA226's ALERT: the part went past `limit_ma`; the alert page from whatever page was shown.
+    pub fn alert(&mut self, limit_ma: i64) {
+        self.alert_ma = limit_ma;
+        self.page = Page::Alert;
+    }
+
     /// One event from the controls.
     pub fn handle(&mut self, event: Event) {
         match (self.page, event) {
@@ -124,11 +149,14 @@ impl Menu {
             (Page::Wiring, Event::Back) => self.page = Page::Parts,
             (Page::Wiring, Event::Next | Event::Previous) => {}
             (Page::Actions, Event::Next | Event::Previous) => self.action = step(self.action, ACTIONS.len(), event),
+            (Page::Actions, Event::Select) if self.action == POWER_ACTION => self.page = Page::Power,
             (Page::Actions, Event::Select) => self.page = Page::NotYet,
             // back to a fresh list: the part may have been replugged meanwhile
             (Page::Actions, Event::Back) => self.open_checklist(),
-            (Page::NotYet, Event::Select | Event::Back) => self.page = Page::Actions,
-            (Page::NotYet, Event::Next | Event::Previous) => {}
+            (Page::NotYet | Page::Power, Event::Select | Event::Back) => self.page = Page::Actions,
+            (Page::NotYet | Page::Power, Event::Next | Event::Previous) => {}
+            (Page::Alert, Event::Select | Event::Back) => self.open_checklist(),
+            (Page::Alert, Event::Next | Event::Previous) => {}
         }
     }
 
@@ -138,8 +166,9 @@ impl Menu {
         self.page = Page::Wiring;
     }
 
-    /// The page's title, body lines (at most [`LINES`] - 3) and the body line shown selected, if any.
-    pub fn body(&self, colours: &Colours) -> (String, Vec<String>, Option<usize>) {
+    /// The page's title, body lines (at most [`LINES`] - 3) and the body line shown selected, if any. `power` is the
+    /// power page's figure lines (crate::power::page_lines), shown under the trace's blank lines.
+    pub fn body(&self, colours: &Colours, power: &[String]) -> (String, Vec<String>, Option<usize>) {
         let bus = self.bus().label();
         match self.page {
             Page::Buses => (
@@ -168,6 +197,23 @@ impl Menu {
                 ACTIONS.iter().map(|(action, _)| action.to_string()).collect(),
                 Some(self.action),
             ),
+            Page::Power => {
+                let mut lines = vec![String::new(); TRACE_LINES];
+                lines.extend(power.iter().cloned());
+                lines.truncate(BODY);
+                (format!("{bus} power"), lines, None)
+            }
+            Page::Alert => (
+                "ALERT".into(),
+                vec![
+                    format!("over {}mA: cut off", self.alert_ma),
+                    "every wire floats".into(),
+                    String::new(),
+                    "unplug the part,".into(),
+                    "then push".into(),
+                ],
+                None,
+            ),
             Page::NotYet => {
                 let (action, milestone) = ACTIONS[self.action];
                 (
@@ -189,7 +235,8 @@ impl Menu {
             Page::Buses => "turn:pick push:select",
             Page::Parts | Page::Actions => "turn:pick push:ok hold:bk",
             Page::Wiring => "push:confirm hold:back",
-            Page::NotYet => "push/hold: back",
+            Page::NotYet | Page::Power => "push/hold: back",
+            Page::Alert => "push: wiring again",
         }
     }
 }
@@ -207,7 +254,7 @@ fn step(index: usize, count: usize, event: Event) -> usize {
 /// runs on it (no USB): `I2C  1.8mA 3.29V`, `SERVO 150mA 5.02V`, `I2C 0.12mA 3.29V B3.62V`. A reading not had yet
 /// shows as `--`.
 pub fn status_line(bus: Bus, current_ua: Option<i32>, supply_mv: Option<i32>, cell_mv: Option<i32>) -> String {
-    let current = current_ua.map_or("--".into(), milliamps);
+    let current = current_ua.map_or("--".into(), current_text);
     let supply = supply_mv.map_or("--".into(), volts);
     let mut line = format!("{:<5} {current} {supply}", bus.label());
     if let Some(cell) = cell_mv {
@@ -255,7 +302,7 @@ mod tests {
         menu.handle(Event::Next);
         menu.handle(Event::Select);
         assert_eq!(menu.page(), Page::NotYet);
-        assert_eq!(menu.body(&Colours::default()).0, "I2C validate");
+        assert_eq!(menu.body(&Colours::default(), &[]).0, "I2C validate");
         for page in [Page::Actions, Page::Wiring, Page::Parts, Page::Buses, Page::Buses] {
             menu.handle(Event::Back);
             assert_eq!(menu.page(), page);
@@ -301,7 +348,11 @@ mod tests {
         menu.handle(Event::Back);
         menu.handle(Event::Back);
         assert_eq!(menu.page(), Page::Buses);
-        assert_eq!(menu.body(&Colours::default()).2, Some(4), "SERVO stays highlighted");
+        assert_eq!(
+            menu.body(&Colours::default(), &[]).2,
+            Some(4),
+            "SERVO stays highlighted"
+        );
     }
 
     #[test]
@@ -319,7 +370,7 @@ mod tests {
                 menu.handle(*event);
             }
             pages.push(menu.page());
-            let (title, lines, selected) = menu.body(&Colours::default());
+            let (title, lines, selected) = menu.body(&Colours::default(), &[]);
             assert!(title.chars().count() <= COLUMNS, "{title}");
             assert!(lines.len() <= LINES - 3, "{lines:?}");
             assert!(lines.iter().all(|line| line.chars().count() <= COLUMNS), "{lines:?}");
@@ -332,7 +383,7 @@ mod tests {
         );
         // the longest checklist (I2C, AUTO, PINS: 8 wires) with its footer
         menu.choose_bus(Bus::Pins);
-        assert_eq!(menu.body(&Colours::default()).1.len(), 10);
+        assert_eq!(menu.body(&Colours::default(), &[]).1.len(), 10);
     }
 
     #[test]
@@ -340,14 +391,64 @@ mod tests {
         let mut menu = Menu::new();
         menu.choose_bus(Bus::Pins);
         assert_eq!(
-            menu.body(&Colours::default()).1.last().map(String::as_str),
+            menu.body(&Colours::default(), &[]).1.last().map(String::as_str),
             Some("push: confirm all")
         );
         menu.checklist_mut().observe(300, 3300);
         assert_eq!(
-            menu.body(&Colours::default()).1.last().map(String::as_str),
+            menu.body(&Colours::default(), &[]).1.last().map(String::as_str),
             Some("all proven: push=run")
         );
+    }
+
+    #[test]
+    fn the_power_action_opens_its_page_with_room_for_the_trace() {
+        let mut menu = after(&[Event::Next, Event::Select, Event::Select, Event::Select]);
+        assert_eq!(menu.page(), Page::Actions);
+        for _ in 0..POWER_ACTION {
+            menu.handle(Event::Next);
+        }
+        menu.handle(Event::Select);
+        assert_eq!(menu.page(), Page::Power);
+        let figures = ["now 9.2mA 3.29V 30.2mW".to_string(), "limit 150mA alerts 0".to_string()];
+        let (title, lines, selected) = menu.body(&Colours::default(), &figures);
+        assert_eq!(title, "I2C power");
+        assert_eq!(selected, None);
+        assert!(lines[..TRACE_LINES].iter().all(String::is_empty), "the trace's lines");
+        assert_eq!(lines[TRACE_LINES..], figures);
+        assert!(lines.len() <= LINES - 3);
+        menu.handle(Event::Next);
+        assert_eq!(menu.page(), Page::Power, "a turn changes nothing");
+        menu.handle(Event::Back);
+        assert_eq!(menu.page(), Page::Actions);
+    }
+
+    #[test]
+    fn an_alert_takes_any_page_and_a_push_opens_the_checklist_afresh() {
+        for events in [
+            &[][..],
+            &[Event::Select, Event::Select],
+            &[Event::Select, Event::Select, Event::Select],
+        ] {
+            let mut menu = after(events);
+            menu.checklist_mut().observe(5_000, 3300);
+            menu.alert(5);
+            assert_eq!(menu.page(), Page::Alert);
+            let (title, lines, _) = menu.body(&Colours::default(), &[]);
+            assert_eq!(title, "ALERT");
+            assert_eq!(lines[0], "over 5mA: cut off");
+            assert!(lines.iter().all(|line| line.chars().count() <= COLUMNS));
+            // NEGATIVE: a turn does not leave the alert
+            menu.handle(Event::Next);
+            assert_eq!(menu.page(), Page::Alert);
+            menu.handle(Event::Select);
+            assert_eq!(menu.page(), Page::Wiring);
+            assert!(
+                menu.checklist()
+                    .entries()
+                    .all(|(_, state)| *state == crate::wiring::State::Unproven)
+            );
+        }
     }
 
     #[test]
@@ -362,5 +463,10 @@ mod tests {
         assert!(battery.chars().count() <= COLUMNS);
         // NEGATIVE: no reading yet is shown as such, never as 0
         assert_eq!(status_line(Bus::Auto, None, None, None), "AUTO  -- --");
+        // NEGATIVE: under the resolution is not a number
+        assert_eq!(
+            status_line(Bus::Pins, Some(14), Some(3286), None),
+            "PINS  <0.10mA 3.29V"
+        );
     }
 }
