@@ -92,13 +92,17 @@ pub fn identify<B: I2c>(bus: &mut B, delay: &mut impl DelayNs, address: u8) -> I
                 None => silent(),
             }
         }
-        // the INA226's straps to GND or VS (to SDA or SCL it reaches 0x42 and 0x46, the u-blox's and the BMP581's)
+        // the INA226's straps to GND or VS (to SDA or SCL it reaches 0x42 and 0x46, the u-blox's and the BMP581's), the
+        // INA3221's A0 to GND or VS (the same maker id, its own die)
         0x40 | 0x41 | 0x44 | 0x45 => {
             let maker = read(bus, address, &[0xFE], 2).map(|word| u16::from_be_bytes([word[0], word[1]]));
             let die = read(bus, address, &[0xFF], 2).map(|word| u16::from_be_bytes([word[0], word[1]]));
             match (maker, die) {
                 (Some(0x5449), Some(die)) if die & 0xFFF0 == 0x2260 => {
                     Identity::known(address, "ina226", format!("ti, die {die:04x}"))
+                }
+                (Some(0x5449), Some(0x3220)) if address <= 0x41 => {
+                    Identity::known(address, "ina3221", "ti, die 3220".into())
                 }
                 (Some(maker), Some(die)) => Identity::unknown(address, format!("maker {maker:04x} die {die:04x}")),
                 _ => silent(),
@@ -548,11 +552,20 @@ mod tests {
         mock.expect_write_read(0x40, &[0xFE], &[0x54, 0x49])
             .expect_write_read(0x40, &[0xFF], &[0x22, 0x61]);
         assert_eq!(identified(&mock, 0x40).part, Some("ina226"), "either die revision");
-        // NEGATIVE: another TI part shares the maker id
+        // the INA3221 shares the maker id and its A0 straps, on its own die
         let mock = MockBus::new();
         mock.expect_write_read(0x41, &[0xFE], &[0x54, 0x49])
             .expect_write_read(0x41, &[0xFF], &[0x32, 0x20]);
-        assert_eq!(identified(&mock, 0x41).part, None);
+        assert_eq!(identified(&mock, 0x41).part, Some("ina3221"));
+        // NEGATIVE: another TI die (an INA228's); the INA3221's die at an address its straps never reach
+        let mock = MockBus::new();
+        mock.expect_write_read(0x40, &[0xFE], &[0x54, 0x49])
+            .expect_write_read(0x40, &[0xFF], &[0x22, 0x81]);
+        assert_eq!(identified(&mock, 0x40).part, None);
+        let mock = MockBus::new();
+        mock.expect_write_read(0x44, &[0xFE], &[0x54, 0x49])
+            .expect_write_read(0x44, &[0xFF], &[0x32, 0x20]);
+        assert_eq!(identified(&mock, 0x44).part, None);
     }
 
     #[test]

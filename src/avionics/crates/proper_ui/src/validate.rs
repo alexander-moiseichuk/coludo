@@ -25,6 +25,7 @@ use drivers::device::{Device, Fault};
 use drivers::freshness::Change;
 use drivers::icp10111::{self, Icp10111};
 use drivers::ina226::{self, Ina226};
+use drivers::ina3221::{self, Ina3221};
 use drivers::lsm6dso32::{self, Interface, Lsm6dso32, OverI2c, OverSpi};
 use embedded_hal::delay::DelayNs;
 use embedded_hal::digital::{ErrorKind, ErrorType, InputPin};
@@ -32,7 +33,7 @@ use embedded_hal::i2c::I2c;
 use embedded_hal::spi::SpiDevice;
 
 /// The parts validate and tune run on I2C, by the probe's names.
-pub const PARTS: [&str; 8] = [
+pub const PARTS: [&str; 9] = [
     "bmi323",
     "bmm350",
     "bmp280",
@@ -40,6 +41,7 @@ pub const PARTS: [&str; 8] = [
     "bno055",
     "icp10111",
     "ina226",
+    "ina3221",
     "lsm6dso32",
 ];
 
@@ -90,12 +92,16 @@ pub const TRACE_FULL: i32 = 1000;
 /// A run is marginal past one torn pair in this many reads.
 const READS_PER_TORN: u32 = 10;
 
-/// An INA226's bus voltage under this reads VBS unwired, mV: no supply check then.
+/// An INA226's bus voltage (an INA3221's channel 1) under this reads it unwired, mV: no supply check then.
 const VBUS_OPEN_MV: i32 = 100;
 
 /// How far an INA226's bus voltage may sit from proper's own reading of the same 3.3 V, mV: both parts' worst gain
 /// (0.1 %) and offset (7.5 mV) errors at 3.3 V, ~22 mV, rounded up.
 const VBUS_TOLERANCE_MV: i32 = 25;
+
+/// How far an INA3221's channel 1 bus voltage may sit from proper's own reading, mV: its 8 mV step, its worst gain
+/// (0.25 %) and offset (8 mV) errors at 3.3 V and proper's INA226's, ~35 mV, rounded up.
+const CHANNEL_TOLERANCE_MV: i32 = 40;
 
 /// What proper offers a part's self-test besides its bus: wire 8 (INT, ALERT) and the 3.3 V it measures itself.
 pub trait Bench {
@@ -348,6 +354,39 @@ fn ina226_self_test<B: I2c>(
     }
 }
 
+/// The INA3221's self-test: its registers ([`ina3221::Ina3221::self_test`]), its CRITICAL line on wire 8
+/// ([`ina3221::Ina3221::critical_test`], channel 1's limit at its top again after), then channel 1's bus voltage
+/// against proper's own 3.3 V reading when its IN- is wired to it (an open channel reads ~0 and is only told).
+fn ina3221_self_test<B: I2c>(
+    part: &mut Ina3221,
+    bus: &mut B,
+    delay: &mut dyn DelayNs,
+    bench: &mut dyn Bench,
+) -> Result<String, String> {
+    let registers = part.self_test(bus).map_err(|fault| fault.to_string())?;
+    let mut failed = registers.failures();
+    let critical = part
+        .critical_test(bus, delay, &mut Line(bench))
+        .map_err(|fault| format!("critical: {fault}"))?;
+    failed.extend(critical.failures());
+    let [first, ..] = part.read(bus).map_err(|fault| fault.to_string())?;
+    let bus_mv = first.bus_mv;
+    let supply = match bench.supply_mv() {
+        _ if bus_mv < VBUS_OPEN_MV => format!("ch1 open ({bus_mv} mV)"),
+        Some(supply) if (bus_mv - supply).abs() > CHANNEL_TOLERANCE_MV => {
+            failed.push(format!("ch1 {bus_mv} vs {supply} mV"));
+            String::new()
+        }
+        Some(supply) => format!("ch1 {bus_mv}, proper {supply}"),
+        None => format!("ch1 {bus_mv} mV"),
+    };
+    if failed.is_empty() {
+        Ok(format!("ti, die 3220\nconfig read back\ncritical line ok\n{supply}"))
+    } else {
+        Err(failed.join(", "))
+    }
+}
+
 /// An IMU's fresh sample kept: the last line and the live view's axes, and when it came.
 fn imu_seen(seen: &mut Seen, accel: [f32; 3], rate: [f32; 3], now_us: u64) {
     let [x, y, z] = accel;
@@ -420,6 +459,8 @@ enum Driver {
     Bmm350(Bmm350),
     /// An INA226 with the fleet's settings (TMS-8: 10 mOhm, 5 A full scale, the trip at 3 A on a wired ALERT).
     Ina226(Ina226),
+    /// An INA3221 on the module's 0.1 Ohm shunts (Coludo 2.0's servo currents; no fleet settings yet).
+    Ina3221(Ina3221),
 }
 
 /// A part on its flight driver, and its last good reading.
@@ -451,6 +492,7 @@ impl Part {
                 scaling_is_integer: true,
                 alert_ma: Some(ina226::DEFAULT_ALERT_MA),
             })),
+            "ina3221" => Driver::Ina3221(Ina3221::new(address, ina3221::DEFAULT_SHUNT_MOHMS)),
             _ => return None,
         };
         Some(Part {
@@ -471,6 +513,7 @@ impl Part {
             "bmp581" => Some(bmp581::ADDRESS),
             "bmm350" => Some(bmm350::ADDRESS),
             "ina226" => Some(ina226::ADDRESS),
+            "ina3221" => Some(ina3221::ADDRESS),
             _ => None,
         }
     }
@@ -486,6 +529,7 @@ impl Part {
             Driver::Bmp581(_) => "bmp581",
             Driver::Bmm350(_) => "bmm350",
             Driver::Ina226(_) => "ina226",
+            Driver::Ina3221(_) => "ina3221",
         }
     }
 
@@ -513,7 +557,8 @@ impl Part {
             }
             Driver::Bno055(_) => bno055::DEFAULT_PERIOD_MS,
             Driver::Bmm350(_) => bmm350::POLL_PERIOD_MS,
-            Driver::Ina226(_) => ina226::DEFAULT_PERIOD_MS,
+            // the INA3221 has no firmware glue yet: the power monitor's period
+            Driver::Ina226(_) | Driver::Ina3221(_) => ina226::DEFAULT_PERIOD_MS,
         }
     }
 
@@ -530,6 +575,7 @@ impl Part {
             Driver::Bmp581(part) => part.setup(bus, delay),
             Driver::Bmm350(part) => part.setup(bus, delay),
             Driver::Ina226(part) => part.setup(bus, delay),
+            Driver::Ina3221(part) => part.setup(bus, delay),
         };
         outcome.map_err(|fault| fault.to_string())
     }
@@ -620,6 +666,7 @@ impl Part {
                 }
             }
             Driver::Ina226(part) => ina226_self_test(part, bus, delay, bench),
+            Driver::Ina3221(part) => ina3221_self_test(part, bus, delay, bench),
         }
     }
 
@@ -640,6 +687,13 @@ impl Part {
             Driver::Bmp581(part) => (part.identity(bus).map_err(|_| ()), bmp581::IDENTITY),
             Driver::Bmm350(part) => (part.identity(bus).map_err(|_| ()), bmm350::IDENTITY),
             Driver::Ina226(part) => {
+                return match part.identify(bus) {
+                    Ok(()) => "id",
+                    Err(Fault::Identity { .. }) => "identity",
+                    Err(_) => "bus",
+                };
+            }
+            Driver::Ina3221(part) => {
                 return match part.identify(bus) {
                     Ok(()) => "id",
                     Err(Fault::Identity { .. }) => "identity",
@@ -752,6 +806,20 @@ impl Part {
                         format!("current {current_ma} mA"),
                         format!("power {power_mw} mW"),
                     ];
+                    "ok"
+                }
+                Err(_) => "bus",
+            },
+            Driver::Ina3221(part) => match part.read(bus) {
+                Ok(channels) => {
+                    let [first, ..] = channels;
+                    self.seen.last = Some(format!("ch1 {} mV {} mA", first.bus_mv, first.current_ma));
+                    self.seen.view = vec!["ch  bus mV  current mA".into()];
+                    self.seen
+                        .view
+                        .extend(channels.iter().enumerate().map(|(index, channel)| {
+                            format!("{} {:>7} {:>11}", index + 1, channel.bus_mv, channel.current_ma)
+                        }));
                     "ok"
                 }
                 Err(_) => "bus",
@@ -1900,5 +1968,85 @@ mod tests {
         mock.done();
         assert_eq!(validation.verdict, Verdict::Pass);
         assert!(validation.lines.contains(&"vbus open (5 mV)".to_string()));
+    }
+
+    /// The INA3221's validate on the mock, setup through its first read: the line answering `levels` (idle, forced,
+    /// released), channel 1's bus voltage register `bus_voltage`.
+    fn ina3221_script(mock: &MockBus, levels: [bool; 3], bus_voltage: u16) {
+        mock.expect_write_read(0x40, &[0xFF], &[0x32, 0x20])
+            .expect_write(0x40, &[0x00, 0x73, 0x27])
+            .expect_write_read(0x40, &[0xFE], &[0x54, 0x49])
+            .expect_write_read(0x40, &[0xFF], &[0x32, 0x20])
+            .expect_write_read(0x40, &[0x00], &[0x73, 0x27])
+            .expect_write_read(0x40, &[0x0F], &[0x00, 0x02])
+            .expect_level(levels[0])
+            .expect_write(0x40, &[0x07, 0x80, 0x00])
+            .expect_delay_ms(60)
+            .expect_level(levels[1])
+            .expect_write(0x40, &[0x07, 0x7F, 0xF8])
+            .expect_delay_ms(60)
+            .expect_write_read(0x40, &[0x0F], &[0x02, 0x02])
+            .expect_level(levels[2])
+            .expect_write(0x40, &[0x07, 0x7F, 0xF8]);
+        ina3221_read(mock, bus_voltage);
+    }
+
+    /// One INA3221 read on the mock: each channel's shunt, then bus; channel 1's bus `bus_voltage`, the rest 0.
+    fn ina3221_read(mock: &MockBus, bus_voltage: u16) {
+        for (index, (shunt, bus)) in [(0x01u8, 0x02u8), (0x03, 0x04), (0x05, 0x06)].into_iter().enumerate() {
+            let word = if index == 0 { bus_voltage } else { 0 };
+            mock.expect_write_read(0x40, &[shunt], &[0x00, 0x00])
+                .expect_write_read(0x40, &[bus], &word.to_be_bytes());
+        }
+    }
+
+    #[test]
+    fn an_ina3221_passes_on_its_registers_its_critical_line_and_channel_one_s_supply() {
+        let mock = MockBus::new();
+        // 0x0CD8 >> 3 = 411 steps of 8 mV: 3288 mV, against proper's 3290
+        ina3221_script(&mock, [true, false, true], 0x0CD8);
+        ina3221_read(&mock, 0x0CD8);
+        let mut part = Part::new("ina3221", 0x40).unwrap();
+        let mut bench = MockBench {
+            pin: mock.pin(),
+            supply_mv: Some(3290),
+        };
+        let validation = validate(
+            &mut part,
+            &mut mock.clone(),
+            &mut mock.delay(),
+            &mut clock(),
+            &mut bench,
+            1,
+        );
+        mock.done();
+        assert_eq!(validation.verdict, Verdict::Pass, "{:?}", validation.lines);
+        assert!(validation.lines.contains(&"critical line ok".to_string()));
+        assert!(validation.lines.contains(&"ch1 3288, proper 3290".to_string()));
+        assert_eq!(validation.detail, "ok 1; ch1 3288 mV 0 mA");
+        assert!(validation.lines.iter().all(|line| line.len() <= crate::screen::COLUMNS));
+        // NEGATIVE: the CRITICAL line never low, channel 1 at 3000 mV against proper's 3290
+        let mock = MockBus::new();
+        ina3221_script(&mock, [true, true, true], 0x0BB8);
+        ina3221_read(&mock, 0x0BB8);
+        let mut part = Part::new("ina3221", 0x40).unwrap();
+        let mut bench = MockBench {
+            pin: mock.pin(),
+            supply_mv: Some(3290),
+        };
+        let validation = validate(
+            &mut part,
+            &mut mock.clone(),
+            &mut mock.delay(),
+            &mut clock(),
+            &mut bench,
+            1,
+        );
+        mock.done();
+        assert_eq!(validation.verdict, Verdict::Reject);
+        assert_eq!(
+            validation.reasons,
+            ["self-test: critical never low (wired?), ch1 3000 vs 3290 mV"]
+        );
     }
 }
