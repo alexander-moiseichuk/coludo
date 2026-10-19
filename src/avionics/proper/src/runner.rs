@@ -88,11 +88,10 @@ fn run(shared: &Shared, test_bus: &Mutex<TestBus>, action: Action) {
             lock(shared).menu.result("spi tune".into(), lines);
         }
         Action::Probe if bus == Bus::Spi => {
-            let probed = locked(test_bus).spi_probe();
-            let lines = match probed {
-                Ok(report) => {
-                    let lines = crate::spi_commands::report(&mut lock(shared), &report);
-                    i2c_commands::say_all(&report.result_lines());
+            let lines = match crate::spi_commands::probe_found(shared, test_bus) {
+                Ok(found) => {
+                    let (lines, results) = crate::spi_commands::report(&mut lock(shared), &found);
+                    i2c_commands::say_all(&results);
                     lines
                 }
                 Err(why) => vec!["the probe failed:".into(), why],

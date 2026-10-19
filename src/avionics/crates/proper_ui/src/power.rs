@@ -273,6 +273,12 @@ impl Meter {
         self.plugged
     }
 
+    /// When the part drawing now was plugged in, ms (None: nothing draws): one plug-in's mark, so a fact learnt about
+    /// the part (an SD card in SPI mode) lasts exactly until its unplug.
+    pub fn plugged_at(&self) -> Option<u32> {
+        self.plugged.then_some(self.plugged_at)
+    }
+
     /// The figures of the present part (or the last one, after its unplug); None before the first.
     pub fn figures(&self) -> Option<Figures> {
         self.figures
@@ -553,5 +559,21 @@ mod tests {
         let lines = page_lines(&meter, Some(4900), 1000, 3);
         assert_eq!(lines.last().map(String::as_str), Some("limit 1000mA alerts 3"));
         assert!(lines.iter().all(|line| line.chars().count() <= COLUMNS), "{lines:?}");
+    }
+
+    #[test]
+    fn a_plug_in_is_marked_until_its_unplug() {
+        let mut meter = Meter::new();
+        assert_eq!(meter.plugged_at(), None);
+        meter.sample(1000, 5000, 3300);
+        assert_eq!(meter.plugged_at(), Some(1000));
+        meter.sample(1100, 5000, 3300);
+        assert_eq!(meter.plugged_at(), Some(1000), "the same plug-in");
+        // NEGATIVE: after the unplug no mark, and the next plug-in has its own
+        meter.sample(1200, 0, 3300);
+        meter.sample(1200 + UNPLUG_MS, 0, 3300);
+        assert_eq!(meter.plugged_at(), None);
+        meter.sample(5000, 5000, 3300);
+        assert_eq!(meter.plugged_at(), Some(5000));
     }
 }

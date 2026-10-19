@@ -26,6 +26,7 @@ mod pin_commands;
 mod pins;
 mod power;
 mod runner;
+mod sd_card;
 mod senses;
 mod settings;
 mod spi_commands;
@@ -182,6 +183,9 @@ fn main() -> anyhow::Result<()> {
     // board's 2.2 kOhm carry the lines): a reminder, not a finding; its errors still show
     // SAFETY: a static NUL-terminated tag.
     unsafe { sys::esp_log_level_set(c"i2c.master".as_ptr(), sys::esp_log_level_t_ESP_LOG_ERROR) };
+    // an SD card's init asks for the SDIO commands first (CMD52, CMD5) and logs each "not supported" an SD card answers
+    // SAFETY: a static NUL-terminated tag.
+    unsafe { sys::esp_log_level_set(c"sdspi_transaction".as_ptr(), sys::esp_log_level_t_ESP_LOG_WARN) };
     wires::float_all()?;
     // SAFETY: the LED's pin, output and high (off); nothing else drives it.
     unsafe {

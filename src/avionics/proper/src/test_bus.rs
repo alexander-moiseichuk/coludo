@@ -154,6 +154,9 @@ pub struct TestBus {
     spi_hz: u32,
     /// The SPI mode (`spi speed`), 0..=3.
     spi_mode: u8,
+    /// The plug-in an SD card answered in ([`proper_ui::power::Meter::plugged_at`]): the card stays in SPI mode
+    /// until its unplug, answering the sensors' id reads with its own bytes, so the probe asks it first.
+    card_plug: Option<u32>,
     /// The clock the port runs at (`i2c speed`), Hz.
     clock_hz: u32,
     /// [`wires::releases`] when the action now running began ([`TestBus::begin`]): a release since stops it.
@@ -174,6 +177,7 @@ impl TestBus {
             spi: None,
             spi_hz: SPI_PROBE_HZ,
             spi_mode: SPI_MODE,
+            card_plug: None,
             clock_hz: PROBE_HZ,
             armed: wires::releases(),
         }
@@ -420,6 +424,36 @@ impl TestBus {
         };
         self.close_spi();
         proper_ui::pins::clock_hz(&levels.ok()?, 12.5).map(|hz| hz as u32)
+    }
+
+    /// The SD card's init on the test wires (crate::sd_card), SPI2 handed over: the I2C port and the test bus's own
+    /// SPI2 go first. A card that answers is remembered for the plug-in `plug`.
+    ///
+    /// Errors: a release since the action began, or no card answered.
+    pub fn sd_identify(&mut self, plug: Option<u32>) -> Result<proper_ui::sd::Card, String> {
+        self.armed()?;
+        self.delete_port();
+        self.close_spi();
+        let card = crate::sd_card::identify()?;
+        self.card_plug = plug;
+        Ok(card)
+    }
+
+    /// Whether an SD card answered in the plug-in `plug` (the part drawing now).
+    pub fn card_seen(&self, plug: Option<u32>) -> bool {
+        plug.is_some() && self.card_plug == plug
+    }
+
+    /// validate's card check (crate::sd_card), SPI2 handed over as for [`TestBus::sd_identify`].
+    ///
+    /// Errors: a release since the action began, no card, no FAT, or a read or write failed.
+    pub fn sd_check(&mut self) -> Result<proper_ui::sd::CardCheck, String> {
+        self.armed()?;
+        self.delete_port();
+        self.close_spi();
+        let checked = crate::sd_card::check();
+        self.armed()?;
+        checked
     }
 
     /// One frame of `bytes` with an RMT receiver on SPI's output line `line` ([`SPI_WATCHED`]): that line's levels

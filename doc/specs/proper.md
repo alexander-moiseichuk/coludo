@@ -550,7 +550,12 @@ Never in probe: the general call, a soft reset, any NVM or configuration save.
    stale 0x00): `8F` -> 0x6C (LSM6DSO32), `D0` -> 0x58 (BMP280), `81` -> 0x50 (BMP581), `80` + a dummy byte -> 0x43
    (BMI323), `80` -> 0xE5 (ADXL375). Every first byte has bit 7 set: a read on every part, never an SD command.
 3. Only if all of them read 0x00 or 0xFF: the SD card in mode 0 (CMD0, CMD8, ACMD41, CMD58, then CID and CSD: the
-   maker, the name, the serial, the capacity).
+   maker, the name, the serial, the capacity), on ESP-IDF's sdspi host with DMA, the C6 recorder's path. An SD command
+   is a register write on a sensor, so it never goes to a part that answered. Two exceptions, both a card already in
+   SPI mode (it stays so until its unplug and answers an id read with its own bytes): a card that answered since this
+   plug-in (the INA226's plug-in mark) is asked first, and a round that reads neither an id nor silence is asked once
+   more (a card left in SPI mode when proper restarted reads silent the second time; any other part answers the same
+   again).
 4. A silent part is classified as the drivers do (`drivers::commons::id_classify`): 0x00 = CS not asserting or
    unpowered, 0xFF = nothing drives MISO.
 5. A replug after (the display asks): BMP280, BMI323 and BMP581 stay in SPI mode until one.
@@ -672,6 +677,13 @@ supply, SDA, SCL: a sleeping part's 1 uA proves nothing by current); 3 of 3 at 1
 (id reads only, the real clock not yet measured: P9). An ICP-10111 from a crashed TMS-7x drew its 0.19 mA plug-in
 blip and never acknowledged: a reject, found before it reached a board, as proper is for. `i2c read` with `expect=`
 matched and refused byte for byte. The flight firmware on the taster after the bus layer's move: the same contract.
+
+**P6, the SD card, 2026-10-19**: on the operator's microSD breakout (3.3 V, CS wire 7) the probe reads "SDABC 14.6
+GiB, maker c4, OEM BT, serial aa000cc4" at 20 MHz and proves the SPI checklist; validate mounts its FAT (never a
+format), writes a 4 MiB test file, syncs it, reads it back with a CRC-32 and removes it: write 671-682 KB/s, read
+1275-1281 KB/s, worst single write 17-79 ms, the CRC equal: pass (proper_ui::sd: a differing read back rejects; under
+300 KB/s or a write stalled past 250 ms is marginal). The card draws ~18 mA idle, up to 56 mA writing. No tune for a
+card yet.
 
 **P6 stage 3, validate and tune over SPI, 2026-10-19**: proper_ui::validate runs a part through a `Runs<B>` trait,
 so the I2C parts and the SPI part (the LSM6DSO32 through the driver's own `OverSpi`) share one validate, one tune step

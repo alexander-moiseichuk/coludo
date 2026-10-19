@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use gcl::{Arguments, Command, Gate, Kind, Parameter, Reach};
 use proper_ui::probe::{SpiReport, matches, pattern};
+use proper_ui::sd::Card;
 use proper_ui::validate::{SPI_PARTS, SPI_STEPS_HZ};
 use proper_ui::wiring::Bus;
 
@@ -96,54 +97,115 @@ pub(crate) fn begin(shared: &Shared, bus: &Mutex<TestBus>) -> Result<(), String>
     Ok(())
 }
 
-/// The SPI probe's report carried into the state: the checklist proven or refuted (when it is the SPI one); the result
-/// page's lines. The caller prints `report.result_lines()` once the state is unlocked.
-pub fn report(state: &mut State, report: &SpiReport) -> Vec<String> {
+/// The SD card's name as validate's `part=` takes it.
+const CARD: &str = "sdcard";
+
+/// What the SPI probe found on CS wire 7: a sensor by its id read, else (every read 0x00 or 0xFF, the spec's step 3)
+/// an SD card, else nothing, with why no card answered.
+pub enum SpiFound {
+    /// A sensor's id read (or a part of nobody's: the report says).
+    Sensor(SpiReport),
+    /// An SD card's init.
+    Card(Card),
+    /// Nothing: the id reads, and why no card answered.
+    Nothing(SpiReport, String),
+}
+
+/// The SPI probe on the test bus: the id reads, then the card when they read nothing. A card that answered since the
+/// part was plugged in is asked first: once initialised it stays in SPI mode until its unplug and answers the id reads
+/// with its own bytes; any other part meets an SD command only after every id read was silent (an SD command is a
+/// register write on a sensor).
+///
+/// Errors: a release since the action began, or the driver refused.
+pub fn probe_found(state: &Shared, bus: &Mutex<TestBus>) -> Result<SpiFound, String> {
+    let plug = lock(state).power.meter.plugged_at();
+    let mut test = test_bus(bus);
+    if test.card_seen(plug)
+        && let Ok(card) = test.sd_identify(plug)
+    {
+        return Ok(SpiFound::Card(card));
+    }
+    let silent = |report: &SpiReport| report.answers.iter().all(|answer| matches!(answer, Some(0x00 | 0xFF)));
+    let mut report = test.spi_probe()?;
+    if report.part.is_none() && !silent(&report) {
+        // a card left in SPI mode by an earlier init (proper restarted under it) answers one round with its own bytes,
+        // the next with silence; a part of nobody's answers the same again, and still meets no SD command
+        report = test.spi_probe()?;
+    }
+    if report.part.is_some() || !silent(&report) {
+        return Ok(SpiFound::Sensor(report));
+    }
+    Ok(match test.sd_identify(plug) {
+        Ok(card) => SpiFound::Card(card),
+        Err(why) => SpiFound::Nothing(report, why),
+    })
+}
+
+/// The SPI probe's finding carried into the state: the checklist proven or refuted (when it is the SPI one); the result
+/// page's lines and the result lines, printed by the caller once the state is unlocked.
+pub fn report(state: &mut State, found: &SpiFound) -> (Vec<String>, Vec<String>) {
+    let (proofs, lines, results) = match found {
+        SpiFound::Sensor(report) => (report.proofs(), report.lines(), report.result_lines()),
+        SpiFound::Card(card) => (Card::proofs(), card.lines(), vec![card.result_line()]),
+        SpiFound::Nothing(report, why) => {
+            let mut lines = report.lines();
+            lines.push("no sd card:".into());
+            lines.push(why.clone());
+            (report.proofs(), lines, report.result_lines())
+        }
+    };
     if state.menu.checklist().bus() == Bus::Spi {
-        for (wire, proof) in report.proofs() {
+        for (wire, proof) in proofs {
             match proof {
                 Ok(evidence) => state.menu.checklist_mut().prove(wire, evidence),
                 Err(hint) => state.menu.checklist_mut().refute(wire, hint),
             }
         }
     }
-    report.lines()
+    (lines, results)
 }
 
-/// `probe` on the SPI bus: the id reads, the checklist, the result line; the console's answer.
+/// `probe` on the SPI bus: the id reads (the card when they read nothing), the checklist, the result line; the
+/// console's answer.
 pub fn probe(state: &Shared, port: &Mutex<TestBus>) -> String {
-    let found = match begin(state, port).and_then(|()| test_bus(port).spi_probe()) {
+    let found = match begin(state, port).and_then(|()| probe_found(state, port)) {
         Ok(found) => found,
         Err(why) => return cc_protocol::build("err", &["refused", &why], &[]),
     };
-    report(&mut lock(state), &found);
-    crate::i2c_commands::say_all(&found.result_lines());
-    let reads: Vec<String> = found
-        .answers
-        .iter()
-        .map(|answer| answer.map_or("failed".to_string(), |byte| format!("{byte:02x}")))
-        .collect();
-    cc_protocol::build(
-        "ok",
-        &["probe"],
-        &[
-            ("bus", "spi"),
-            ("part", found.part.unwrap_or("none")),
-            ("reads", &reads.join(",")),
+    let (_, results) = report(&mut lock(state), &found);
+    crate::i2c_commands::say_all(&results);
+    let figures: Vec<(String, String)> = match &found {
+        SpiFound::Sensor(report) => vec![("part".into(), report.part.unwrap_or("none").into())],
+        SpiFound::Card(card) => vec![
+            ("part".into(), CARD.into()),
+            ("name".into(), card.name.clone()),
+            ("bytes".into(), card.bytes.to_string()),
+            ("khz".into(), card.khz.to_string()),
         ],
-    )
+        SpiFound::Nothing(_, why) => vec![("part".into(), "none".into()), ("card".into(), why.clone())],
+    };
+    let mut pairs: Vec<(&str, &str)> = vec![("bus", "spi")];
+    pairs.extend(figures.iter().map(|(key, value)| (key.as_str(), value.as_str())));
+    cc_protocol::build("ok", &["probe"], &pairs)
 }
 
 /// The SPI part validate and tune run on: `part` when named, else the SPI probe's (its report carried into the state).
 fn target(state: &Shared, bus: &Mutex<TestBus>, part: Option<&str>) -> Result<&'static str, String> {
-    let known = || format!("no spi part with a driver here ({})", SPI_PARTS.join(", "));
+    let known = || format!("no spi part with a driver here ({}, {CARD})", SPI_PARTS.join(", "));
     if let Some(name) = part {
+        if name == CARD {
+            return Ok(CARD);
+        }
         return SPI_PARTS.iter().copied().find(|known| *known == name).ok_or_else(known);
     }
-    let found = test_bus(bus).spi_probe()?;
-    report(&mut lock(state), &found);
-    crate::i2c_commands::say_all(&found.result_lines());
-    found.part.filter(|part| SPI_PARTS.contains(part)).ok_or_else(known)
+    let found = probe_found(state, bus)?;
+    let (_, results) = report(&mut lock(state), &found);
+    crate::i2c_commands::say_all(&results);
+    match found {
+        SpiFound::Card(_) => Ok(CARD),
+        SpiFound::Sensor(report) => report.part.filter(|part| SPI_PARTS.contains(part)).ok_or_else(known),
+        SpiFound::Nothing(..) => Err(known()),
+    }
 }
 
 /// validate on the SPI part ([`target`]): one `result;validate;spi;...` line; the page's lines and the console's
@@ -156,7 +218,11 @@ pub fn validate_part(
     part: Option<&str>,
 ) -> Result<crate::i2c_commands::Ran, String> {
     let name = target(state, bus, part)?;
-    let validation = test_bus(bus).validate_spi(name)?;
+    let validation = if name == CARD {
+        proper_ui::sd::validation(&test_bus(bus).sd_check()?)
+    } else {
+        test_bus(bus).validate_spi(name)?
+    };
     let verdict = validation.verdict.word();
     let why = if validation.reasons.is_empty() {
         validation.detail.clone()
@@ -191,6 +257,9 @@ pub fn tune_part(
         return Err(format!("no spi step from {low_hz} to {high_hz} Hz"));
     }
     let name = target(state, bus, part)?;
+    if name == CARD {
+        return Err("no tune for an sd card yet: validate measures its rate".into());
+    }
     let tuned = test_bus(bus).tune_spi(name, &steps)?;
     for step in &tuned.steps {
         let measured = step.measured_hz.map_or("?".to_string(), |hz| hz.to_string());
