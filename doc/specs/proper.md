@@ -137,6 +137,13 @@ The part runs from the XIAO's own 3V3 and 5V; one INA226 in its ground return me
   current and the 3.3 V. A sagging supply shows on the power page and in the result.
 - **`power zero`** (J1 empty) measures the INA226's own offset (up to 10 uV, 100 uA on R100) and keeps it in NVS;
   every reading after subtracts it.
+- **`power trim`** takes a meter's reading of J1-1 (`vbus_mv=`) or of the cell at BAT+ (`cell_mv=`) and keeps the
+  divider's trim, the meter over the ADC in ppm, in NVS (namespace `proper`, keys `vbus_ppm` and `cell_ppm`; refused
+  past 5 %: a wrong probe point); every reading after is scaled by it. An equal pair halves whatever its value, but
+  two 5 % parts can differ by 4 %, and the ADC adds its own 1-2 %: one factor per board covers both. The first board
+  (2026-10-18): the cell 0.9809 (ADC 3.689 V, meter 3.618 V: R6 and R7 about 4 % apart), the 5 V 0.9974 (5.335 V,
+  meter 5.321 V). The bring-up check (`tools/proper_bringup.py`) reads the same keys, so its trims carry over: the
+  firmware's partition table keeps `nvs` where MicroPython has it.
 - **The ALERT** (latched, on MTMS) trips at the part's limit (`power limit ma=`, default 150; 1000 for a servo): the
   firmware stops driving the part at once (every wire floats, a servo's pulses stop and it goes limp) and the display
   says to unplug it. There is no switch to cut the supply.
@@ -373,6 +380,7 @@ unplug and a replug, sees both in the current, identifies again).
 | `power watch period_ms=<ms> seconds=<s>` | one figures line per period |
 | `power limit ma=<ma>` | the ALERT's threshold (default 150; 1000 for a servo): past it the firmware stops driving the part |
 | `power zero` | with J1 empty: the INA226's own offset, kept in NVS and subtracted from every reading after |
+| `power trim vbus_mv=<mv>` / `cell_mv=<mv>` | a meter's reading of J1-1 or the cell: the divider's trim, kept in NVS (refused past 5 %) |
 
 ### Buses
 

@@ -18,10 +18,18 @@ board needs no screen:
   others are read);
 - the encoder (D3 CLK, D4 DT, D5 SW): turned and pushed while the screen asks, the turns counted in both directions.
 
+The two dividers' trims (a meter's reading over the ADC's, in ppm: the firmware's `power trim`) come from the board's
+NVS, namespace `proper`, keys `vbus_ppm` and `cell_ppm`; none kept reads untrimmed. One is set from the PC with
+
+    mpremote connect /dev/ttyACMn exec "import esp32; n = esp32.NVS('proper'); n.set_i32('cell_ppm', P); n.commit()"
+
+where P = 1e6 x the meter / the untrimmed reading (the first board: cell_ppm 980887, vbus_ppm 997376).
+
 The checks are this file's; the firmware (src/avionics/proper, milestone P1) replaces it.
 """
 import time
 
+import esp32
 import framebuf
 from machine import ADC, I2C, Pin
 
@@ -36,6 +44,7 @@ _WIRES = ((4, 18), (5, 20), (6, 19), (7, 17), (8, 0), (9, 1))  # (J1 pin, GPIO)
 _PULLED_UP = (4, 5, 7)  # J1 pins with a pull-up to 3V3 on the board
 _OLED = 0x3C
 _INA226 = 0x40
+_TRIMS = 'proper'  # the NVS namespace of the dividers' trims
 
 results = []
 
@@ -80,6 +89,14 @@ def volts(pin):
     return sum(adc.read_uv() for _ in range(16)) / 16 / 1e6
 
 
+def trim(key):
+    """A divider's trim from NVS (a meter's reading over the ADC's, in ppm); none kept: 1."""
+    try:
+        return esp32.NVS(_TRIMS).get_i32(key) / 1e6
+    except OSError:
+        return 1.0
+
+
 def main():
     led = Pin(_LED, Pin.OUT, value=0)  # active low: lit while the check runs
     # the instrument bus idles high (the modules' pull-ups): a line low means a short or a missing pull-up
@@ -102,10 +119,12 @@ def main():
         milliamps = shunt * 2.5e-6 / 0.1 * 1000
         verdict('shunt ~0 (no part)', abs(milliamps) < 2.0, '%.2f mA through R100' % milliamps)
     verdict('ALERT not asserted', Pin(_ALERT, Pin.IN, Pin.PULL_UP).value() == 1, 'pad MTMS high')
-    five = volts(_FIVE_SENSE) * 2
-    verdict('5 V sense (D2)', 4.5 < five < 5.5, '%.2f V on J1-1 (D2 reads half)' % five)
-    cell = volts(_BATTERY_SENSE) * 2
-    verdict('battery sense (MTDI)', cell < 0.3 or 3.0 < cell < 4.3, '%.2f V after SW1 (0 with SW1 off)' % cell)
+    five = volts(_FIVE_SENSE) * 2 * trim('vbus_ppm')
+    verdict('5 V sense (D2)', 4.5 < five < 5.5,
+            '%.3f V on J1-1 (D2 reads half; trim %.4f)' % (five, trim('vbus_ppm')))
+    cell = volts(_BATTERY_SENSE) * 2 * trim('cell_ppm')
+    verdict('battery sense (MTDI)', cell < 0.3 or 3.0 < cell < 4.3,
+            '%.3f V after SW1 (0 with SW1 off; trim %.4f)' % (cell, trim('cell_ppm')))
     # the test wires: a pulled-up one, driven low and let go, is high again within microseconds (47 kOhm on a few pF);
     # a floating one stays low (leakage only), so a resistor in series instead of to 3V3 fails here. A free wire reads
     # low against the C6's pull-down.
