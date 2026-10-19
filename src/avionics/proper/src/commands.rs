@@ -235,7 +235,9 @@ fn choose_bus(words: &'static str, bus: Bus, shared: Shared) -> Command {
         "select what the wires are: that bus's wiring checklist, fresh (the display follows)",
         &[],
         Box::new(move |_| {
-            lock(&shared).menu.choose_bus(bus);
+            let mut state = lock(&shared);
+            state.menu.choose_bus(bus);
+            state.settle_bus();
             cc_protocol::build("ok", &["bus", bus.name()], &[])
         }),
     )
@@ -311,6 +313,7 @@ fn ui_press(shared: Shared) -> Command {
             };
             let mut state = lock(&shared);
             state.menu.handle(event);
+            state.settle_bus();
             let page = page_name(state.menu.page());
             cc_protocol::build(
                 "ok",

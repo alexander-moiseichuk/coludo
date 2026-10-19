@@ -436,7 +436,8 @@ The raw transactions, on the selected bus at its current settings:
 | `i2c straps` | the menu's straps: SDO driven low, then high, two scans at each, then floating; wire 6 proven by one pair's two addresses |
 | `i2c watch address=<hex> bytes=<hex> count=<n> reads=<n> period_us=<us>` | a register read many times: how often it changed and the gaps between changes (a part's real conversion cadence) |
 | `spi speed hz=<hz> mode=<0..3>` | the clock and the mode |
-| `spi transfer bytes=<hex>` | one full-duplex transfer under CS: `ok bytes=<the bytes read>` |
+| `spi transfer bytes=<hex> expect=<hex>` | one full-duplex transfer under CS: `ok bytes=<the bytes read>` |
+| `spi watch line=sck\|mosi\|cs bytes=<hex>` | one frame with an RMT receiver on that line (the pad given back to SPI2's own signal): its edges, its clock, the bytes read |
 | `uart speed baud=<n>` | the rate |
 | `uart send bytes=<hex>` or `text=<text>` | send |
 | `uart listen ms=<ms>` | everything received in that time, with its NMEA / UBX / CASIC frames counted |
@@ -671,6 +672,15 @@ supply, SDA, SCL: a sleeping part's 1 uA proves nothing by current); 3 of 3 at 1
 (id reads only, the real clock not yet measured: P9). An ICP-10111 from a crashed TMS-7x drew its 0.19 mA plug-in
 blip and never acknowledged: a reject, found before it reached a board, as proper is for. `i2c read` with `expect=`
 matched and refused byte for byte. The flight firmware on the taster after the bus layer's move: the same contract.
+
+**P6 stages 1-2, 2026-10-19**: SPI2's layer moved into `buses` (the flight firmware's behaviour unchanged: the
+taster's contract after the move is the baseline's, 106 pass); proper's test bus owns the I2C port or SPI2, never both,
+each pad floated after IDF's teardown; `probe` follows the bus. **The LSM6DSO32 on SPI and I2C off one cable**:
+`8f -> 6c` on CS wire 7 at 1 MHz mode 3, the SPI checklist's wires 2-7 proven by it, then 0x6A on I2C, back and forth;
+`spi watch` saw CS low for the frame, SCK at 1.000 MHz idling high, MOSI's 0x80 discards. A trap found on the way: a
+bus change used to release the wires when the UI loop next looked (up to 200 ms later), so a console command right
+after `bus spi` opened SPI2 and had its pads floated under it (all reads 0x00, then I2C deaf the same way); the release
+now happens where the bus changes, once. Stage 3 next: validate and tune over SPI.
 
 **The live view, 2026-10-19**: a push on validate's result opens it (`push:live hold:back`): the probe's parts set up
 on their drivers and read every 200 ms on the runner while the page is shown; each part's name and its read's

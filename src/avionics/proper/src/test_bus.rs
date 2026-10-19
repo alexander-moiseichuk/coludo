@@ -13,10 +13,13 @@
 //! wedge cure drops back to the port's own clock), the port's own clock again after.
 
 use buses::i2c::{I2cError, I2cPort};
+use buses::spi::{SpiBus, SpiError, SpiHandle, SpiLines};
 use embedded_hal::i2c::{ErrorType, I2c, Operation};
+use embedded_hal::spi::SpiDevice;
 use esp_idf_svc::hal::delay::Delay;
 use esp_idf_svc::sys;
 use proper_ui::probe::{Report, both, identify};
+use proper_ui::probe::{SpiReport, identify_spi};
 use proper_ui::validate::{self, Part, Step, Validation, Verdict};
 
 use crate::pins::{Pull, drive_pad, float_pad};
@@ -31,8 +34,31 @@ pub type Straps = (Vec<u8>, Vec<u8>);
 /// The wait after SDO changes level, before its scans (the pad and the part's input settle in microseconds).
 const STRAP_SETTLE: std::time::Duration = std::time::Duration::from_millis(2);
 
+/// SPI on the test wires: SCK wire 5, MOSI wire 4, MISO wire 6 (CS wire 7: [`CS`]).
+const SPI_LINES: SpiLines = SpiLines {
+    sck: 20,
+    mosi: 18,
+    miso: 19,
+};
+
+/// The chip select: wire 7 (the board's 47 kOhm holds it high).
+const CS: u8 = 17;
+
+/// The SPI probe's clock and mode (the spec: 1 MHz, mode 3), and SPI's until `spi speed`.
+pub const SPI_PROBE_HZ: u32 = 1_000_000;
+
+/// The SPI mode until `spi speed`.
+const SPI_MODE: u8 = 3;
+
 /// The I2C controller's SCL output in the C6's GPIO matrix (gpio_sig_map.h `I2CEXT0_SCL_OUT_IDX`).
 const SCL_OUT_SIGNAL: u32 = 45;
+
+/// SPI2's output lines a watch can record: the name, the GPIO, the matrix signal (gpio_sig_map.h FSPICLK_OUT_IDX,
+/// FSPID_OUT_IDX, FSPICS0_OUT_IDX).
+pub const SPI_WATCHED: [(&str, u8, u32); 3] = [("sck", 20, 63), ("mosi", 18, 65), ("cs", 17, 68)];
+
+/// A watched SPI frame: the line's levels (12.5 ns ticks) and the bytes read back.
+pub type Watched = (Vec<(bool, u32)>, Vec<u8>);
 
 /// How long the clock's reception may wait for the round it watches, ms.
 const CLOCK_WAIT_MS: u32 = 50;
@@ -79,6 +105,29 @@ impl I2c for Guarded<'_> {
     }
 }
 
+/// The SPI device as a running action's drivers see it ([`TestBus::spi_device`]): refused at once after a release,
+/// as [`Guarded`] is.
+pub struct GuardedSpi<'a> {
+    /// The device on CS wire 7.
+    handle: &'a mut SpiHandle,
+    /// [`wires::releases`] when the action began.
+    armed: u32,
+}
+
+impl embedded_hal::spi::ErrorType for GuardedSpi<'_> {
+    type Error = SpiError;
+}
+
+impl SpiDevice for GuardedSpi<'_> {
+    /// The device's frame while the wires are the action's; a refusal after a release.
+    fn transaction(&mut self, operations: &mut [embedded_hal::spi::Operation<'_, u8>]) -> Result<(), SpiError> {
+        if wires::releases() != self.armed {
+            return Err(SpiError::Driver(sys::ESP_ERR_INVALID_STATE));
+        }
+        self.handle.transaction(operations)
+    }
+}
+
 /// What a tune found.
 pub struct Tuned {
     /// The verdict.
@@ -91,10 +140,17 @@ pub struct Tuned {
     pub steps: Vec<Step>,
 }
 
-/// The test port and the release it was made after.
+/// The test wires' bus peripherals: the I2C port or SPI2, never both (each takes wires 4 and 5), each with the release
+/// it was made after.
 pub struct TestBus {
     /// The port and [`wires::releases`] when it was made.
     port: Option<(I2cPort, u32)>,
+    /// SPI2 on the test wires, its device on CS wire 7 (made on first use), and the release it was opened after.
+    spi: Option<(SpiBus, Option<SpiHandle>, u32)>,
+    /// The SPI clock (`spi speed`), Hz.
+    spi_hz: u32,
+    /// The SPI mode (`spi speed`), 0..=3.
+    spi_mode: u8,
     /// The clock the port runs at (`i2c speed`), Hz.
     clock_hz: u32,
     /// [`wires::releases`] when the action now running began ([`TestBus::begin`]): a release since stops it.
@@ -112,6 +168,9 @@ impl TestBus {
     pub fn new() -> TestBus {
         TestBus {
             port: None,
+            spi: None,
+            spi_hz: SPI_PROBE_HZ,
+            spi_mode: SPI_MODE,
             clock_hz: PROBE_HZ,
             armed: wires::releases(),
         }
@@ -122,6 +181,7 @@ impl TestBus {
     /// Errors: the driver refused the port.
     pub fn port(&mut self) -> Result<&mut I2cPort, String> {
         self.armed()?;
+        self.close_spi();
         let releases = wires::releases();
         if let Some((_, made)) = &self.port
             && *made != releases
@@ -202,17 +262,117 @@ impl TestBus {
         })
     }
 
-    /// The wires as the action found them; a release since floated them, and the stale port goes.
+    /// The wires as the action found them; a release since floated them, and the stale peripherals go.
     ///
     /// Errors: a release since [`TestBus::begin`].
     fn armed(&mut self) -> Result<(), String> {
         if wires::releases() == self.armed {
             return Ok(());
         }
-        if let Some((stale, _)) = self.port.take() {
-            stale.delete();
-        }
+        self.delete_port();
+        self.close_spi();
         Err("the wires were released (an alert, a bus change): stopped".into())
+    }
+
+    /// The I2C port deleted, its pads floating again (IDF's teardown may leave a pull-up on).
+    fn delete_port(&mut self) {
+        if let Some((port, _)) = self.port.take() {
+            port.delete();
+            let _ = wires::float_all();
+        }
+    }
+
+    /// SPI2 freed, its device first, the pads floating again (`spi_bus_free` resets them with the pull-up on).
+    fn close_spi(&mut self) {
+        if let Some((bus, handle, _)) = self.spi.take() {
+            drop(handle);
+            if let Err(error) = bus.close() {
+                log::warn!("spi :: SPI2 would not close: {error}");
+            }
+            let _ = wires::float_all();
+        }
+    }
+
+    /// The SPI device on CS wire 7 for the running action, SPI2 opened on first use or again after a release (the I2C
+    /// port deleted first), the device at the SPI clock and mode.
+    ///
+    /// Errors: a release since [`TestBus::begin`], or the driver refused.
+    pub fn spi_device(&mut self) -> Result<GuardedSpi<'_>, String> {
+        self.armed()?;
+        self.delete_port();
+        let releases = wires::releases();
+        if self.spi.as_ref().is_some_and(|(_, _, made)| *made != releases) {
+            self.close_spi();
+        }
+        if self.spi.is_none() {
+            let core = sys::esp_intr_cpu_affinity_t_ESP_INTR_CPU_AFFINITY_AUTO;
+            let bus =
+                SpiBus::open(SPI_LINES, self.spi_mode, self.spi_hz, core).map_err(|error| format!("spi2: {error}"))?;
+            self.spi = Some((bus, None, releases));
+        }
+        let armed = self.armed;
+        let Some((bus, handle, _)) = &mut self.spi else {
+            return Err("spi2 is gone".into());
+        };
+        if handle.is_none() {
+            *handle = Some(
+                bus.handle_at(CS, self.spi_hz)
+                    .map_err(|error| format!("cs 7: {error}"))?,
+            );
+        }
+        match handle {
+            Some(handle) => Ok(GuardedSpi { handle, armed }),
+            None => Err("the spi device is gone".into()),
+        }
+    }
+
+    /// One frame of `bytes` with an RMT receiver on SPI's output line `line` ([`SPI_WATCHED`]): that line's levels
+    /// (12.5 ns ticks) and what came back; SPI2 closed after (the receiver's teardown resets the pad).
+    ///
+    /// Errors: no such line, a release since the action began, or a driver refused.
+    pub fn spi_watch(&mut self, line: &str, bytes: &[u8]) -> Result<Watched, String> {
+        let (_, gpio, signal) = SPI_WATCHED
+            .iter()
+            .find(|(name, _, _)| *name == line)
+            .ok_or(format!("no spi line {line}"))?;
+        let mut frame = bytes.to_vec();
+        let mut transferred = Ok(());
+        let levels = {
+            let mut device = self.spi_device()?;
+            crate::pins::receive_around(i32::from(*gpio), *signal, false, CLOCK_WAIT_MS, || {
+                transferred = device
+                    .transfer_in_place(&mut frame)
+                    .map_err(|error| format!("cs 7: {error}"));
+            })
+        };
+        self.close_spi();
+        transferred?;
+        Ok((levels?, frame))
+    }
+
+    /// The SPI clock and mode for the transfers after: SPI2 closed, reopened at them on the next use.
+    pub fn spi_speed(&mut self, clock_hz: u32, mode: u8) {
+        self.spi_hz = clock_hz;
+        self.spi_mode = mode;
+        self.close_spi();
+    }
+
+    /// The SPI probe: the id reads on CS wire 7 (the device's first use discards its 16 stale reads first).
+    ///
+    /// Errors: a release since the action began, or the driver refused.
+    pub fn spi_probe(&mut self) -> Result<SpiReport, String> {
+        Ok(identify_spi(&mut self.spi_device()?))
+    }
+
+    /// One full-duplex frame of `bytes` on CS wire 7: what came back.
+    ///
+    /// Errors: a release since the action began, or the driver refused.
+    pub fn spi_transfer(&mut self, bytes: &[u8]) -> Result<Vec<u8>, String> {
+        let mut frame = bytes.to_vec();
+        self.spi_device()?
+            .transfer_in_place(&mut frame)
+            .map_err(|error| format!("cs 7: {error}"))?;
+        Ok(frame)
     }
 
     /// The addresses that answered two scans.
@@ -327,7 +487,7 @@ impl TestBus {
         let levels = {
             let (port, _) = self.port.as_mut()?;
             let mut bus = Guarded { port, armed };
-            crate::pins::receive_around(i32::from(SCL), SCL_OUT_SIGNAL, CLOCK_WAIT_MS, || {
+            crate::pins::receive_around(i32::from(SCL), SCL_OUT_SIGNAL, true, CLOCK_WAIT_MS, || {
                 validate::step(part, &mut bus, &mut now_us, 1);
             })
         };

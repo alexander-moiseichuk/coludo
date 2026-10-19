@@ -416,9 +416,12 @@ pub fn register(shared: &Shared, bus: &Arc<Mutex<TestBus>>) {
     let (state, port) = (shared.clone(), bus.clone());
     commands.push(command(
         "probe",
-        "the lines, two scans and each address identified; the checklist proven; result lines printed",
+        "i2c: the lines, two scans and each address identified; spi: the id reads on cs 7; the checklist proven",
         &[],
         Box::new(move |_| {
+            if lock(&state).menu.bus() == Bus::Spi {
+                return crate::spi_commands::probe(&state, &port);
+            }
             let found = match begin(&state, &port).and_then(|()| test_bus(&port).probe()) {
                 Ok(found) => found,
                 Err(why) => return cc_protocol::build("err", &["refused", &why], &[]),

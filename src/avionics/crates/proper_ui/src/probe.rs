@@ -11,10 +11,14 @@
 //!   way, since the 16-bit read writes 0x0F into a BNO055's register 0x01.
 //! - **Read-only**: nothing here resets, saves or reconfigures a part; the SDP810's stop (it may be streaming) is the
 //!   only command, and the spec allows it.
+//! - **SPI** (doc/specs/proper.md "SPI" step 2): the sensors' id reads on the one chip select, each first byte with
+//!   bit 7 set (a read on every part, never an SD command); a silent bus classified as the drivers do (0x00: CS not
+//!   asserting or unpowered; 0xFF: nothing drives MISO).
 
 use drivers::commons::sensirion_crc8;
 use embedded_hal::delay::DelayNs;
 use embedded_hal::i2c::I2c;
+use embedded_hal::spi::SpiDevice;
 
 /// What answered at an address.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -279,6 +283,140 @@ impl Report {
             (4, Ok(ack.clone())),
             (5, Ok(ack)),
         ]
+    }
+}
+
+/// One SPI id read: the frame sent, the answer's place in it, the identity it reads on its part.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SpiId {
+    /// The frame: the register with the read bit, then the dummy and data bytes clocked in.
+    pub frame: &'static [u8],
+    /// The answer byte's index in the frame.
+    pub at: usize,
+    /// The identity the part answers.
+    pub identity: u8,
+    /// The part.
+    pub part: &'static str,
+}
+
+/// The spec's SPI id reads, in its order: WHO_AM_I, CHIP_ID, CHIP_ID, CHIP_ID after its dummy byte, DEVID.
+pub const SPI_IDS: [SpiId; 5] = [
+    SpiId {
+        frame: &[0x8F, 0x00],
+        at: 1,
+        identity: 0x6C,
+        part: "lsm6dso32",
+    },
+    SpiId {
+        frame: &[0xD0, 0x00],
+        at: 1,
+        identity: 0x58,
+        part: "bmp280",
+    },
+    SpiId {
+        frame: &[0x81, 0x00],
+        at: 1,
+        identity: 0x50,
+        part: "bmp581",
+    },
+    SpiId {
+        frame: &[0x80, 0x00, 0x00],
+        at: 2,
+        identity: 0x43,
+        part: "bmi323",
+    },
+    SpiId {
+        frame: &[0x80, 0x00],
+        at: 1,
+        identity: 0xE5,
+        part: "adxl375",
+    },
+];
+
+/// What the SPI probe found on the chip select.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SpiReport {
+    /// Each id read's answer, in [`SPI_IDS`]' order (None: the transfer failed).
+    pub answers: Vec<Option<u8>>,
+    /// The part whose id read answered its identity.
+    pub part: Option<&'static str>,
+}
+
+/// The SPI id reads on `device` (its chip select, mode and clock as the caller made them).
+pub fn identify_spi<D: SpiDevice>(device: &mut D) -> SpiReport {
+    let answers: Vec<Option<u8>> = SPI_IDS
+        .iter()
+        .map(|id| {
+            let mut frame = [0u8; 3];
+            let frame = &mut frame[..id.frame.len()];
+            frame.copy_from_slice(id.frame);
+            device.transfer_in_place(frame).ok().map(|()| frame[id.at])
+        })
+        .collect();
+    let part = SPI_IDS
+        .iter()
+        .zip(&answers)
+        .find(|(id, answer)| **answer == Some(id.identity))
+        .map(|(id, _)| id.part);
+    SpiReport { answers, part }
+}
+
+impl SpiReport {
+    /// A bus where every read answered the same idle byte, as the drivers name it.
+    fn silence(&self) -> Option<(u8, &'static str)> {
+        let first = (*self.answers.first()?)?;
+        if !self.answers.iter().all(|answer| *answer == Some(first)) {
+            return None;
+        }
+        match first {
+            0x00 => Some((7, "00: cs not asserting, or unpowered")),
+            0xFF => Some((6, "ff: nothing drives miso")),
+            _ => None,
+        }
+    }
+
+    /// Each read as `8f -> 6c`.
+    fn reads(&self) -> Vec<String> {
+        SPI_IDS
+            .iter()
+            .zip(&self.answers)
+            .map(|(id, answer)| {
+                let answer = answer.map_or("failed".to_string(), |byte| format!("{byte:02x}"));
+                format!("{:02x} -> {answer}", id.frame[0])
+            })
+            .collect()
+    }
+
+    /// The result page's lines.
+    pub fn lines(&self) -> Vec<String> {
+        let mut lines = match (self.part, self.silence()) {
+            (Some(part), _) => vec![format!("cs 7 {part}")],
+            (None, Some((_, why))) => vec!["nothing answered:".into(), why.into()],
+            (None, None) => vec!["no part of ours".into()],
+        };
+        lines.extend(self.reads().into_iter().map(|read| format!("  {read}")));
+        lines
+    }
+
+    /// The result line (crate::probe's `result;...` shape, the chip select for the address).
+    pub fn result_lines(&self) -> Vec<String> {
+        let reads = self.reads().join(", ");
+        vec![match (self.part, self.silence()) {
+            (Some(part), _) => format!("result;probe;spi;{part};cs7;pass;{reads}"),
+            (None, Some((_, why))) => format!("result;probe;spi;;cs7;none;{why}"),
+            (None, None) => format!("result;probe;spi;;cs7;unknown;{reads}"),
+        }]
+    }
+
+    /// What the probe proves of the SPI checklist: a part's identity read proves its supply and all four bus wires;
+    /// an idle 0x00 refutes CS (wire 7), an idle 0xFF MISO (wire 6).
+    pub fn proofs(&self) -> Vec<(u8, Result<String, String>)> {
+        if let Some(part) = self.part {
+            let evidence = format!("{part} id");
+            return [2, 3, 4, 5, 6, 7].map(|wire| (wire, Ok(evidence.clone()))).to_vec();
+        }
+        self.silence()
+            .map_or(Vec::new(), |(wire, why)| vec![(wire, Err(why.to_string()))])
     }
 }
 
@@ -601,5 +739,74 @@ mod tests {
         assert!(pattern("6").is_err());
         assert!(pattern("zz").is_err());
         assert!(pattern("").is_err());
+    }
+
+    /// A scripted SPI part: the byte it answers at each read's answer place, by the read's first byte.
+    struct SpiPart(Vec<(u8, u8)>);
+
+    impl embedded_hal::spi::ErrorType for SpiPart {
+        type Error = core::convert::Infallible;
+    }
+
+    impl embedded_hal::spi::SpiDevice for SpiPart {
+        fn transaction(&mut self, operations: &mut [embedded_hal::spi::Operation<'_, u8>]) -> Result<(), Self::Error> {
+            for operation in operations {
+                if let embedded_hal::spi::Operation::TransferInPlace(frame) = operation {
+                    let answer = self
+                        .0
+                        .iter()
+                        .find(|(first, _)| *first == frame[0])
+                        .map_or(0xFF, |(_, byte)| *byte);
+                    let length = frame.len();
+                    frame[1..].fill(0);
+                    frame[length - 1] = answer;
+                }
+            }
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn an_lsm6dso32_on_spi_is_named_and_proves_every_bus_wire() {
+        let report = super::identify_spi(&mut SpiPart(vec![
+            (0x8F, 0x6C),
+            (0xD0, 0x6C),
+            (0x81, 0x00),
+            (0x80, 0x00),
+        ]));
+        assert_eq!(report.part, Some("lsm6dso32"));
+        assert_eq!(report.lines()[..2], ["cs 7 lsm6dso32", "  8f -> 6c"]);
+        assert_eq!(
+            report.result_lines(),
+            ["result;probe;spi;lsm6dso32;cs7;pass;8f -> 6c, d0 -> 6c, 81 -> 00, 80 -> 00, 80 -> 00"]
+        );
+        let proven: Vec<u8> = report
+            .proofs()
+            .iter()
+            .filter(|(_, proof)| proof.is_ok())
+            .map(|(wire, _)| *wire)
+            .collect();
+        assert_eq!(proven, [2, 3, 4, 5, 6, 7]);
+    }
+
+    #[test]
+    fn a_silent_spi_bus_is_classified_as_the_drivers_do() {
+        // NEGATIVE: every read 0xFF is MISO undriven; every read 0x00 is CS not asserting
+        let floating = super::identify_spi(&mut SpiPart(Vec::new()));
+        assert_eq!(floating.part, None);
+        assert_eq!(floating.proofs(), [(6, Err("ff: nothing drives miso".to_string()))]);
+        assert_eq!(
+            floating.result_lines(),
+            ["result;probe;spi;;cs7;none;ff: nothing drives miso"]
+        );
+        let zeros = super::identify_spi(&mut SpiPart(vec![(0x8F, 0), (0xD0, 0), (0x81, 0), (0x80, 0)]));
+        assert_eq!(
+            zeros.proofs(),
+            [(7, Err("00: cs not asserting, or unpowered".to_string()))]
+        );
+        // a part of nobody's: no proof either way
+        let other = super::identify_spi(&mut SpiPart(vec![(0x8F, 0x12)]));
+        assert!(other.proofs().is_empty());
+        assert_eq!(other.lines()[0], "no part of ours");
     }
 }

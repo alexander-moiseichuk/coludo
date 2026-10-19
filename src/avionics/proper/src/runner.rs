@@ -63,13 +63,27 @@ fn locked(test_bus: &Mutex<TestBus>) -> std::sync::MutexGuard<'_, TestBus> {
 
 /// Runs one action (the I2C probe, the straps, validate, tune, the live view); its result page after.
 fn run(shared: &Shared, test_bus: &Mutex<TestBus>, action: Action) {
-    // every action is the test I2C bus's: one queued before a bus change does not run on the new bus's wires
-    if lock(shared).menu.bus() != Bus::I2c {
-        let lines = vec!["the bus left i2c:".into(), "nothing ran".into()];
-        return lock(shared).menu.result("i2c".into(), lines);
+    // an action runs on the bus it was asked on: one queued before a bus change does not run on the new bus's wires
+    let bus = lock(shared).menu.bus();
+    let fits = bus == Bus::I2c || (bus == Bus::Spi && action == Action::Probe);
+    if !fits {
+        let lines = vec![format!("not on {}:", bus.name()), "nothing ran".into()];
+        return lock(shared).menu.result(bus.name().into(), lines);
     }
     locked(test_bus).begin();
     match action {
+        Action::Probe if bus == Bus::Spi => {
+            let probed = locked(test_bus).spi_probe();
+            let lines = match probed {
+                Ok(report) => {
+                    let lines = crate::spi_commands::report(&mut lock(shared), &report);
+                    i2c_commands::say_all(&report.result_lines());
+                    lines
+                }
+                Err(why) => vec!["the probe failed:".into(), why],
+            };
+            lock(shared).menu.result("spi probe".into(), lines);
+        }
         Action::Probe => {
             let probed = locked(test_bus).probe();
             let lines = match probed {

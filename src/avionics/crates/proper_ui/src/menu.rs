@@ -291,8 +291,11 @@ impl Menu {
             (Page::Wiring, Event::Next | Event::Previous) => {}
             (Page::Actions, Event::Next | Event::Previous) => self.action = step(self.action, ACTIONS.len(), event),
             (Page::Actions, Event::Select) if self.action == POWER_ACTION => self.page = Page::Power,
-            (Page::Actions, Event::Select) if self.action == PROBE_ACTION && self.bus() == Bus::I2c => {
-                self.run(Action::Probe, "i2c probe", "probing...");
+            (Page::Actions, Event::Select)
+                if self.action == PROBE_ACTION && matches!(self.bus(), Bus::I2c | Bus::Spi) =>
+            {
+                let title = format!("{} probe", self.bus().name());
+                self.run(Action::Probe, &title, "probing...");
             }
             (Page::Actions, Event::Select) if self.action == STRAPS_ACTION && self.bus() == Bus::I2c => {
                 self.run(Action::Straps, "i2c straps", "driving sdo...");
@@ -728,7 +731,8 @@ mod tests {
         menu.handle(Event::Back);
         assert_eq!(menu.page(), Page::Actions);
         // NEGATIVE: on a bus whose probe is not here yet, the note says when
-        let mut spi = after(&[
+        let mut uart = after(&[
+            Event::Next,
             Event::Next,
             Event::Next,
             Event::Select,
@@ -736,8 +740,13 @@ mod tests {
             Event::Select,
             Event::Select,
         ]);
-        assert_eq!(spi.take_action(), None);
-        assert_eq!(spi.page(), Page::NotYet);
+        assert_eq!(uart.take_action(), None);
+        assert_eq!(uart.page(), Page::NotYet);
+        // the spi probe is here: asked of the firmware under its own title
+        let mut spi = after(&[Event::Next, Event::Next, Event::Select, Event::Select, Event::Select]);
+        spi.handle(Event::Select);
+        assert_eq!(spi.take_action(), Some(Action::Probe));
+        assert_eq!(spi.body(&Colours::default(), &[]).0, "spi probe");
     }
 
     #[test]

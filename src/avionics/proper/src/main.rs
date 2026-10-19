@@ -28,6 +28,7 @@ mod power;
 mod runner;
 mod senses;
 mod settings;
+mod spi_commands;
 mod state;
 mod test_bus;
 mod wires;
@@ -201,6 +202,7 @@ fn main() -> anyhow::Result<()> {
         menu: Menu::new(),
         colours: settings.colours(),
         power,
+        wired_bus: proper_ui::wiring::Bus::ALL[0],
     }));
     let instrument = Instrument::create()?;
     let mut display = Display {
@@ -222,6 +224,7 @@ fn main() -> anyhow::Result<()> {
     pin_commands::register(&shared, &Arc::new(Mutex::new(Pins::new())), &senses);
     let test_bus = Arc::new(Mutex::new(TestBus::new()));
     i2c_commands::register(&shared, &test_bus);
+    spi_commands::register(&shared, &test_bus);
     let runner = runner::spawn(shared.clone(), test_bus)?;
     console::spawn()?;
     log::info!(
@@ -259,7 +262,6 @@ fn run(
 ) -> ! {
     let mut screen = Screen::new();
     let mut events = Vec::new();
-    let mut bus = lock(shared).menu.bus();
     let (mut next_refresh, mut next_retry) = (now_ms(), now_ms());
     loop {
         let now = now_ms();
@@ -279,11 +281,8 @@ fn run(
                 state.menu.handle(*event);
             }
             answer_request(&mut state, settings);
-            // a bus change (the knob, `bus`, `ui press`) lets go of the old bus's wires, as an ALERT does
-            if state.menu.bus() != bus {
-                bus = state.menu.bus();
-                wires::release_all();
-            }
+            // a bus change by the knob lets go of the old bus's wires, as an ALERT does (the console's own changes did)
+            state.settle_bus();
             let action = state.menu.take_action();
             compose(&mut screen, &state);
             drop(state);

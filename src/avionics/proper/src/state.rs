@@ -132,6 +132,21 @@ pub struct State {
     pub colours: Colours,
     /// The power state.
     pub power: Power,
+    /// The bus the wires were last released for ([`State::settle_bus`]).
+    pub wired_bus: Bus,
+}
+
+impl State {
+    /// A bus change lets go of the old bus's wires, at once and once: whoever changed the bus (the UI loop after a
+    /// knob event, the console's `bus` and `ui press`) calls this under the lock, so an action asked right after it
+    /// runs on wires already released, never under a release that comes later.
+    pub fn settle_bus(&mut self) {
+        let bus = self.menu.bus();
+        if bus != self.wired_bus {
+            self.wired_bus = bus;
+            crate::wires::release_all();
+        }
+    }
 }
 
 /// The state as the threads hold it.
