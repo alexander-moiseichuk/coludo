@@ -12,10 +12,15 @@
 //! **An ALERT** (the part past its current limit) takes the screen from any page: proper has let every wire float,
 //! and the page says to unplug the part. A push or a hold then opens the bus's checklist afresh, the supply wires
 //! first (doc/specs/proper.md "The wiring checklist").
+//!
+//! **The settings page** is the bus list's last entry: the calibration, edited by the knob (crate::settings). What a
+//! push there asks for (a zero, a value kept) waits in [`Menu::take_request`] for the firmware, which answers with
+//! [`Menu::notice`].
 
 use crate::input::Event;
 use crate::power::current_text;
 use crate::screen::LINES;
+use crate::settings::{Editor, Request, Values};
 use crate::wiring::{Bus, Checklist, Colours, volts};
 
 /// The actions, in the menu's order, with the milestone that brings each.
@@ -47,7 +52,15 @@ pub enum Page {
     NotYet,
     /// The part went past its current limit.
     Alert,
+    /// The calibration.
+    Settings,
 }
+
+/// The bus list's entries: the buses, then the settings.
+const TOP_ENTRIES: usize = Bus::ALL.len() + 1;
+
+/// The settings' entry on the bus list.
+const SETTINGS_ENTRY: usize = Bus::ALL.len();
 
 /// The body lines the power page leaves blank at its top for the trace.
 pub const TRACE_LINES: usize = 6;
@@ -64,6 +77,16 @@ pub struct Menu {
     page: Page,
     /// The chosen bus, an index into [`Bus::ALL`].
     bus: usize,
+    /// The bus list's cursor: a bus, or [`SETTINGS_ENTRY`].
+    top: usize,
+    /// The settings page's cursor and edit.
+    editor: Editor,
+    /// The settings shown, as the firmware last handed them ([`Menu::update`]).
+    values: Values,
+    /// What the settings page asks of the firmware.
+    request: Option<Request>,
+    /// The firmware's answer to it, shown on the page.
+    notice: String,
     /// The chosen part, an index into [`PARTS`].
     part: usize,
     /// The chosen action, an index into [`ACTIONS`].
@@ -86,6 +109,11 @@ impl Menu {
         Menu {
             page: Page::Buses,
             bus: 0,
+            top: 0,
+            editor: Editor::default(),
+            values: Values::default(),
+            request: None,
+            notice: String::new(),
             part: 0,
             action: 0,
             alert_ma: 0,
@@ -113,9 +141,25 @@ impl Menu {
         &mut self.checklist
     }
 
+    /// The settings as they are now: the page shows them, and an edit starts from them.
+    pub fn update(&mut self, values: Values) {
+        self.values = values;
+    }
+
+    /// What the settings page asks for, once.
+    pub fn take_request(&mut self) -> Option<Request> {
+        self.request.take()
+    }
+
+    /// The firmware's answer to a request, shown on the settings page.
+    pub fn notice(&mut self, text: String) {
+        self.notice = text;
+    }
+
     /// The console's `bus`: that bus's checklist, fresh.
     pub fn choose_bus(&mut self, bus: Bus) {
         self.bus = Bus::ALL.iter().position(|known| *known == bus).unwrap_or(0);
+        self.top = self.bus;
         self.part = 0;
         self.open_checklist();
     }
@@ -136,7 +180,17 @@ impl Menu {
     /// One event from the controls.
     pub fn handle(&mut self, event: Event) {
         match (self.page, event) {
-            (Page::Buses, Event::Next | Event::Previous) => self.bus = step(self.bus, Bus::ALL.len(), event),
+            (Page::Buses, Event::Next | Event::Previous) => {
+                self.top = step(self.top, TOP_ENTRIES, event);
+                if self.top < Bus::ALL.len() {
+                    self.bus = self.top;
+                }
+            }
+            (Page::Buses, Event::Select) if self.top == SETTINGS_ENTRY => {
+                self.editor = Editor::default();
+                self.notice.clear();
+                self.page = Page::Settings;
+            }
             (Page::Buses, Event::Select) => {
                 self.part = 0;
                 self.page = Page::Parts;
@@ -157,6 +211,17 @@ impl Menu {
             (Page::NotYet | Page::Power, Event::Next | Event::Previous) => {}
             (Page::Alert, Event::Select | Event::Back) => self.open_checklist(),
             (Page::Alert, Event::Next | Event::Previous) => {}
+            (Page::Settings, Event::Next) => self.editor.turn(1),
+            (Page::Settings, Event::Previous) => self.editor.turn(-1),
+            (Page::Settings, Event::Select) => {
+                self.notice.clear();
+                self.request = self.editor.push(&self.values);
+            }
+            (Page::Settings, Event::Back) => {
+                if !self.editor.cancel() {
+                    self.page = Page::Buses;
+                }
+            }
         }
     }
 
@@ -173,9 +238,19 @@ impl Menu {
         match self.page {
             Page::Buses => (
                 "bus".into(),
-                Bus::ALL.iter().map(|bus| bus.label().to_string()).collect(),
-                Some(self.bus),
+                Bus::ALL
+                    .iter()
+                    .map(|bus| bus.label().to_string())
+                    .chain(["settings".to_string()])
+                    .collect(),
+                Some(self.top),
             ),
+            Page::Settings => {
+                let (mut lines, cursor) = self.editor.lines(&self.values);
+                lines.push(String::new());
+                lines.push(self.notice.clone());
+                ("settings".into(), lines, Some(cursor))
+            }
             Page::Parts => (
                 format!("{bus} part"),
                 PARTS.iter().map(|part| part.to_string()).collect(),
@@ -237,6 +312,8 @@ impl Menu {
             Page::Wiring => "push:confirm hold:back",
             Page::NotYet | Page::Power => "push/hold: back",
             Page::Alert => "push: wiring again",
+            Page::Settings if self.editor.editing.is_some() => "turn:edit push:keep hold:x",
+            Page::Settings => "turn:pick push:edit hold:bk",
         }
     }
 }
@@ -283,10 +360,11 @@ mod tests {
         assert_eq!(after(&[Event::Next]).bus(), Bus::I2c);
         assert_eq!(
             after(&[Event::Previous]).bus(),
-            Bus::Pins,
-            "left of the first is the last"
+            Bus::Auto,
+            "left of the first is the settings: no bus"
         );
-        assert_eq!(after(&[Event::Next; 6]).bus(), Bus::Auto, "around");
+        assert_eq!(after(&[Event::Previous, Event::Previous]).bus(), Bus::Pins);
+        assert_eq!(after(&[Event::Next; 7]).bus(), Bus::Auto, "around, past the settings");
     }
 
     #[test]
@@ -352,6 +430,10 @@ mod tests {
             menu.body(&Colours::default(), &[]).2,
             Some(4),
             "SERVO stays highlighted"
+        );
+        assert_eq!(
+            menu.body(&Colours::default(), &[]).1.last().map(String::as_str),
+            Some("settings")
         );
     }
 
@@ -449,6 +531,56 @@ mod tests {
                     .all(|(_, state)| *state == crate::wiring::State::Unproven)
             );
         }
+    }
+
+    #[test]
+    fn the_settings_page_edits_a_value_and_asks_the_firmware_to_keep_it() {
+        use crate::settings::Item;
+        let mut menu = after(&[Event::Previous]);
+        menu.update(Values {
+            zero_ua: -19,
+            current_ppm: 879_606,
+            vbus_ppm: 997_376,
+            cell_ppm: 980_887,
+            limit_ma: 150,
+            ..Values::default()
+        });
+        menu.handle(Event::Select);
+        assert_eq!(menu.page(), Page::Settings);
+        assert_eq!(menu.body(&Colours::default(), &[]).0, "settings");
+        // the 5 V trim: two items down, a push to edit, three clicks down, a push to keep
+        menu.handle(Event::Next);
+        menu.handle(Event::Next);
+        menu.handle(Event::Select);
+        assert_eq!(menu.hints(), "turn:edit push:keep hold:x");
+        for _ in 0..3 {
+            menu.handle(Event::Previous);
+        }
+        menu.handle(Event::Select);
+        assert_eq!(menu.take_request(), Some(Request::Set(Item::Vbus, 997_076)));
+        assert_eq!(menu.take_request(), None, "asked once");
+        menu.notice("kept x0.9971".into());
+        let (_, lines, selected) = menu.body(&Colours::default(), &[]);
+        assert_eq!(lines.last().map(String::as_str), Some("kept x0.9971"));
+        assert_eq!(selected, Some(2));
+        assert!(lines.iter().all(|line| line.chars().count() <= COLUMNS), "{lines:?}");
+        // a hold while editing drops the edit; a hold after leaves the page
+        menu.handle(Event::Select);
+        menu.handle(Event::Next);
+        menu.handle(Event::Back);
+        assert_eq!(menu.page(), Page::Settings);
+        assert_eq!(menu.take_request(), None, "a dropped edit asks nothing");
+        menu.handle(Event::Back);
+        assert_eq!(menu.page(), Page::Buses);
+        assert_eq!(menu.bus(), Bus::Auto, "the settings never changed the bus");
+    }
+
+    #[test]
+    fn the_zero_entry_asks_for_a_re_zero() {
+        let mut menu = after(&[Event::Previous, Event::Select]);
+        menu.handle(Event::Select);
+        assert_eq!(menu.take_request(), Some(Request::Zero));
+        assert_eq!(menu.page(), Page::Settings);
     }
 
     #[test]

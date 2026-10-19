@@ -133,6 +133,7 @@ fn page_name(page: Page) -> &'static str {
         Page::Power => "power",
         Page::NotYet => "not-yet",
         Page::Alert => "alert",
+        Page::Settings => "settings",
     }
 }
 

@@ -435,6 +435,15 @@ reach the USB, the flash or the instrument bus. Between actions, and after an AL
 | `pin count wire=<n> ms=<ms> edge=rise\|fall\|both` | edges counted (PCNT): a part's real data-ready rate on INT, the GNSS PPS |
 | `pin measure wire=<n> ms=<ms>` | each high and low time (RMT, 12.5 ns): a PWM, a clock, a pulse train |
 | `pin analog wire=8\|9` | the voltage (ADC1, wires 8 and 9 only: GPIO0 and GPIO1) |
+| `pin loop from=<n> to=<n>` | one jumper between two wires, every layer checked across it: the levels, a 1 kHz 25 % PWM measured and counted, a 100 kHz PWM on the 12.5 ns ticks, three 200 us low pulses (the receiver armed first), and on 8/9 the voltage at both levels; `err mismatch` names what failed. P3's acceptance, and a cable check after |
+
+`count`, `measure`, `pulse` and `analog` take a floating wire and leave it floating as it was; a driven wire is
+refused. Three IDF traps the first loop-back found: a low pulse inverts the RMT's output in the GPIO matrix, which
+outlives the channel and which `gpio_config` does not clear (`pin set` then drove the opposite level: every drive now
+connects the plain GPIO output itself); the LEDC reserves its pin and never gives it back (the next driver on that
+wire warned "GPIO 18 is not usable": a stopped PWM revokes it); and a steady signal never ends an RMT reception (a
+measure now takes the first full buffer, IDF's partial reception, copied in the interrupt since IDF then reuses the
+buffer).
 
 ### Scripts
 
@@ -614,6 +623,10 @@ zero -19 uA; the current trim x0.8796 from 358.1 Ohm on 3.3 V, which then reads 
 0.92 (-19 uA, under one step); the meter's 3.292 V and 5.322 V against 3.286 V and 5.32 V. The ALERT at
 `power limit ma=5` tripped on 358 Ohm on either rail (14.9 mA on 5 V, 9.2 mA on 3.3 V), floated the wires, showed
 its page, and a push after the unplug opened the checklist afresh. A 326 kOhm (10 uA) read 14 uA: the resolution.
+
+**P3 done 2026-10-19**: jumpers 4-6, 5-7, 8-9, `pin loop` both ways on each pair (every wire driver and reader):
+levels 01, 1000.0 Hz / 250.0 per mille, 500-501 edges in 500 ms, 100 kHz on the 12.5 ns ticks, 3 x 200 us, and on
+8-9 2 mV / 3301 mV; with no jumper every check fails.
 
 | # | milestone | done when |
 |---|---|---|

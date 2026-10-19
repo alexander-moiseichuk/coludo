@@ -9,9 +9,12 @@
 //!   INA226 is set up again.
 //! - **The ALERT** is kept armed at the bus's limit (`power limit`), written in the INA226's own scale (the trim makes
 //!   150 true mA read 170). A counted fall (crate::alert) floats every wire at once and takes the screen.
+//! - **The bus leaving `pins`** floats every wire too: the pin layer's drives and PWMs belong to that bus
+//!   (crate::pins tidies its peripherals at its next command).
 //!
 //! Above the UI loop and the console in priority, so the readings keep their pace while the display is sent.
 
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use drivers::device::Device as _;
@@ -23,7 +26,7 @@ use proper_ui::wiring::Bus;
 use crate::instrument::Device;
 use crate::senses::Senses;
 use crate::state::{RECENT, Shared, lock};
-use crate::{alert, now_ms, wires};
+use crate::{alert, now_ms, pins, wires};
 
 /// The thread's period: one INA226 conversion.
 const PERIOD: Duration = Duration::from_millis(9);
@@ -94,7 +97,7 @@ impl Monitor {
 /// Starts the power thread.
 ///
 /// Errors: the thread could not start.
-pub fn spawn(device: Device, senses: Senses, shared: Shared) -> anyhow::Result<()> {
+pub fn spawn(device: Device, senses: Arc<Mutex<Senses>>, shared: Shared) -> anyhow::Result<()> {
     ThreadSpawnConfiguration {
         name: Some(c"power"),
         priority: PRIORITY,
@@ -117,7 +120,7 @@ pub fn spawn(device: Device, senses: Senses, shared: Shared) -> anyhow::Result<(
 }
 
 /// The thread's loop, forever.
-fn run(monitor: &mut Monitor, senses: &Senses, shared: &Shared) -> ! {
+fn run(monitor: &mut Monitor, senses: &Mutex<Senses>, shared: &Shared) -> ! {
     let mut tick: u32 = 0;
     let mut falls = alert::falls();
     let mut last_bus: Option<Bus> = None;
@@ -145,13 +148,18 @@ fn run(monitor: &mut Monitor, senses: &Senses, shared: &Shared) -> ! {
                     .map(|reading| reading.voltage_mv)
             })
             .flatten();
-        let sensed = tick.is_multiple_of(SLOW_EVERY).then(|| senses.read());
+        let sensed = tick
+            .is_multiple_of(SLOW_EVERY)
+            .then(|| senses.lock().unwrap_or_else(PoisonError::into_inner).read());
         let now_falls = alert::falls();
         let raw_limit = {
             let mut state = lock(shared);
             let bus = state.menu.bus();
             if last_bus != Some(bus) {
                 state.power.limit_ma = None; // `power limit` is for the bus it was given on
+                if last_bus == Some(Bus::Pins) {
+                    release();
+                }
                 last_bus = Some(bus);
             }
             if let Some(supply) = supply {
@@ -177,9 +185,7 @@ fn run(monitor: &mut Monitor, senses: &Senses, shared: &Shared) -> ! {
             if now_falls != falls {
                 falls = now_falls;
                 state.power.alerts += 1;
-                if let Err(error) = wires::float_all() {
-                    log::warn!("alert :: the wires not floated: {error}");
-                }
+                release();
                 let limit = state.power.limit_ma(bus);
                 state.menu.alert(limit);
                 log::warn!("alert :: the part passed {limit} mA: every wire floats");
@@ -189,4 +195,12 @@ fn run(monitor: &mut Monitor, senses: &Senses, shared: &Shared) -> ! {
         monitor.arm(raw_limit);
         std::thread::sleep(PERIOD);
     }
+}
+
+/// Every wire floating at the pad now, and the pin layer told to tidy its peripherals.
+fn release() {
+    if let Err(error) = wires::float_all() {
+        log::warn!("wires :: not floated: {error}");
+    }
+    pins::request_release();
 }

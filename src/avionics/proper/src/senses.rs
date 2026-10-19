@@ -4,7 +4,7 @@
 //! its 10k/10k divider, and the cell on MTDI (GPIO5, channel 5) through its 220k/220k divider, both read at 12 dB
 //! through IDF's curve-fitting calibration and doubled. The dividers' trims (`power trim`: the meter's reading over
 //! these, which the first board's 4 % apart 220k pair needed) are applied by crate::state, where the console changes
-//! them.
+//! them. The same unit reads wires 8 and 9 (GPIO0 and GPIO1, channels 0 and 1) for `pin analog`, undivided.
 
 use esp_idf_svc::sys;
 
@@ -17,6 +17,35 @@ const CELL: sys::adc_channel_t = sys::adc_channel_t_ADC_CHANNEL_5;
 /// Readings averaged per value.
 const SAMPLES: i32 = 16;
 
+/// A channel of ADC1 at 12 dB.
+fn configure(unit: sys::adc_oneshot_unit_handle_t, channel: sys::adc_channel_t) -> anyhow::Result<()> {
+    let config = sys::adc_oneshot_chan_cfg_t {
+        atten: sys::adc_atten_t_ADC_ATTEN_DB_12,
+        bitwidth: sys::adc_bitwidth_t_ADC_BITWIDTH_DEFAULT,
+    };
+    // SAFETY: the live unit and a filled config.
+    sys::esp!(unsafe { sys::adc_oneshot_config_channel(unit, channel, &config) })?;
+    Ok(())
+}
+
+/// A channel of ADC1 configured, and its curve-fitting calibration.
+fn calibrated(
+    unit: sys::adc_oneshot_unit_handle_t,
+    channel: sys::adc_channel_t,
+) -> anyhow::Result<sys::adc_cali_handle_t> {
+    configure(unit, channel)?;
+    let scheme = sys::adc_cali_curve_fitting_config_t {
+        unit_id: sys::adc_unit_t_ADC_UNIT_1,
+        chan: channel,
+        atten: sys::adc_atten_t_ADC_ATTEN_DB_12,
+        bitwidth: sys::adc_bitwidth_t_ADC_BITWIDTH_DEFAULT,
+    };
+    let mut handle: sys::adc_cali_handle_t = core::ptr::null_mut();
+    // SAFETY: a filled config and a live output; the handle lives for the program.
+    sys::esp!(unsafe { sys::adc_cali_create_scheme_curve_fitting(&scheme, &mut handle) })?;
+    Ok(handle)
+}
+
 /// The ADC unit and a calibration per channel.
 pub struct Senses {
     /// ADC1.
@@ -25,9 +54,11 @@ pub struct Senses {
     five: sys::adc_cali_handle_t,
     /// The cell channel's calibration.
     cell: sys::adc_cali_handle_t,
+    /// Wires 8 and 9's calibrations (channels 0 and 1), made on their first reading.
+    wires: [sys::adc_cali_handle_t; 2],
 }
 
-// SAFETY: IDF's handles are usable from any task; the power thread alone reads them.
+// SAFETY: IDF's handles are usable from any task; the senses are shared behind a lock (crate::main).
 unsafe impl Send for Senses {}
 
 impl Senses {
@@ -42,29 +73,31 @@ impl Senses {
         let mut unit: sys::adc_oneshot_unit_handle_t = core::ptr::null_mut();
         // SAFETY: a filled config and a live output; the unit lives for the program.
         sys::esp!(unsafe { sys::adc_oneshot_new_unit(&unit_config, &mut unit) })?;
-        let calibration = |channel| -> anyhow::Result<sys::adc_cali_handle_t> {
-            let config = sys::adc_oneshot_chan_cfg_t {
-                atten: sys::adc_atten_t_ADC_ATTEN_DB_12,
-                bitwidth: sys::adc_bitwidth_t_ADC_BITWIDTH_DEFAULT,
-            };
-            // SAFETY: the live unit and a filled config.
-            sys::esp!(unsafe { sys::adc_oneshot_config_channel(unit, channel, &config) })?;
-            let scheme = sys::adc_cali_curve_fitting_config_t {
-                unit_id: sys::adc_unit_t_ADC_UNIT_1,
-                chan: channel,
-                atten: sys::adc_atten_t_ADC_ATTEN_DB_12,
-                bitwidth: sys::adc_bitwidth_t_ADC_BITWIDTH_DEFAULT,
-            };
-            let mut handle: sys::adc_cali_handle_t = core::ptr::null_mut();
-            // SAFETY: a filled config and a live output; the handle lives for the program.
-            sys::esp!(unsafe { sys::adc_cali_create_scheme_curve_fitting(&scheme, &mut handle) })?;
-            Ok(handle)
-        };
         Ok(Senses {
             unit,
-            five: calibration(FIVE)?,
-            cell: calibration(CELL)?,
+            five: calibrated(unit, FIVE)?,
+            cell: calibrated(unit, CELL)?,
+            wires: [core::ptr::null_mut(); 2],
         })
+    }
+
+    /// Wire 8 or 9's pad voltage (`channel` 0 or 1), mV, undivided; the channel configured (the pad turned analog) on
+    /// every reading, since the pin layer floats it again after.
+    ///
+    /// Errors: not channel 0 or 1, or the channel or its calibration was refused.
+    pub fn analog_mv(&mut self, channel: u32) -> anyhow::Result<Option<i32>> {
+        let slot = self
+            .wires
+            .get_mut(channel as usize)
+            .ok_or_else(|| anyhow::anyhow!("no wire on ADC1 channel {channel}"))?;
+        let channel = channel as sys::adc_channel_t;
+        if slot.is_null() {
+            *slot = calibrated(self.unit, channel)?;
+        } else {
+            configure(self.unit, channel)?;
+        }
+        let calibration = *slot;
+        Ok(self.pin_mv(channel, calibration))
     }
 
     /// The pin's calibrated millivolts, averaged; None when a read failed.

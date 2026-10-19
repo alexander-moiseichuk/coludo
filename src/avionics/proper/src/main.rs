@@ -2,7 +2,7 @@
 //!
 //! proper, the part prober and tuner (doc/specs/proper.md), on a Seeed XIAO ESP32-C6: the display and the encoder
 //! menu, the wiring checklist proven by the part's current, the cable's colours, the power meter and its ALERT, and
-//! the GCL console over USB (milestones P1, P2). What the menu, the checklist, the meter and the screen do is
+//! the GCL console over USB, and the pin layer on the test wires (milestones P1, P2, P3). What the menu, the checklist, the meter and the screen do is
 //! crates/proper_ui's, tested on the host; this binary moves the hardware's numbers in and the frame out.
 //!
 //! Three threads share crate::state:
@@ -19,6 +19,8 @@ mod commands;
 mod console;
 mod controls;
 mod instrument;
+mod pin_commands;
+mod pins;
 mod power;
 mod senses;
 mod settings;
@@ -36,6 +38,7 @@ use proper_ui::screen::{ADDRESS, LINES, Screen, Sh1107};
 
 use crate::controls::Controls;
 use crate::instrument::{Device, Instrument};
+use crate::pins::Pins;
 use crate::senses::Senses;
 use crate::settings::Settings;
 use crate::state::{Power, Shared, State, lock};
@@ -151,12 +154,14 @@ fn main() -> anyhow::Result<()> {
     display.set_up();
     let mut controls = Controls::new()?;
     alert::install()?;
+    let senses = Arc::new(Mutex::new(Senses::new()?));
     power::spawn(
         instrument.device(drivers::ina226::ADDRESS)?,
-        Senses::new()?,
+        senses.clone(),
         shared.clone(),
     )?;
     commands::register(&shared, &Arc::new(Mutex::new(settings)));
+    pin_commands::register(&shared, &Arc::new(Mutex::new(Pins::new())), &senses);
     console::spawn()?;
     log::info!(
         "proper :: up: display {}, zero {} uA, current trim x{:.4}",
