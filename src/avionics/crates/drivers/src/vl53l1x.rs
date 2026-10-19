@@ -33,7 +33,7 @@
 //! log lines and the inspect JSON.
 
 use embedded_hal::delay::DelayNs;
-use embedded_hal::digital::OutputPin;
+use embedded_hal::digital::{InputPin, OutputPin};
 use embedded_hal::i2c::I2c;
 use serde_json::Value;
 
@@ -184,6 +184,57 @@ pub fn range_status(raw: u8) -> u8 {
 /// (1).
 pub fn polarity(gpio_hv_mux_ctrl: u8) -> u8 {
     if gpio_hv_mux_ctrl & 0x10 != 0 { 0 } else { 1 }
+}
+
+/// What the XSHUT line test saw ([`Vl53::xshut_test`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct XshutTest {
+    /// The part fell silent (its id read went unanswered) with XSHUT driven low.
+    pub silent: bool,
+}
+
+impl XshutTest {
+    /// What failed, in a few words; empty for a pass.
+    pub fn failures(&self) -> Vec<String> {
+        if self.silent {
+            Vec::new()
+        } else {
+            vec!["xshut ignored (wired?)".to_string()]
+        }
+    }
+}
+
+/// What the GPIO1 data-ready line showed ([`Vl53::interrupt_test`]), true for high.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InterruptTest {
+    /// A measurement came within [`RANGE_TIMEOUT_MS`].
+    pub ready: bool,
+    /// The line while it waited.
+    pub waiting: bool,
+    /// The line once the interrupt was released.
+    pub released: bool,
+    /// The data-ready level the configuration selects ([`polarity`]: 1 high, 0 low).
+    pub polarity: u8,
+}
+
+impl InterruptTest {
+    /// What failed, in a few words; empty for a pass.
+    pub fn failures(&self) -> Vec<String> {
+        let (active, idle) = if self.polarity == 1 {
+            ("high", "low")
+        } else {
+            ("low", "high")
+        };
+        if !self.ready {
+            vec!["no measurement".to_string()]
+        } else if self.waiting != (self.polarity == 1) {
+            vec![format!("gpio1 never {active} (wired?)")]
+        } else if self.released == self.waiting {
+            vec![format!("gpio1 never back {idle}")]
+        } else {
+            Vec::new()
+        }
+    }
 }
 
 /// A VL53 ranger's settings, from its config block (the keys plan B's setup() reads, with its defaults).
@@ -398,6 +449,57 @@ impl<Shutdown: OutputPin> Vl53<Shutdown> {
     pub fn diagnose<Bus: I2c>(&self, bus: &mut Bus) -> String {
         let read = self.read_byte(bus, IDENTIFICATION_MODEL_ID).ok();
         id_classify(read, self.silicon.model_id.to_be_bytes()[0])
+    }
+
+    /// The XSHUT line test (proper's validate): XSHUT driven low, and the model id read must go unanswered (the part
+    /// in hardware standby); then the whole bring-up again, its XSHUT pulse first, so the part is back and ranging
+    /// whatever the read said.
+    ///
+    /// Errors: no XSHUT wired, or it refused ([`Fault::Pin`]); the bring-up's own faults.
+    pub fn xshut_test<Bus: I2c>(
+        &mut self,
+        bus: &mut Bus,
+        delay: &mut dyn DelayNs,
+    ) -> Result<XshutTest, Fault<Bus::Error>> {
+        self.xshut
+            .as_mut()
+            .ok_or(Fault::Pin)?
+            .set_low()
+            .map_err(|_| Fault::Pin)?;
+        delay.delay_ms(XSHUT_MS);
+        let silent = self.read_word(bus, IDENTIFICATION_MODEL_ID).is_err();
+        self.initialise(bus, delay)?;
+        Ok(XshutTest { silent })
+    }
+
+    /// The GPIO1 data-ready line test (proper's validate, `line` the line as the board reads it): a measurement
+    /// awaited by its register for up to [`RANGE_TIMEOUT_MS`], the line read while it waits, the interrupt released,
+    /// the line read again -- before the next measurement lands.
+    ///
+    /// Errors: a bus failure, or the line could not be read ([`Fault::Pin`]).
+    pub fn interrupt_test<Bus: I2c, Line: InputPin>(
+        &self,
+        bus: &mut Bus,
+        delay: &mut dyn DelayNs,
+        line: &mut Line,
+    ) -> Result<InterruptTest, Fault<Bus::Error>> {
+        let mut ready = false;
+        for _ in 0..RANGE_TIMEOUT_MS {
+            if self.data_ready(bus)? {
+                ready = true;
+                break;
+            }
+            delay.delay_ms(1);
+        }
+        let waiting = line.is_high().map_err(|_| Fault::Pin)?;
+        self.write_byte(bus, SYSTEM_INTERRUPT_CLEAR, 0x01)?;
+        let released = line.is_high().map_err(|_| Fault::Pin)?;
+        Ok(InterruptTest {
+            ready,
+            waiting,
+            released,
+            polarity: self.polarity,
+        })
     }
 
     /// The whole bring-up (vl53l1x.setup / vl53l4cx.setup's bus half): reset and boot, model id, default
