@@ -107,6 +107,16 @@ pub const UNITS: u8 = 0x00;
 /// SYS_ERR: why SYS_STATUS reads 1 (9: the fusion's configuration refused).
 pub const SYS_ERR: u8 = 0x3A;
 
+/// ST_RESULT: the power-on self-test's bits, 1 for passed: the MCU 3, the gyroscope 2, the magnetometer 1, the
+/// accelerometer 0.
+pub const ST_RESULT: u8 = 0x36;
+
+/// ST_RESULT with all four power-on self-tests passed.
+pub const SELF_TEST_PASSED: u8 = 0x0F;
+
+/// ST_RESULT's bits by name, bit 0 first.
+const SELF_TESTS: [&str; 4] = ["accelerometer", "magnetometer", "gyroscope", "mcu"];
+
 /// SYS_TRIGGER: [`RESET`] resets the chip.
 pub const SYS_TRIGGER: u8 = 0x3F;
 
@@ -263,6 +273,16 @@ pub struct Bno055 {
     refused: Option<u8>,
 }
 
+/// The parts whose power-on self-test failed, by ST_RESULT's `bits`: empty when all four passed.
+pub fn self_test_failures(bits: u8) -> Vec<&'static str> {
+    SELF_TESTS
+        .iter()
+        .enumerate()
+        .filter(|(bit, _)| bits & (1 << bit) == 0)
+        .map(|(_, name)| *name)
+        .collect()
+}
+
 /// Whether a learned `profile` can be put in force: both radii (the last two words) inside the datasheet's range and
 /// above 0. A radius of 0 is a part that learned nothing, and the chip refuses NDOF with it (SYS_ERR 9).
 pub fn profile_valid(profile: &[u8; PROFILE_BYTES]) -> bool {
@@ -353,6 +373,15 @@ impl Bno055 {
         bus.write_read(self.address, &[CHIP_ID], &mut identity)
             .map_err(Fault::Bus)?;
         Ok(identity[0])
+    }
+
+    /// Read ST_RESULT: the power-on self-test the part ran at its last reset ([`SELF_TEST_PASSED`] when all four
+    /// passed; [`self_test_failures`] names the rest). A read only, so a probe can ask it in any mode.
+    pub fn self_test<Bus: I2c>(&self, bus: &mut Bus) -> Result<u8, Fault<Bus::Error>> {
+        let mut bits = [0u8; 1];
+        bus.write_read(self.address, &[ST_RESULT], &mut bits)
+            .map_err(Fault::Bus)?;
+        Ok(bits[0])
     }
 
     /// Read one sample of the block.

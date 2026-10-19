@@ -8,8 +8,9 @@
 
 use super::{
     BLOCK_LENGTH, Bno055, CALIB_STAT, CHIP_ID, CalibrationState, DATA, Fusion, IDENTITY, MODE_CONFIG, MODE_NDOF,
-    MODE_SETTLE_MS, OPR_MODE, POWER_NORMAL, PROFILE, PROFILE_BYTES, PWR_MODE, RESET, RESET_MS, STALL_SAMPLES, SYS_ERR,
-    SYS_TRIGGER, Sample, UNIT_SEL, UNITS, aerospace, owed, profile_valid,
+    MODE_SETTLE_MS, OPR_MODE, POWER_NORMAL, PROFILE, PROFILE_BYTES, PWR_MODE, RESET, RESET_MS, SELF_TEST_PASSED,
+    ST_RESULT, STALL_SAMPLES, SYS_ERR, SYS_TRIGGER, Sample, UNIT_SEL, UNITS, aerospace, owed, profile_valid,
+    self_test_failures,
 };
 use crate::axes::Axes;
 use crate::device::{Device, Fault};
@@ -502,4 +503,27 @@ fn the_heading_names_the_chip_s_y_axis() {
     let nose_y = Axes::parse("+y-x+z").unwrap();
     let [nose, ..] = aerospace([30.0, 0.0, 0.0], &nose_y);
     assert!(close(nose, 30.0, 1e-3), "{nose}");
+}
+
+#[test]
+fn the_power_on_self_test_is_read_and_its_failures_named() {
+    let mock = MockBus::new();
+    mock.expect_write_read(ADDRESS, &[ST_RESULT], &[SELF_TEST_PASSED]);
+    mock.expect_write_read(ADDRESS, &[ST_RESULT], &[0x0B]);
+    let mut bus = mock.clone();
+    let part = Bno055::new(ADDRESS);
+    assert_eq!(part.self_test(&mut bus), Ok(SELF_TEST_PASSED));
+    assert!(self_test_failures(SELF_TEST_PASSED).is_empty());
+    // NEGATIVE: the gyroscope's bit (2) clear names the gyroscope only
+    let bits = part.self_test(&mut bus).unwrap();
+    mock.done();
+    assert_eq!(self_test_failures(bits), ["gyroscope"]);
+    assert_eq!(
+        self_test_failures(0x00),
+        ["accelerometer", "magnetometer", "gyroscope", "mcu"]
+    );
+    // NEGATIVE: a bus failure is a fault, not a result
+    let failing = MockBus::new();
+    failing.expect_write_read(ADDRESS, &[ST_RESULT], &[0]).then_fail();
+    assert!(matches!(part.self_test(&mut failing.clone()), Err(Fault::Bus(_))));
 }

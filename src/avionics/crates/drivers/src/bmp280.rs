@@ -17,8 +17,14 @@
 //!
 //! The rest is the BMP581's (crates/drivers bmp581, M9), for one backup barometer to behave as the other: the
 //! double-burst guard against bus garbage and the operating range ([`Outcome::Torn`], [`Outcome::Implausible`]), the
-//! freshness judge on changed bytes ([`Outcome::Stale`] for a part in SLEEP), the guarded ground capture, the
-//! operator's `ground` and `rezero`. The data registers are shadowed for a burst read (the datasheet), so a pair that
+//! freshness judge on changed bytes, the guarded ground capture, the operator's `ground` and `rezero`.
+//!
+//! STALE IS ASKED OF THE PART. Unlike the BMP581's, this part's output repeats while it converts: the IIR filter holds
+//! a still part's value, so proper (doc/specs/proper.md) measured all six bytes identical for up to 108 ms (nine
+//! conversions) on a still bench while STATUS's measuring bit cycled every 12.0 ms, and the temperature alone for 386
+//! ms; the bytes-only rule called that part stale (and the firmware unhealthy) every few seconds on the pad. So bytes
+//! unchanged for [`STALE_PERIODS`] periods are [`Outcome::Stale`] only when CTRL_MEAS no longer says normal mode (a
+//! reset leaves it in SLEEP), one more byte read per tick while the bytes stay unchanged. The data registers are shadowed for a burst read (the datasheet), so a pair that
 //! disagrees is a conversion landing between the two bursts or garbage, never a half-updated frame.
 //!
 //! Units: f32 throughout, the conversions as plan B's single-precision floats make them (the integer pressure to f32,
@@ -61,6 +67,12 @@ pub const DATA: u8 = 0xF7;
 
 /// The BMP280's identity.
 pub const IDENTITY: u8 = 0x58;
+
+/// CTRL_MEAS's mode bits.
+const MODE_MASK: u8 = 0x03;
+
+/// CTRL_MEAS's normal mode: converting on its own (sleep 0 is the power-on and reset mode, forced 1 or 2 one shot).
+const MODE_NORMAL: u8 = 0x03;
 
 /// One register write: (register, value).
 pub type RegisterWrite = (u8, u8);
@@ -126,6 +138,14 @@ impl Calibration {
                 signed(11),
             ],
         }
+    }
+
+    /// Whether the factory calibration is believable: dig_T1 and dig_P1 (unsigned, the compensation's scales) are
+    /// neither 0 nor 0xFFFF, what a blank or unreadable trim reads. A part failing it compensates to nonsense (a
+    /// dig_P1 of 0 to 0 Pa).
+    pub fn sane(&self) -> bool {
+        let blank = |word: i64| word == 0 || word == 0xFFFF;
+        !blank(self.temperature[0]) && !blank(self.pressure[0])
     }
 
     /// Bosch's 64-bit integer compensation (plan B's `_compensate`, bit for bit): raw counts to (Pa, degrees C).
@@ -255,6 +275,11 @@ impl Bmp280 {
         self.address
     }
 
+    /// The factory calibration setup read.
+    pub fn calibration(&self) -> &Calibration {
+        &self.calibration
+    }
+
     /// The ground zero, m above the datum.
     pub fn ground(&self) -> f32 {
         self.ground
@@ -289,9 +314,19 @@ impl Bmp280 {
             Pair::Agreed(frame, reading) => match self.changes.judge(&frame, now_us, CONVERSION_PERIOD_US) {
                 Change::Fresh => Outcome::Fresh(reading),
                 Change::Unchanged => Outcome::Unchanged,
+                // the filter holding a still part's value, or a part that stopped: its mode tells (module notes)
+                Change::Stale if self.converting(bus)? => Outcome::Unchanged,
                 Change::Stale => Outcome::Stale,
             },
         })
+    }
+
+    /// Whether the part converts on its own: CTRL_MEAS in normal mode.
+    fn converting<Bus: I2c>(&self, bus: &mut Bus) -> Result<bool, Fault<Bus::Error>> {
+        let mut control = [0u8; 1];
+        bus.write_read(self.address, &[CTRL_MEAS], &mut control)
+            .map_err(Fault::Bus)?;
+        Ok(control[0] & MODE_MASK == MODE_NORMAL)
     }
 
     /// The guard: the frame twice, believed only when both agree and lie in the part's ranges. Judges nothing.
