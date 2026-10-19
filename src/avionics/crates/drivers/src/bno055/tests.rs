@@ -12,6 +12,7 @@ use super::{
     ST_RESULT, STALL_SAMPLES, SYS_ERR, SYS_TRIGGER, Sample, UNIT_SEL, UNITS, aerospace, owed, profile_valid,
     self_test_failures,
 };
+use super::{BUILT_IN_TEST_MS, BuiltInTest};
 use crate::axes::Axes;
 use crate::device::{Device, Fault};
 use crate::mock::MockBus;
@@ -526,4 +527,88 @@ fn the_power_on_self_test_is_read_and_its_failures_named() {
     let failing = MockBus::new();
     failing.expect_write_read(ADDRESS, &[ST_RESULT], &[0]).then_fail();
     assert!(matches!(part.self_test(&mut failing.clone()), Err(Fault::Bus(_))));
+}
+
+/// Script the built-in self-test: the baseline, CONFIG read back, the trigger, the wait, the results, the re-arm.
+fn script_built_in_test(mock: &MockBus, baseline: u8, error: u8, bits: u8) {
+    mock.expect_write_read(ADDRESS, &[SYS_ERR], &[baseline]);
+    mock.expect_write(ADDRESS, &[OPR_MODE, MODE_CONFIG])
+        .expect_delay_ms(MODE_SETTLE_MS);
+    mock.expect_write_read(ADDRESS, &[OPR_MODE], &[0x10]);
+    mock.expect_write(ADDRESS, &[SYS_TRIGGER, 0x01])
+        .expect_delay_ms(BUILT_IN_TEST_MS);
+    mock.expect_write_read(ADDRESS, &[SYS_ERR], &[error]);
+    mock.expect_write_read(ADDRESS, &[ST_RESULT], &[bits]);
+    mock.expect_write(ADDRESS, &[OPR_MODE, MODE_CONFIG])
+        .expect_delay_ms(MODE_SETTLE_MS);
+    mock.expect_write(ADDRESS, &[UNIT_SEL, UNITS]);
+    mock.expect_write(ADDRESS, &[OPR_MODE, MODE_NDOF])
+        .expect_delay_ms(MODE_SETTLE_MS);
+    mock.expect_write_read(ADDRESS, &[OPR_MODE], &[MODE_NDOF]);
+}
+
+#[test]
+fn the_built_in_test_triggers_in_config_reads_before_leaving_and_rearms() {
+    let mock = MockBus::new();
+    script_built_in_test(&mock, 0x00, 0x00, SELF_TEST_PASSED);
+    let mut part = Bno055::new(ADDRESS);
+    let tested = part.built_in_test(&mut mock.clone(), &mut mock.delay()).unwrap();
+    mock.done();
+    assert_eq!(
+        tested,
+        BuiltInTest {
+            baseline: 0,
+            error: 0,
+            bits: SELF_TEST_PASSED
+        }
+    );
+    assert!(tested.failures().is_empty());
+}
+
+#[test]
+fn a_failed_or_unreadable_built_in_test_is_named() {
+    // NEGATIVE: SYS_ERR 3 with the gyroscope's bit clear names both
+    let failed = BuiltInTest {
+        baseline: 0,
+        error: 0x03,
+        bits: 0x0B,
+    };
+    assert_eq!(failed.failures(), ["bist failed", "gyroscope"]);
+    // a SYS_ERR already set before, or another code after, gives no verdict
+    assert_eq!(
+        BuiltInTest {
+            baseline: 0x09,
+            error: 0,
+            bits: 0x0F
+        }
+        .failures(),
+        ["sys_err 09 before: no verdict"]
+    );
+    assert_eq!(
+        BuiltInTest {
+            baseline: 0,
+            error: 0x07,
+            bits: 0x0F
+        }
+        .failures(),
+        ["sys_err 07: no verdict"]
+    );
+    // CONFIG refused: a configuration fault, and the re-arm still runs
+    let mock = MockBus::new();
+    mock.expect_write_read(ADDRESS, &[SYS_ERR], &[0]);
+    mock.expect_write(ADDRESS, &[OPR_MODE, MODE_CONFIG])
+        .expect_delay_ms(MODE_SETTLE_MS);
+    mock.expect_write_read(ADDRESS, &[OPR_MODE], &[0x1C]);
+    mock.expect_write(ADDRESS, &[OPR_MODE, MODE_CONFIG])
+        .expect_delay_ms(MODE_SETTLE_MS);
+    mock.expect_write(ADDRESS, &[UNIT_SEL, UNITS]);
+    mock.expect_write(ADDRESS, &[OPR_MODE, MODE_NDOF])
+        .expect_delay_ms(MODE_SETTLE_MS);
+    mock.expect_write_read(ADDRESS, &[OPR_MODE], &[MODE_NDOF]);
+    let mut part = Bno055::new(ADDRESS);
+    assert_eq!(
+        part.built_in_test(&mut mock.clone(), &mut mock.delay()),
+        Err(Fault::Configuration)
+    );
+    mock.done();
 }
