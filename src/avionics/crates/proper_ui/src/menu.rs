@@ -25,11 +25,11 @@ use crate::wiring::{Bus, Checklist, Colours, volts};
 
 /// The actions, in the menu's order, with the milestone that brings each.
 pub const ACTIONS: [(&str, &str); 5] = [
-    ("probe", "P4..P8"),
-    ("validate", "P5..P8"),
-    ("tune", "P9"),
-    ("power", "P2"),
-    ("scripts", "P10"),
+    ("probe", "p4..p8"),
+    ("validate", "p5..p8"),
+    ("tune", "p9"),
+    ("power", "p2"),
+    ("scripts", "p10"),
 ];
 
 /// The parts a bus offers: `any` until the part tables arrive (P4).
@@ -234,13 +234,13 @@ impl Menu {
     /// The page's title, body lines (at most [`LINES`] - 3) and the body line shown selected, if any. `power` is the
     /// power page's figure lines (crate::power::page_lines), shown under the trace's blank lines.
     pub fn body(&self, colours: &Colours, power: &[String]) -> (String, Vec<String>, Option<usize>) {
-        let bus = self.bus().label();
+        let bus = self.bus().name();
         match self.page {
             Page::Buses => (
                 "bus".into(),
                 Bus::ALL
                     .iter()
-                    .map(|bus| bus.label().to_string())
+                    .map(|bus| bus.name().to_string())
                     .chain(["settings".to_string()])
                     .collect(),
                 Some(self.top),
@@ -279,7 +279,7 @@ impl Menu {
                 (format!("{bus} power"), lines, None)
             }
             Page::Alert => (
-                "ALERT".into(),
+                "alert".into(),
                 vec![
                     format!("over {}mA: cut off", self.alert_ma),
                     "every wire floats".into(),
@@ -328,14 +328,14 @@ fn step(index: usize, count: usize, event: Event) -> usize {
 }
 
 /// The status line on top of every screen: the bus, the part's current, its supply's volts, and the cell when proper
-/// runs on it (no USB): `I2C  1.8mA 3.29V`, `SERVO 150mA 5.02V`, `I2C 0.12mA 3.29V B3.62V`. A reading not had yet
+/// runs on it (no USB): `i2c   1.8mA 3.29V`, `servo 150mA 5.02V`, `i2c   0.12mA 3.29V b3.62V`. A reading not had yet
 /// shows as `--`.
 pub fn status_line(bus: Bus, current_ua: Option<i32>, supply_mv: Option<i32>, cell_mv: Option<i32>) -> String {
     let current = current_ua.map_or("--".into(), current_text);
     let supply = supply_mv.map_or("--".into(), volts);
-    let mut line = format!("{:<5} {current} {supply}", bus.label());
+    let mut line = format!("{:<5} {current} {supply}", bus.name());
     if let Some(cell) = cell_mv {
-        line.push_str(&format!(" B{}", volts(cell)));
+        line.push_str(&format!(" b{}", volts(cell)));
     }
     line
 }
@@ -380,7 +380,7 @@ mod tests {
         menu.handle(Event::Next);
         menu.handle(Event::Select);
         assert_eq!(menu.page(), Page::NotYet);
-        assert_eq!(menu.body(&Colours::default(), &[]).0, "I2C validate");
+        assert_eq!(menu.body(&Colours::default(), &[]).0, "i2c validate");
         for page in [Page::Actions, Page::Wiring, Page::Parts, Page::Buses, Page::Buses] {
             menu.handle(Event::Back);
             assert_eq!(menu.page(), page);
@@ -429,7 +429,7 @@ mod tests {
         assert_eq!(
             menu.body(&Colours::default(), &[]).2,
             Some(4),
-            "SERVO stays highlighted"
+            "servo stays highlighted"
         );
         assert_eq!(
             menu.body(&Colours::default(), &[]).1.last().map(String::as_str),
@@ -494,7 +494,7 @@ mod tests {
         assert_eq!(menu.page(), Page::Power);
         let figures = ["now 9.2mA 3.29V 30.2mW".to_string(), "limit 150mA alerts 0".to_string()];
         let (title, lines, selected) = menu.body(&Colours::default(), &figures);
-        assert_eq!(title, "I2C power");
+        assert_eq!(title, "i2c power");
         assert_eq!(selected, None);
         assert!(lines[..TRACE_LINES].iter().all(String::is_empty), "the trace's lines");
         assert_eq!(lines[TRACE_LINES..], figures);
@@ -517,7 +517,7 @@ mod tests {
             menu.alert(5);
             assert_eq!(menu.page(), Page::Alert);
             let (title, lines, _) = menu.body(&Colours::default(), &[]);
-            assert_eq!(title, "ALERT");
+            assert_eq!(title, "alert");
             assert_eq!(lines[0], "over 5mA: cut off");
             assert!(lines.iter().all(|line| line.chars().count() <= COLUMNS));
             // NEGATIVE: a turn does not leave the alert
@@ -585,20 +585,20 @@ mod tests {
 
     #[test]
     fn the_status_line_shows_the_bus_the_part_and_the_cell() {
-        assert_eq!(status_line(Bus::I2c, Some(1799), Some(3286), None), "I2C   1.8mA 3.29V");
+        assert_eq!(status_line(Bus::I2c, Some(1799), Some(3286), None), "i2c   1.8mA 3.29V");
         assert_eq!(
             status_line(Bus::Servo, Some(150_000), Some(5021), None),
-            "SERVO 150mA 5.02V"
+            "servo 150mA 5.02V"
         );
         let battery = status_line(Bus::Spi, Some(124), Some(3286), Some(3618));
-        assert_eq!(battery, "SPI   0.12mA 3.29V B3.62V");
+        assert_eq!(battery, "spi   0.12mA 3.29V b3.62V");
         assert!(battery.chars().count() <= COLUMNS);
         // NEGATIVE: no reading yet is shown as such, never as 0
-        assert_eq!(status_line(Bus::Auto, None, None, None), "AUTO  -- --");
+        assert_eq!(status_line(Bus::Auto, None, None, None), "auto  -- --");
         // NEGATIVE: under the resolution is not a number
         assert_eq!(
             status_line(Bus::Pins, Some(14), Some(3286), None),
-            "PINS  <0.10mA 3.29V"
+            "pins  <0.10mA 3.29V"
         );
     }
 }

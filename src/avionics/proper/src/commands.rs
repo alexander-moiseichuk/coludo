@@ -16,10 +16,12 @@ use std::time::Duration;
 
 use gcl::{Arguments, Command, Gate, Kind, Parameter, Reach};
 use proper_ui::menu::{PARTS, Page};
-use proper_ui::power::{PPM, RESOLVED_UA, current_trim, voltage_trim, zero};
+use proper_ui::power::{PPM, RESOLVED_UA, current_trim, voltage_trim};
+use proper_ui::settings::Item;
 use proper_ui::wiring::{Bus, state_text};
 use serde_json::json;
 
+use crate::calibration;
 use crate::settings::{MOST_COLOUR, Settings};
 use crate::state::{Shared, State, lock};
 
@@ -109,6 +111,25 @@ const TRIM: &[Parameter] = &[
     },
 ];
 
+/// `settings set`'s parameters.
+const SETTING: &[Parameter] = &[
+    Parameter {
+        name: "key",
+        kind: Kind::Choice(&["zero_ua", "current_ppm", "vbus_ppm", "cell_ppm", "limit_ma"]),
+        default: None,
+        about: "the setting",
+    },
+    Parameter {
+        name: "value",
+        kind: Kind::Integer {
+            low: -1_000_000_000,
+            high: 1_000_000_000,
+        },
+        default: None,
+        about: "its value, within its bounds (settings lists them)",
+    },
+];
+
 /// A command any origin may run at any time (proper has no stages).
 fn command(words: &'static str, about: &'static str, parameters: &'static [Parameter], run: gcl::Run) -> Command {
     Command {
@@ -155,6 +176,8 @@ pub fn register(shared: &Shared, settings: &Arc<Mutex<Settings>>) {
         power_limit(shared.clone()),
         power_zero(shared.clone(), settings.clone()),
         power_trim(shared.clone(), settings.clone()),
+        settings_list(shared.clone()),
+        settings_set(shared.clone(), settings.clone()),
     ];
     for (words, bus) in BUS_WORDS.into_iter().zip(Bus::ALL) {
         debug_assert_eq!(words, format!("bus {}", bus.name()));
@@ -398,22 +421,14 @@ fn power_zero(shared: Shared, settings: Arc<Mutex<Settings>>) -> Command {
         &[],
         Box::new(move |_| {
             std::thread::sleep(SETTLE);
-            let Some(mean) = lock(&shared).power.recent_mean_ua() else {
-                return cc_protocol::build("err", &["refused", "no INA226 reading"], &[]);
-            };
-            let offset = match zero(mean) {
-                Ok(offset) => offset,
-                Err(why) => return cc_protocol::build("err", &["refused", &why], &[]),
-            };
-            if let Err(error) = settings
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .set("zero_ua", offset.into())
-            {
-                return cc_protocol::build("err", &["internal", &format!("not saved: {error}")], &[]);
+            let mut state = lock(&shared);
+            match calibration::re_zero(&mut state, &settings) {
+                Ok(_) => {
+                    let offset = state.power.calibration.zero_ua.to_string();
+                    cc_protocol::build("ok", &["power", "zero"], &[("ua", &offset)])
+                }
+                Err(why) => cc_protocol::build("err", &["refused", &why], &[]),
             }
-            lock(&shared).power.calibration.zero_ua = offset;
-            cc_protocol::build("ok", &["power", "zero"], &[("ua", &offset.to_string())])
         }),
     )
 }
@@ -446,16 +461,9 @@ fn power_trim(shared: Shared, settings: Arc<Mutex<Settings>>) -> Command {
                 Ok(trim) => trim,
                 Err(why) => return cc_protocol::build("err", &["refused", &why], &[]),
             };
-            if let Err(error) = settings.lock().unwrap_or_else(PoisonError::into_inner).set(key, ppm) {
-                return cc_protocol::build("err", &["internal", &format!("not saved: {error}")], &[]);
-            }
-            {
-                let mut state = lock(&shared);
-                match key {
-                    "vbus_ppm" => state.power.vbus_ppm = ppm,
-                    "cell_ppm" => state.power.cell_ppm = ppm,
-                    _ => state.power.calibration.current_ppm = ppm,
-                }
+            let item = Item::from_key(key).unwrap_or(Item::Current);
+            if let Err(why) = calibration::apply(&mut lock(&shared), &settings, item, ppm) {
+                return cc_protocol::build("err", &["refused", &why], &[]);
             }
             let factor = format!("{:.4}", ppm as f64 / PPM as f64);
             cc_protocol::build(
@@ -491,4 +499,51 @@ fn trim_current(shared: &Shared, ohms: &str, rail: &str) -> Result<(&'static str
         return Err("no reading of the rail or the current yet".into());
     };
     current_trim(ohms, rail_mv, mean, power.calibration.zero_ua).map(|ppm| ("current_ppm", ppm))
+}
+
+/// `settings`.
+fn settings_list(shared: Shared) -> Command {
+    command(
+        "settings",
+        "the calibration as the settings page shows it, each with its bounds",
+        &[],
+        Box::new(move |_| {
+            let values = calibration::values(&lock(&shared));
+            let named: Vec<(String, String)> = Item::ALL
+                .iter()
+                .flat_map(|item| {
+                    let (low, high) = item.bounds();
+                    [
+                        (item.key().to_string(), values.get(*item).to_string()),
+                        (format!("{}_bounds", item.key()), format!("{low}..{high}")),
+                    ]
+                })
+                .collect();
+            let pairs: Vec<(&str, &str)> = named
+                .iter()
+                .map(|(key, value)| (key.as_str(), value.as_str()))
+                .collect();
+            cc_protocol::build("ok", &["settings"], &pairs)
+        }),
+    )
+}
+
+/// `settings set key= value=`.
+fn settings_set(shared: Shared, settings: Arc<Mutex<Settings>>) -> Command {
+    command(
+        "settings set",
+        "one setting, as the page's knob sets it: held to its bounds, kept in NVS (the limit only until the bus changes)",
+        SETTING,
+        Box::new(move |arguments: &Arguments| {
+            let item = Item::from_key(arguments.text("key")).unwrap_or(Item::Limit);
+            match calibration::apply(&mut lock(&shared), &settings, item, arguments.integer("value")) {
+                Ok(kept) => cc_protocol::build(
+                    "ok",
+                    &["settings", "set"],
+                    &[(item.key(), &arguments.integer("value").to_string()), ("kept", &kept)],
+                ),
+                Err(why) => cc_protocol::build("err", &["refused", &why], &[]),
+            }
+        }),
+    )
 }

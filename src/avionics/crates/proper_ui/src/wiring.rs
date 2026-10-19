@@ -31,7 +31,7 @@ pub enum Bus {
 pub struct Wire {
     /// The J1 wire, 1..9.
     pub number: u8,
-    /// Its role on this bus, as the screen names it (`SDA`, `TX>RX`).
+    /// Its role on this bus, as the screen names it (`sda`, `tx>rx`).
     pub role: &'static str,
     /// Whether every part on this bus has it (an INT or a reset line is the part's choice).
     pub required: bool,
@@ -57,68 +57,68 @@ const fn optional(number: u8, role: &'static str) -> Wire {
 
 /// I2C: the address strap (SDO), CS held high for a dual-mode part, INT and XSHUT/RST where the part has them.
 const I2C: &[Wire] = &[
-    required(2, "GND"),
-    required(3, "3V3"),
-    required(4, "SDA"),
-    required(5, "SCL"),
-    optional(6, "SDO"),
-    optional(7, "CS"),
-    optional(8, "INT"),
-    optional(9, "RST"),
+    required(2, "gnd"),
+    required(3, "3v3"),
+    required(4, "sda"),
+    required(5, "scl"),
+    optional(6, "sdo"),
+    optional(7, "cs"),
+    optional(8, "int"),
+    optional(9, "rst"),
 ];
 
 /// SPI: the breakouts' silkscreen names follow the wires (SDA = MOSI, SDO = MISO).
 const SPI: &[Wire] = &[
-    required(2, "GND"),
-    required(3, "3V3"),
-    required(4, "MOSI"),
-    required(5, "SCK"),
-    required(6, "MISO"),
-    required(7, "CS"),
-    optional(8, "INT"),
+    required(2, "gnd"),
+    required(3, "3v3"),
+    required(4, "mosi"),
+    required(5, "sck"),
+    required(6, "miso"),
+    required(7, "cs"),
+    optional(8, "int"),
 ];
 
 /// A UART: our TX to the part's RX, the part's TX to our RX, a GNSS's PPS.
 const UART: &[Wire] = &[
-    required(2, "GND"),
-    required(3, "3V3"),
-    required(4, "TX>RX"),
-    required(5, "RX<TX"),
-    optional(6, "PPS"),
+    required(2, "gnd"),
+    required(3, "3v3"),
+    required(4, "tx>rx"),
+    required(5, "rx<tx"),
+    optional(6, "pps"),
 ];
 
 /// A servo: its brown, red and orange.
-const SERVO: &[Wire] = &[required(1, "5V"), required(2, "GND"), required(9, "SIG")];
+const SERVO: &[Wire] = &[required(1, "5v"), required(2, "gnd"), required(9, "sig")];
 
 /// The pins: the part's ground and supply, the six signal wires as the commands use them.
 const PINS: &[Wire] = &[
-    required(2, "GND"),
-    optional(3, "3V3"),
-    optional(4, "W4"),
-    optional(5, "W5"),
-    optional(6, "W6"),
-    optional(7, "W7"),
-    optional(8, "W8"),
-    optional(9, "W9"),
+    required(2, "gnd"),
+    optional(3, "3v3"),
+    optional(4, "w4"),
+    optional(5, "w5"),
+    optional(6, "w6"),
+    optional(7, "w7"),
+    optional(8, "w8"),
+    optional(9, "w9"),
 ];
 
 /// AUTO: the wires UART and I2C share (4, 5), the rest as the part has them.
 const AUTO: &[Wire] = &[
-    required(2, "GND"),
-    required(3, "3V3"),
-    required(4, "W4"),
-    required(5, "W5"),
-    optional(6, "W6"),
-    optional(7, "W7"),
-    optional(8, "W8"),
-    optional(9, "W9"),
+    required(2, "gnd"),
+    required(3, "3v3"),
+    required(4, "w4"),
+    required(5, "w5"),
+    optional(6, "w6"),
+    optional(7, "w7"),
+    optional(8, "w8"),
+    optional(9, "w9"),
 ];
 
 impl Bus {
     /// The buses in the menu's order.
     pub const ALL: [Bus; 6] = [Bus::Auto, Bus::I2c, Bus::Spi, Bus::Uart, Bus::Servo, Bus::Pins];
 
-    /// Its name on the console (`bus i2c`).
+    /// Its name, on the console (`bus i2c`) and the screen alike: all the screen's words are lower case.
     pub fn name(self) -> &'static str {
         match self {
             Bus::Auto => "auto",
@@ -127,18 +127,6 @@ impl Bus {
             Bus::Uart => "uart",
             Bus::Servo => "servo",
             Bus::Pins => "pins",
-        }
-    }
-
-    /// Its name on the screen.
-    pub fn label(self) -> &'static str {
-        match self {
-            Bus::Auto => "AUTO",
-            Bus::I2c => "I2C",
-            Bus::Spi => "SPI",
-            Bus::Uart => "UART",
-            Bus::Servo => "SERVO",
-            Bus::Pins => "PINS",
         }
     }
 
@@ -355,12 +343,12 @@ mod tests {
         };
         assert_eq!(
             roles(Bus::Servo),
-            [(1, "5V"), (2, "GND"), (9, "SIG")],
+            [(1, "5v"), (2, "gnd"), (9, "sig")],
             "brown, red, orange to 2, 1, 9"
         );
-        assert_eq!(roles(Bus::Uart)[2..4], [(4, "TX>RX"), (5, "RX<TX")]);
-        assert_eq!(roles(Bus::Spi)[2..6], [(4, "MOSI"), (5, "SCK"), (6, "MISO"), (7, "CS")]);
-        assert_eq!(roles(Bus::I2c)[2..4], [(4, "SDA"), (5, "SCL")]);
+        assert_eq!(roles(Bus::Uart)[2..4], [(4, "tx>rx"), (5, "rx<tx")]);
+        assert_eq!(roles(Bus::Spi)[2..6], [(4, "mosi"), (5, "sck"), (6, "miso"), (7, "cs")]);
+        assert_eq!(roles(Bus::I2c)[2..4], [(4, "sda"), (5, "scl")]);
         // the servo is the only bus on the 5 V; nothing else ever lists wire 1
         assert!(
             Bus::ALL
@@ -389,7 +377,7 @@ mod tests {
         servo.observe(6000, 5020);
         assert_eq!(
             servo.rows(&Colours::default()),
-            ["1 5V          ok 5.02V", "2 GND         ok 6.0mA", "9 SIG         ??"]
+            ["1 5v          ok 5.02V", "2 gnd         ok 6.0mA", "9 sig         ??"]
         );
     }
 
@@ -434,9 +422,9 @@ mod tests {
         let mut list = Checklist::new(Bus::I2c);
         list.observe(1799, 3286);
         let rows = list.rows(&colours);
-        assert_eq!(rows[0], "2 GND   brown ok 1.8mA");
-        assert_eq!(rows[2], "4 SDA   blue- ??");
-        assert_eq!(rows[4], "6 SDO         opt");
+        assert_eq!(rows[0], "2 gnd   brown ok 1.8mA");
+        assert_eq!(rows[2], "4 sda   blue- ??");
+        assert_eq!(rows[4], "6 sdo         opt");
         assert!(rows.iter().all(|row| row.chars().count() <= COLUMNS), "{rows:?}");
         // NEGATIVE: J1 has no wire 0 or 10
         assert!(!colours.set(0, "red"));

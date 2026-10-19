@@ -137,7 +137,7 @@ impl Values {
                 });
                 format!("current {} {now}", factor(value))
             }
-            Item::Vbus => format!("5V      {} {}", factor(value), scaled(self.vbus_untrimmed_mv, value)),
+            Item::Vbus => format!("5v      {} {}", factor(value), scaled(self.vbus_untrimmed_mv, value)),
             Item::Cell => format!("cell    {} {}", factor(value), scaled(self.cell_untrimmed_mv, value)),
             Item::Limit => format!("limit   {value}mA"),
         }
@@ -266,7 +266,7 @@ mod tests {
         assert_eq!(cursor, 0);
         assert_eq!(lines[0], "zero    -19uA");
         assert_eq!(lines[1], "current x0.8796 9.2mA");
-        assert_eq!(lines[2], "5V      x0.9974 5.32V");
+        assert_eq!(lines[2], "5v      x0.9974 5.32V");
         assert_eq!(lines[3], "cell    x0.9809 3.62V");
         assert_eq!(lines[4], "limit   150mA");
         // the longest a line gets: the current under the resolution, being edited
@@ -297,7 +297,7 @@ mod tests {
         editor.turn(-26);
         let (lines, _) = editor.lines(&values);
         assert_eq!(
-            lines[2], "*5V      x0.9948 5.31V",
+            lines[2], "*5v      x0.9948 5.31V",
             "the reading follows the turned trim"
         );
         assert_eq!(editor.push(&values), Some(Request::Set(Item::Vbus, 994_776)));

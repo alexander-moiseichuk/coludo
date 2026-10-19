@@ -442,7 +442,7 @@ fn loop_back(state: Shared, layer: Arc<Mutex<Pins>>, senses: Arc<Mutex<Senses>>)
             figures.extend(checks.iter().map(|check| {
                 (
                     check.name,
-                    format!("{}:{}", if check.pass { "pass" } else { "FAIL" }, check.seen),
+                    format!("{}:{}", if check.pass { "pass" } else { "fail" }, check.seen),
                 )
             }));
             let pairs: Vec<(&str, &str)> = figures.iter().map(|(key, value)| (*key, value.as_str())).collect();

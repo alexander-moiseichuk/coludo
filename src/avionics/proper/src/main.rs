@@ -15,6 +15,7 @@
 //! At boot every test wire floats (crate::wires): nothing drives the part until an action does.
 
 mod alert;
+mod calibration;
 mod commands;
 mod console;
 mod controls;
@@ -35,6 +36,7 @@ use esp_idf_svc::sys;
 use proper_ui::menu::{Menu, Page, TRACE_LINES, status_line};
 use proper_ui::power::{CURRENT_TRIM_MOST, Calibration, VOLTAGE_TRIM_MOST, page_lines};
 use proper_ui::screen::{ADDRESS, LINES, Screen, Sh1107};
+use proper_ui::settings::Request;
 
 use crate::controls::Controls;
 use crate::instrument::{Device, Instrument};
@@ -160,7 +162,8 @@ fn main() -> anyhow::Result<()> {
         senses.clone(),
         shared.clone(),
     )?;
-    commands::register(&shared, &Arc::new(Mutex::new(settings)));
+    let settings = Arc::new(Mutex::new(settings));
+    commands::register(&shared, &settings);
     pin_commands::register(&shared, &Arc::new(Mutex::new(Pins::new())), &senses);
     console::spawn()?;
     log::info!(
@@ -171,11 +174,24 @@ fn main() -> anyhow::Result<()> {
     );
     // SAFETY: the running task subscribes itself to the task watchdog.
     sys::esp!(unsafe { sys::esp_task_wdt_add(std::ptr::null_mut()) })?;
-    run(&shared, &mut display, &mut controls)
+    run(&shared, &settings, &mut display, &mut controls)
+}
+
+/// The settings page's request carried out, its answer shown on the page.
+fn answer_request(state: &mut State, settings: &Mutex<Settings>) {
+    let Some(request) = state.menu.take_request() else {
+        return;
+    };
+    let answer = match request {
+        Request::Zero => calibration::re_zero(state, settings),
+        Request::Set(item, value) => calibration::apply(state, settings, item, value),
+    };
+    let text = answer.unwrap_or_else(|why| why.chars().take(proper_ui::screen::COLUMNS).collect());
+    state.menu.notice(text);
 }
 
 /// The UI loop, forever.
-fn run(shared: &Shared, display: &mut Display, controls: &mut Controls) -> ! {
+fn run(shared: &Shared, settings: &Mutex<Settings>, display: &mut Display, controls: &mut Controls) -> ! {
     let mut screen = Screen::new();
     let mut events = Vec::new();
     let (mut next_refresh, mut next_retry) = (now_ms(), now_ms());
@@ -191,9 +207,12 @@ fn run(shared: &Shared, display: &mut Display, controls: &mut Controls) -> ! {
         if refresh || !events.is_empty() {
             next_refresh = now.wrapping_add(REFRESH_MS);
             let mut state = lock(shared);
+            let values = calibration::values(&state);
+            state.menu.update(values);
             for event in &events {
                 state.menu.handle(*event);
             }
+            answer_request(&mut state, settings);
             compose(&mut screen, &state);
         }
         if (refresh || !events.is_empty())

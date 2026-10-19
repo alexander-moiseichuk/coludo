@@ -278,9 +278,16 @@ The display and the encoder; no PC needed.
 - **Turn**: the next or the previous item, page, or value. **Push** (< 400 ms): select. **Hold** (>= 700 ms): back.
 - **BOOT** is the fallback when the encoder is not fitted: click for the next item, hold to select. Holding BOOT
   through a power-up or an EN reset enters download mode (it is the C6's strap); a software restart is safe.
-- **Menu**: Bus (AUTO, I2C, SPI, UART, SERVO, PINS) -> Part (any, or one of the known parts on that bus) -> the
+- **Menu**: Bus (AUTO, I2C, SPI, UART, SERVO, PINS; then the settings) -> Part (any, or one of the known parts on that bus) -> the
   **wiring checklist** -> Action (probe, validate, tune, power, scripts) -> runs. The result has pages: turn through them,
   hold to go back to the menu. A value (the current limit, a clock) is set by turning.
+- **Settings** (the bus list's last entry, the operator's ask of 2026-10-19): the calibration on one page -- the zero,
+  the current trim, the 5 V and cell trims, the ALERT's limit. A push on the zero re-zeroes from the last ~0.6 s of
+  readings (J1 empty); a push on the others edits them: each click a step (0.01 % for a trim, 5 mA for the limit),
+  the corrected reading shown live beside it, so the operator turns until proper agrees with a meter; a push keeps it
+  (NVS; the limit only until the bus changes), a hold drops it. Every value is held to its bounds (the zero 250 uA,
+  the current trim 25 %, a divider's 5 %, the limit 1..1000 mA), the same for the knob, `settings set` and a corrupt
+  NVS key; the page's last line says what was kept, or why not.
 - **Every screen**: the top line shows the bus, the part's mA and V; the bottom line shows what a turn, a
   push and a hold do.
 - **Pages**:
@@ -300,22 +307,26 @@ list is confirmed, so a wire in the wrong hole is caught before a test reads it 
 can prove itself**, and the operator confirms the rest with a push:
 
 ```text
-SERVO        wiring
-1 5V  > red     ?
-2 GND > brown   ok 6mA
-9 SIG > orange  ok +0.1A
+servo wiring
+1 5v    red   ??
+2 gnd   brown ok 6.0mA
+9 sig   orang ok +0.1A
 push: confirm all
 ```
 
 ```text
-I2C  ICP-10111 SEN0517
-2 GND > GND     ok 1.8mA
-3 3V3 > VCC     ok
-4 SDA > D       ok high
-5 SCL > C       ok high
-  ACK @0x63     ok
+i2c icp10111 sen0517
+2 gnd > gnd     ok 1.8mA
+3 3v3 > vcc     ok 3.29V
+4 sda > d       ok high
+5 scl > c       ok high
+  ack @0x63     ok
 all proven: push=run
 ```
+
+Every word on the screen is lower case, as the console's (`bus i2c`); units keep theirs (mA, uA, V, mW, Hz), and the
+cable's colours are shown as the operator typed them. The P1 lists name no part pin yet (`2 gnd   brown ok 1.8mA`:
+the wire, its role, its colour, its state); the part tables (P4) add the `> pin` column.
 
 What proper proves by itself, wire by wire (`ok` with the evidence, `??` while waiting, `NO` with a one-line hint):
 
@@ -396,6 +407,8 @@ unplug and a replug, sees both in the current, identifies again).
 | `power zero` | with J1 empty: the INA226's own offset, kept in NVS and subtracted from every reading after |
 | `power trim vbus_mv=<mv>` / `cell_mv=<mv>` | a meter's reading of J1-1 or the cell: the divider's trim, kept in NVS (refused past 5 %) |
 | `power trim ohms=<R> rail=3v3\|5v` | a measured load on that rail: the current's trim, kept in NVS (at least 2 mA; refused past 25 %) |
+| `settings` | the calibration as the settings page shows it, each value with its bounds |
+| `settings set key=zero_ua\|current_ppm\|vbus_ppm\|cell_ppm\|limit_ma value=<n>` | one value, as the page's knob sets it: held to its bounds, kept in NVS (the limit only until the bus changes) |
 
 ### Buses
 
