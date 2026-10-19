@@ -582,3 +582,73 @@ fn a_capture_leaves_the_freshness_judge_alone() {
     mock.done();
     assert_eq!(poll(&mut barometer, 10_000, &[twice(WARM)]), [Outcome::Unchanged]);
 }
+
+/// Script the integrity check: STANDBY read back, nvm_rdy, two NVM reads of the trim row, the flight mode again.
+fn script_integrity(mock: &MockBus, status: u8, word: u16) {
+    use super::{CMD, NVM_ADDR, NVM_DATA, STANDBY, STANDBY_MS, STATUS, TRIM_ROW};
+    mock.expect_write(ADDRESS, &[super::ODR_CONFIG, STANDBY])
+        .expect_delay_ms(STANDBY_MS)
+        .expect_write_read(ADDRESS, &[super::ODR_CONFIG], &[STANDBY])
+        .expect_write_read(ADDRESS, &[STATUS], &[status]);
+    for _ in 0..2 {
+        mock.expect_write(ADDRESS, &[NVM_ADDR, TRIM_ROW])
+            .expect_write(ADDRESS, &[CMD, 0x5D])
+            .expect_write(ADDRESS, &[CMD, 0xA5])
+            .expect_delay_ms(1)
+            .expect_write_read(ADDRESS, &[STATUS], &[0x02])
+            .expect_write_read(ADDRESS, &[NVM_DATA], &word.to_le_bytes());
+    }
+    for (register, value) in super::CONFIGURATION {
+        mock.expect_write(ADDRESS, &[register, value]);
+    }
+    mock.expect_delay_ms(super::FIRST_CONVERSION_MS);
+}
+
+#[test]
+fn the_integrity_check_reads_the_trim_row_in_standby_and_restores_the_flight_mode() {
+    let mock = MockBus::new();
+    script_integrity(&mock, 0x02, 0x4123);
+    let mut part = Bmp581::new(ADDRESS);
+    let checked = part.integrity(&mut mock.clone(), &mut mock.delay()).unwrap();
+    mock.done();
+    assert_eq!(checked.trim_id(), 2);
+    assert!(checked.failures().is_empty(), "{checked:?}");
+}
+
+#[test]
+fn a_bad_part_and_an_nvm_error_are_named() {
+    // NEGATIVE: trim id 0 is the datasheet's bad part; nvm_err at boot; a refused read; two reads that differ
+    let bad = super::Integrity {
+        status: 0x02,
+        read_status: [0x02; 2],
+        words: [0x1FFF, 0x1FFF],
+    };
+    assert_eq!(bad.failures(), ["bad part (trim id 0)"]);
+    let erred = super::Integrity {
+        status: 0x06,
+        read_status: [0x02, 0x0A],
+        words: [0x4123; 2],
+    };
+    assert_eq!(erred.failures(), ["nvm error at boot", "nvm read refused"]);
+    let unstable = super::Integrity {
+        status: 0x02,
+        read_status: [0x02; 2],
+        words: [0x4123, 0xFFFF],
+    };
+    assert_eq!(unstable.failures(), ["nvm word unstable"]);
+    // STANDBY not taken: a configuration fault, the flight mode written again all the same
+    let mock = MockBus::new();
+    mock.expect_write(ADDRESS, &[super::ODR_CONFIG, super::STANDBY])
+        .expect_delay_ms(super::STANDBY_MS)
+        .expect_write_read(ADDRESS, &[super::ODR_CONFIG], &[0xBD]);
+    for (register, value) in super::CONFIGURATION {
+        mock.expect_write(ADDRESS, &[register, value]);
+    }
+    mock.expect_delay_ms(super::FIRST_CONVERSION_MS);
+    let mut part = Bmp581::new(ADDRESS);
+    assert_eq!(
+        part.integrity(&mut mock.clone(), &mut mock.delay()),
+        Err(Fault::Configuration)
+    );
+    mock.done();
+}

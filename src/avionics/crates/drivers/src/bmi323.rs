@@ -95,6 +95,87 @@ pub const CMD: u8 = 0x7E;
 /// What CHIP_ID reads on a BMI323 (past the dummy bytes).
 pub const IDENTITY: u8 = 0x43;
 
+/// FEATURE_IO1: the feature engine's error_status (bits 3:0), sc_st_complete (bit 4) and st_result (bit 6).
+pub const FEATURE_IO1: u8 = 0x11;
+
+/// FEATURE_IO2: the feature engine's start-up word.
+pub const FEATURE_IO2: u8 = 0x12;
+
+/// FEATURE_IO_STATUS: hands FEATURE_IO2 to the feature engine.
+pub const FEATURE_IO_STATUS: u8 = 0x14;
+
+/// ALT_ACC_CONF: the accel's alternate configuration, its mode in bits 14:12.
+pub const ALT_ACC_CONF: u8 = 0x28;
+
+/// ALT_GYR_CONF: the gyro's alternate configuration, its mode in bits 14:12.
+pub const ALT_GYR_CONF: u8 = 0x29;
+
+/// FEATURE_CTRL: engine_en (bit 0). Never written 0: only a soft reset turns the engine off and on again.
+pub const FEATURE_CTRL: u8 = 0x40;
+
+/// FEATURE_DATA_ADDR: the extended register the next FEATURE_DATA_TX access reaches (nothing else to this part in
+/// between).
+pub const FEATURE_DATA_ADDR: u8 = 0x41;
+
+/// FEATURE_DATA_TX: the extended register's word.
+pub const FEATURE_DATA_TX: u8 = 0x42;
+
+/// The extended ST_RESULT: one bit a check, 1 passed: accel x, y, z, gyro x, y, z, the gyro drive.
+pub const ST_RESULT: u16 = 0x24;
+
+/// The extended ST_SELECT: acc_st_en (bit 0), gyr_st_en (bit 1).
+pub const ST_SELECT: u16 = 0x25;
+
+/// The feature engine's start-up, after a soft reset with both sensors off (datasheet 5.8.1): the start-up word,
+/// handed over, engine_en.
+const ENGINE_START: [RegisterWrite; 3] = [
+    (FEATURE_IO2, 0x012C),
+    (FEATURE_IO_STATUS, 0x0001),
+    (FEATURE_CTRL, 0x0001),
+];
+
+/// FEATURE_IO1's error_status once the engine runs.
+const ENGINE_ACTIVE: u16 = 0x1;
+
+/// Looks at FEATURE_IO1 for the engine, [`ENGINE_POLL_MS`] apart (Bosch's budget is 1 s).
+const ENGINE_POLLS: u32 = 100;
+
+/// The engine's poll period, ms.
+const ENGINE_POLL_MS: u32 = 10;
+
+/// CMD: start the self-test (an enabled feature engine required).
+const SELF_TEST_TRIGGER: u16 = 0x0100;
+
+/// ALT_*_CONF's mode bits, cleared for the self-test (their reset values are not 0).
+const ALTERNATE_MODE: u16 = 0x7000;
+
+/// Looks at FEATURE_IO1 for sc_st_complete, [`SELF_TEST_POLL_MS`] apart: ~1.2 s, past the datasheet's 350 ms for
+/// both sensors (Bosch's own 10 looks leave no margin).
+const SELF_TEST_POLLS: u32 = 35;
+
+/// Bosch's self-test poll period, ms.
+const SELF_TEST_POLL_MS: u32 = 35;
+
+/// FEATURE_IO1's sc_st_complete.
+const SELF_TEST_COMPLETE: u16 = 0x0010;
+
+/// FEATURE_IO1's st_result.
+const SELF_TEST_PASSED: u16 = 0x0040;
+
+/// ST_RESULT's checks, bit by bit.
+const SELF_TEST_CHECKS: [&str; 7] = [
+    "accel x",
+    "accel y",
+    "accel z",
+    "gyro x",
+    "gyro y",
+    "gyro z",
+    "gyro drive",
+];
+
+/// ST_RESULT with every check passed.
+pub const ALL_CHECKS: u16 = 0x007F;
+
 /// One 16-bit register write: (register, value), sent least significant byte first.
 pub type RegisterWrite = (u8, u16);
 
@@ -223,6 +304,47 @@ impl Sample {
     }
 }
 
+/// What the self-test read ([`Bmi323::self_test`]), in the part's own axes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SelfTest {
+    /// FEATURE_IO1 after the engine's start-up: error_status 0x1 when it came up.
+    pub engine: u16,
+    /// FEATURE_IO1 once the self-test completed; None when it never did, or never started.
+    pub status: Option<u16>,
+    /// ST_RESULT: one bit a check, 1 passed.
+    pub result: u16,
+}
+
+impl SelfTest {
+    /// What failed, in a few words; empty for a pass.
+    pub fn failures(&self) -> Vec<String> {
+        if self.engine & 0x000F != ENGINE_ACTIVE {
+            return vec![format!("engine down io1 {:04x}", self.engine)];
+        }
+        let Some(status) = self.status else {
+            return vec!["self-test timed out".to_string()];
+        };
+        let mut failures = Vec::new();
+        if status & SELF_TEST_PASSED == 0 {
+            failures.push(match status & 0x000F {
+                0x9 => "moved in the gyro test".to_string(),
+                0xB => "test already running".to_string(),
+                0xC => "preconditions not met".to_string(),
+                0xD => "config changed in test".to_string(),
+                error => format!("failed with error {error:x}"),
+            });
+        }
+        failures.extend(
+            SELF_TEST_CHECKS
+                .iter()
+                .enumerate()
+                .filter(|(bit, _)| self.result & (1 << bit) == 0)
+                .map(|(_, check)| format!("{check} failed")),
+        );
+        failures
+    }
+}
+
 /// One BMI323 on an I2C bus.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Bmi323 {
@@ -294,6 +416,14 @@ impl Bmi323 {
         bus.write(self.address, &[register, low, high])
     }
 
+    /// Read one 16-bit register past the two dummy bytes.
+    fn read_register<Bus: I2c>(&self, bus: &mut Bus, register: u8) -> Result<u16, Fault<Bus::Error>> {
+        let mut answer = [0u8; DUMMY_BYTES + 2];
+        bus.write_read(self.address, &[register], &mut answer)
+            .map_err(Fault::Bus)?;
+        Ok(u16::from_le_bytes([answer[DUMMY_BYTES], answer[DUMMY_BYTES + 1]]))
+    }
+
     /// Read CHIP_ID PAST the two dummy bytes (a 3-byte read; the third byte is the identity).
     pub fn identity<Bus: I2c>(&self, bus: &mut Bus) -> Result<u8, Fault<Bus::Error>> {
         let mut answer = [0u8; DUMMY_BYTES + 1];
@@ -352,6 +482,79 @@ impl Bmi323 {
             });
         }
         self.read(bus)
+    }
+
+    /// The feature engine's self-test of both sensors (proper's validate; datasheet 5.14, Bosch's
+    /// bmi323_perform_self_test): a soft reset, the feature engine started while both sensors are off (5.8.1), the
+    /// flight configuration (high-performance accel at 100 Hz is the gyro test's precondition), ST_SELECT both, the
+    /// alternate modes off, CMD 0x0100, then FEATURE_IO1 polled for completion, nothing else written to the part
+    /// meanwhile, and ST_RESULT read. Then, whatever happened, the re-arm: its soft reset turns the feature engine off
+    /// again and puts the extended registers back. The board must be still: the gyro test aborts on motion.
+    ///
+    /// Errors: a bus failure, or a gyro that never started ([`Fault::Timeout`]); the re-arm runs all the same.
+    pub fn self_test<Bus: I2c>(
+        &mut self,
+        bus: &mut Bus,
+        delay: &mut dyn DelayNs,
+    ) -> Result<SelfTest, Fault<Bus::Error>> {
+        let measured = self.run_self_test(bus, delay);
+        let restored = Device::rearm(self, bus, delay);
+        let measured = measured?;
+        restored?;
+        Ok(measured)
+    }
+
+    /// The self-test's steps, the feature engine left running.
+    fn run_self_test<Bus: I2c>(&self, bus: &mut Bus, delay: &mut dyn DelayNs) -> Result<SelfTest, Fault<Bus::Error>> {
+        self.write_register(bus, SOFT_RESET).map_err(Fault::Bus)?;
+        delay.delay_ms(SOFT_RESET_SETTLE_MS);
+        for write in ENGINE_START {
+            self.write_register(bus, write).map_err(Fault::Bus)?;
+        }
+        let mut engine = 0;
+        for _ in 0..ENGINE_POLLS {
+            delay.delay_ms(ENGINE_POLL_MS);
+            engine = self.read_register(bus, FEATURE_IO1)?;
+            if engine & 0x000F == ENGINE_ACTIVE {
+                break;
+            }
+        }
+        let mut tested = SelfTest {
+            engine,
+            status: None,
+            result: 0,
+        };
+        if engine & 0x000F != ENGINE_ACTIVE {
+            return Ok(tested);
+        }
+        for write in CONFIGURATION {
+            self.write_register(bus, write).map_err(Fault::Bus)?;
+        }
+        self.await_gyro(bus, delay)?;
+        self.write_register(bus, (FEATURE_DATA_ADDR, ST_SELECT))
+            .map_err(Fault::Bus)?;
+        self.write_register(bus, (FEATURE_DATA_TX, 0x0003))
+            .map_err(Fault::Bus)?;
+        for register in [ALT_ACC_CONF, ALT_GYR_CONF] {
+            let alternate = self.read_register(bus, register)?;
+            self.write_register(bus, (register, alternate & !ALTERNATE_MODE))
+                .map_err(Fault::Bus)?;
+        }
+        self.write_register(bus, (CMD, SELF_TEST_TRIGGER)).map_err(Fault::Bus)?;
+        for _ in 0..SELF_TEST_POLLS {
+            delay.delay_ms(SELF_TEST_POLL_MS);
+            let status = self.read_register(bus, FEATURE_IO1)?;
+            if status & SELF_TEST_COMPLETE != 0 {
+                tested.status = Some(status);
+                break;
+            }
+        }
+        if tested.status.is_some() {
+            self.write_register(bus, (FEATURE_DATA_ADDR, ST_RESULT))
+                .map_err(Fault::Bus)?;
+            tested.result = self.read_register(bus, FEATURE_DATA_TX)?;
+        }
+        Ok(tested)
     }
 
     /// Classify a failed setup (bmi323.diagnose), in plan B's words, on the port `port` (`i2c:<port>`). Not the

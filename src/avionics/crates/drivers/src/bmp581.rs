@@ -84,6 +84,78 @@ pub const ODR_CONFIG: u8 = 0x37;
 /// What CHIP_ID reads on a BMP581.
 pub const IDENTITY: u8 = 0x50;
 
+/// STATUS: nvm_rdy (bit 1), nvm_err (bit 2), nvm_cmd_err (bit 3), boot_err_corrected (bit 4).
+pub const STATUS: u8 = 0x28;
+
+/// NVM_ADDR: the NVM row a user read takes (bits 5:0); bit 6, nvm_prog_en, is never set here.
+pub const NVM_ADDR: u8 = 0x2B;
+
+/// NVM_DATA_LSB, then NVM_DATA_MSB: the row's word.
+pub const NVM_DATA: u8 = 0x2C;
+
+/// CMD: 0x5D then 0xA5 (separate transactions) is the NVM user read. Never 0xA0 (USR_PROG), never a burst.
+pub const CMD: u8 = 0x7E;
+
+/// The NVM row holding trim_rev_id (bits 15:13): 0 is the datasheet's "bad part" (Table 15).
+pub const TRIM_ROW: u8 = 0x06;
+
+/// ODR_CONFIG in STANDBY with deep standby disabled, the NVM read's precondition (the flight 0xBD's mode bits cleared).
+pub const STANDBY: u8 = 0xBC;
+
+/// The wait into STANDBY, ms (t_standby 2.5 ms).
+pub const STANDBY_MS: u32 = 3;
+
+/// STATUS's nvm_rdy.
+pub const NVM_READY: u8 = 0x02;
+
+/// STATUS's nvm_err and nvm_cmd_err.
+pub const NVM_ERRORS: u8 = 0x0C;
+
+/// Polls of nvm_rdy, 1 ms apart, before the integrity check gives up.
+pub const NVM_POLLS: u32 = 10;
+
+/// What the integrity check read ([`Bmp581::integrity`]): STATUS in standby before any NVM command (its boot flags),
+/// STATUS after each NVM read, and the trim row's word, read twice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Integrity {
+    /// STATUS in standby, before the NVM commands (they clear the boot flags).
+    pub status: u8,
+    /// STATUS after each of the two NVM reads.
+    pub read_status: [u8; 2],
+    /// The trim row's word, read twice.
+    pub words: [u16; 2],
+}
+
+impl Integrity {
+    /// The trim revision: bits 15:13 of the trim row's word (0 is a bad part).
+    pub fn trim_id(&self) -> u8 {
+        (self.words[0] >> 13) as u8
+    }
+
+    /// What failed, in a few words; empty for a pass.
+    pub fn failures(&self) -> Vec<String> {
+        let mut failures = Vec::new();
+        if self.status & NVM_READY == 0 {
+            failures.push("nvm not ready".to_string());
+        }
+        if self.status & 0x04 != 0 {
+            failures.push("nvm error at boot".to_string());
+        }
+        if self
+            .read_status
+            .iter()
+            .any(|status| status & (NVM_READY | NVM_ERRORS) != NVM_READY)
+        {
+            failures.push("nvm read refused".to_string());
+        } else if self.words[0] != self.words[1] {
+            failures.push("nvm word unstable".to_string());
+        } else if self.trim_id() == 0 {
+            failures.push("bad part (trim id 0)".to_string());
+        }
+        failures
+    }
+}
+
 /// One register write of a bring-up table: (register, value).
 pub type RegisterWrite = (u8, u8);
 
@@ -360,6 +432,70 @@ impl Bmp581 {
             return Ok(vec!["ground"]);
         }
         Ok(Vec::new())
+    }
+
+    /// The integrity check (proper's validate; read-only, never an NVM write): STANDBY with deep standby disabled
+    /// (read back), nvm_rdy awaited and STATUS kept before any NVM command (they clear its boot flags), the trim row's
+    /// word read twice through the datasheet's user read (NVM_ADDR, then CMD 0x5D and 0xA5 as separate transactions,
+    /// then STATUS and the word), then the flight configuration again through the re-arm, whatever happened.
+    ///
+    /// Errors: a bus failure, STANDBY not taken ([`Fault::Configuration`]), nvm_rdy never set ([`Fault::Timeout`]).
+    pub fn integrity<Bus: I2c>(
+        &mut self,
+        bus: &mut Bus,
+        delay: &mut dyn DelayNs,
+    ) -> Result<Integrity, Fault<Bus::Error>> {
+        let measured = self.read_integrity(bus, delay);
+        let restored = self.configure(bus);
+        delay.delay_ms(FIRST_CONVERSION_MS);
+        let measured = measured?;
+        restored?;
+        Ok(measured)
+    }
+
+    /// The integrity check's reads, the part left in STANDBY.
+    fn read_integrity<Bus: I2c>(&self, bus: &mut Bus, delay: &mut dyn DelayNs) -> Result<Integrity, Fault<Bus::Error>> {
+        let mut byte = [0u8; 1];
+        bus.write(self.address, &[ODR_CONFIG, STANDBY]).map_err(Fault::Bus)?;
+        delay.delay_ms(STANDBY_MS);
+        bus.write_read(self.address, &[ODR_CONFIG], &mut byte)
+            .map_err(Fault::Bus)?;
+        if byte[0] & 0x03 != 0 {
+            return Err(Fault::Configuration);
+        }
+        let status = self.await_nvm(bus, delay)?;
+        let mut read_status = [0u8; 2];
+        let mut words = [0u16; 2];
+        for (status, word) in read_status.iter_mut().zip(words.iter_mut()) {
+            bus.write(self.address, &[NVM_ADDR, TRIM_ROW]).map_err(Fault::Bus)?;
+            bus.write(self.address, &[CMD, 0x5D]).map_err(Fault::Bus)?;
+            bus.write(self.address, &[CMD, 0xA5]).map_err(Fault::Bus)?;
+            delay.delay_ms(1);
+            *status = self.await_nvm(bus, delay)?;
+            let mut data = [0u8; 2];
+            bus.write_read(self.address, &[NVM_DATA], &mut data)
+                .map_err(Fault::Bus)?;
+            *word = u16::from_le_bytes(data);
+        }
+        Ok(Integrity {
+            status,
+            read_status,
+            words,
+        })
+    }
+
+    /// STATUS once nvm_rdy is set, polled [`NVM_POLLS`] times 1 ms apart.
+    fn await_nvm<Bus: I2c>(&self, bus: &mut Bus, delay: &mut dyn DelayNs) -> Result<u8, Fault<Bus::Error>> {
+        let mut status = [0u8; 1];
+        for _ in 0..NVM_POLLS {
+            bus.write_read(self.address, &[STATUS], &mut status)
+                .map_err(Fault::Bus)?;
+            if status[0] & NVM_READY != 0 {
+                return Ok(status[0]);
+            }
+            delay.delay_ms(1);
+        }
+        Err(Fault::Timeout)
     }
 
     /// The on-demand self-test (bmp581.probe): the identity reads back, then one conversion reads.

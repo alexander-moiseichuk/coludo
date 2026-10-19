@@ -540,3 +540,129 @@ fn a_mirror_axes_is_refused_naming_the_key() {
     assert!(matches!(refusal, AxesError::Mirror(_)));
     assert!(refusal.to_string().starts_with("axes '+y+x+z'"), "{refusal}");
 }
+
+/// Script the self-test up to the trigger: the reset, the engine's start-up (up at the second look), the flight
+/// configuration and its start-up look, ST_SELECT both, the alternate modes cleared from their reset values.
+fn script_self_test_start(mock: &MockBus) {
+    use super::{
+        ALT_ACC_CONF, ALT_GYR_CONF, FEATURE_CTRL, FEATURE_DATA_ADDR, FEATURE_DATA_TX, FEATURE_IO_STATUS, FEATURE_IO1,
+        FEATURE_IO2, ST_SELECT,
+    };
+    mock.expect_write(ADDRESS, &written(SOFT_RESET))
+        .expect_delay_ms(SOFT_RESET_SETTLE_MS);
+    for write in [
+        (FEATURE_IO2, 0x012C),
+        (FEATURE_IO_STATUS, 0x0001),
+        (FEATURE_CTRL, 0x0001),
+    ] {
+        mock.expect_write(ADDRESS, &written(write));
+    }
+    for word in [0x0000u16, 0x0001] {
+        mock.expect_delay_ms(10)
+            .expect_write_read(ADDRESS, &[FEATURE_IO1], &word_answer(word));
+    }
+    for write in CONFIGURATION {
+        mock.expect_write(ADDRESS, &written(write));
+    }
+    script_look(mock, frame([0, 0, 2048, 0, 0, 0]));
+    mock.expect_write(ADDRESS, &written((FEATURE_DATA_ADDR, ST_SELECT)))
+        .expect_write(ADDRESS, &written((FEATURE_DATA_TX, 0x0003)))
+        .expect_write_read(ADDRESS, &[ALT_ACC_CONF], &word_answer(0x3206))
+        .expect_write(ADDRESS, &written((ALT_ACC_CONF, 0x0206)))
+        .expect_write_read(ADDRESS, &[ALT_GYR_CONF], &word_answer(0x1206))
+        .expect_write(ADDRESS, &written((ALT_GYR_CONF, 0x0206)))
+        .expect_write(ADDRESS, &written((super::CMD, 0x0100)));
+}
+
+/// A 16-bit register's answer: the dummy bytes, then the word little-endian.
+fn word_answer(word: u16) -> [u8; 4] {
+    let [low, high] = word.to_le_bytes();
+    [0xA5, 0x5A, low, high]
+}
+
+/// Script the re-arm with no INT1 wire: the reset, the configuration, one start-up look.
+fn script_rearm(mock: &MockBus) {
+    script_configure(mock);
+    script_look(mock, frame([0, 0, 2048, 0, 0, 0]));
+}
+
+#[test]
+fn the_self_test_runs_on_the_feature_engine_and_the_rearm_turns_it_off() {
+    use super::{ALL_CHECKS, FEATURE_DATA_ADDR, FEATURE_DATA_TX, FEATURE_IO1, ST_RESULT};
+    let mock = MockBus::new();
+    script_self_test_start(&mock);
+    // running (state 2 in bits 12:11), then complete with st_result and "no error"
+    for word in [0x1000u16, 0x0055] {
+        mock.expect_delay_ms(35)
+            .expect_write_read(ADDRESS, &[FEATURE_IO1], &word_answer(word));
+    }
+    mock.expect_write(ADDRESS, &written((FEATURE_DATA_ADDR, ST_RESULT)))
+        .expect_write_read(ADDRESS, &[FEATURE_DATA_TX], &word_answer(ALL_CHECKS));
+    script_rearm(&mock);
+    let tested = Bmi323::new(ADDRESS, false)
+        .self_test(&mut mock.clone(), &mut mock.delay())
+        .unwrap();
+    mock.done();
+    assert_eq!(
+        tested,
+        super::SelfTest {
+            engine: 0x0001,
+            status: Some(0x0055),
+            result: ALL_CHECKS
+        }
+    );
+    assert!(tested.failures().is_empty(), "{:?}", tested.failures());
+}
+
+#[test]
+fn a_moved_board_a_failed_axis_a_dead_engine_and_a_lost_test_are_named() {
+    // NEGATIVE: motion in the gyro test (0x9, st_result clear) with the gyro checks failed; one accel axis failed
+    let moved = super::SelfTest {
+        engine: 0x0001,
+        status: Some(0x0019),
+        result: 0x0007,
+    };
+    assert_eq!(
+        moved.failures(),
+        [
+            "moved in the gyro test",
+            "gyro x failed",
+            "gyro y failed",
+            "gyro z failed",
+            "gyro drive failed"
+        ]
+    );
+    let axis = super::SelfTest {
+        engine: 0x0001,
+        status: Some(0x0015),
+        result: 0x007D,
+    };
+    assert_eq!(axis.failures(), ["failed with error 5", "accel y failed"]);
+    let lost = super::SelfTest {
+        engine: 0x0001,
+        status: None,
+        result: 0,
+    };
+    assert_eq!(lost.failures(), ["self-test timed out"]);
+    // the engine never comes up (configuration download failed, 0x3): no trigger is sent, the re-arm still runs
+    let mock = MockBus::new();
+    mock.expect_write(ADDRESS, &written(SOFT_RESET))
+        .expect_delay_ms(SOFT_RESET_SETTLE_MS);
+    for write in [
+        (super::FEATURE_IO2, 0x012C),
+        (super::FEATURE_IO_STATUS, 0x0001),
+        (super::FEATURE_CTRL, 0x0001),
+    ] {
+        mock.expect_write(ADDRESS, &written(write));
+    }
+    for _ in 0..100 {
+        mock.expect_delay_ms(10)
+            .expect_write_read(ADDRESS, &[super::FEATURE_IO1], &word_answer(0x0003));
+    }
+    script_rearm(&mock);
+    let dead = Bmi323::new(ADDRESS, false)
+        .self_test(&mut mock.clone(), &mut mock.delay())
+        .unwrap();
+    mock.done();
+    assert_eq!(dead.failures(), ["engine down io1 0003"]);
+}
