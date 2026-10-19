@@ -566,7 +566,7 @@ probe first, then for the identified part:
 | part | check |
 |---|---|
 | BNO055 | the power-on self-test result (0x36 = 0x0F), then the built-in self-test (SYS_TRIGGER bit 0 in CONFIG mode, SYS_ERR = 0) |
-| LSM6DSO32 | the accelerometer and gyroscope self-tests (ST's limits: 50-1700 mg, 150-700 dps); the gravity-scale check: 1 g reads ~8200 LSB at FS 00 on the DSO32, ~16400 on a DSO/DSOX |
+| LSM6DSO32 | the accelerometer and gyroscope self-tests (ST's procedure and limits: 50-1700 mg, 150-700 dps; `drivers::lsm6dso32::Lsm6dso32::self_test`, the flight configuration written again after); the gravity-scale check: 1 g reads ~8200 LSB at FS 00 on the DSO32, ~16400 on a DSO/DSOX |
 | BMI323 | the feature engine's self-test (`st_result`, per axis) |
 | BMM350 | one axis at a time (never `st_p` and `st_n` together: the datasheet says that can damage it) |
 | BMP581 | NVM ready, no NVM error, the factory bad-part flag (NVM word 0x06 bits 15:13 = 0 is a reject) |
@@ -669,6 +669,13 @@ supply, SDA, SCL: a sleeping part's 1 uA proves nothing by current); 3 of 3 at 1
 (id reads only, the real clock not yet measured: P9). An ICP-10111 from a crashed TMS-7x drew its 0.19 mA plug-in
 blip and never acknowledged: a reject, found before it reached a board, as proper is for. `i2c read` with `expect=`
 matched and refused byte for byte. The flight firmware on the taster after the bus layer's move: the same contract.
+
+**P5b, the LSM6DSO32, done 2026-10-19** (on I2C at 0x6A; the rest of P5b: the ICP-10111 on its driver, a REJECT on
+the dead one, the BNO055's built-in self-test, the live views): ST's self-test, new in the flight driver
+(`Lsm6dso32::self_test`), on a still breakout twice: accel 362/460/301 mg and 362/459/300 mg on minus off (50-1700),
+gyro 386/401/375 dps (150-700), gravity 1.01 g at FS 00, so a genuine DSO32 (a DSO or DSOX reads 2 g there); 199 of
+200 reads fresh at 400 kHz; tune clean on every step to 1 MHz, the advice 800 kHz. The straps proved wire 6 on it:
+0x6A with SDO low, 0x6B high, with no replug.
 
 **P5a done 2026-10-19** (P5b next: the ICP-10111 and the LSM6DSO32 on their drivers, a REJECT on the dead ICP-10111,
 the live views): validate and tune on the SEN0253, each part on its flight driver through the runner thread. The

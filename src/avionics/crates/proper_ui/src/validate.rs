@@ -7,7 +7,9 @@
 //! identity read and its read back to back at each clock step and counts what went wrong.
 //!
 //! - **The verdicts are the driver's**: a BMP280 read is fresh, unchanged, stale, torn or implausible as
-//!   `drivers::bmp280::Outcome` says; a BNO055 read is live, starting or stalled as `drivers::bno055::Fusion` says.
+//!   `drivers::bmp280::Outcome` says; a BNO055 read is live, starting or stalled as `drivers::bno055::Fusion` says;
+//!   an LSM6DSO32 read is fresh when either half's flag (or its raced bytes) says so, stale past the firmware's
+//!   [`drivers::lsm6dso32::STALE_LIMIT`] ticks without one, implausible when all twelve output bytes are zero.
 //!   proper only counts them, so a part that passes here passes the code that flies it.
 //! - **The limits start conservative** (the spec: they move with data): a fault in more than 1 read of 100 rejects,
 //!   any fault is marginal, and torn pairs past 1 in 10 are marginal. A torn pair is mostly a conversion landing
@@ -17,11 +19,12 @@
 use drivers::bmp280::{self, Bmp280};
 use drivers::bno055::{self, Bno055};
 use drivers::device::Device;
+use drivers::lsm6dso32::{self, Lsm6dso32, OverI2c};
 use embedded_hal::delay::DelayNs;
 use embedded_hal::i2c::I2c;
 
 /// The parts validate and tune run, by the probe's names.
-pub const PARTS: [&str; 2] = ["bmp280", "bno055"];
+pub const PARTS: [&str; 3] = ["bmp280", "bno055", "lsm6dso32"];
 
 /// The clock steps tune climbs, Hz (the spec's I2C ladder).
 pub const STEPS_HZ: [u32; 6] = [100_000, 200_000, 400_000, 600_000, 800_000, 1_000_000];
@@ -41,6 +44,10 @@ const GOOD: [&str; 3] = ["fresh", "unchanged", "live"];
 
 /// A run rejects past one fault in this many reads.
 const READS_PER_FAULT: u32 = 100;
+
+/// The firmware's control tick, us: the LSM6DSO32 is read on it, and goes stale after
+/// [`lsm6dso32::STALE_LIMIT`] of them with no new conversion.
+const TICK_US: u64 = 10_000;
 
 /// A run is marginal past one torn pair in this many reads.
 const READS_PER_TORN: u32 = 10;
@@ -121,14 +128,20 @@ enum Driver {
     Bmp280(Bmp280),
     /// A BNO055: setup brings the fusion up in NDOF.
     Bno055(Bno055),
+    /// An LSM6DSO32 on I2C (the fleet runs it on SPI: P6), no INT1 declared.
+    Lsm6dso32(Lsm6dso32<OverI2c>),
 }
 
 /// A part on its flight driver, and its last good reading.
 pub struct Part {
     /// The driver.
     driver: Driver,
+    /// The part's address.
+    address: u8,
     /// The last good reading, in a few words.
     last: Option<String>,
+    /// When the last new conversion was read, us (the LSM6DSO32's stale rule).
+    fresh_us: Option<u64>,
 }
 
 impl Part {
@@ -137,9 +150,15 @@ impl Part {
         let driver = match name {
             "bmp280" => Driver::Bmp280(Bmp280::new(address)),
             "bno055" => Driver::Bno055(Bno055::new(address)),
+            "lsm6dso32" => Driver::Lsm6dso32(Lsm6dso32::new(OverI2c { address }, false)),
             _ => return None,
         };
-        Some(Part { driver, last: None })
+        Some(Part {
+            driver,
+            address,
+            last: None,
+            fresh_us: None,
+        })
     }
 
     /// The default address of the part named `name` (its driver's), None for one validate does not run.
@@ -147,6 +166,7 @@ impl Part {
         match name {
             "bmp280" => Some(bmp280::ADDRESS),
             "bno055" => Some(bno055::ADDRESS),
+            "lsm6dso32" => Some(lsm6dso32::ADDRESS),
             _ => None,
         }
     }
@@ -156,26 +176,26 @@ impl Part {
         match self.driver {
             Driver::Bmp280(_) => "bmp280",
             Driver::Bno055(_) => "bno055",
+            Driver::Lsm6dso32(_) => "lsm6dso32",
         }
     }
 
     /// The part's address.
     pub fn address(&self) -> u8 {
-        match &self.driver {
-            Driver::Bmp280(part) => part.address(),
-            Driver::Bno055(part) => part.address(),
-        }
+        self.address
     }
 
-    /// The clock the fleet runs the part at, Hz: both on i2c:0 at 400 kHz.
+    /// The clock the fleet runs the part at, Hz: i2c:0's 400 kHz (the LSM6DSO32 flies on SPI; 400 kHz is its I2C
+    /// fleet clock should a config name i2c).
     pub fn fleet_hz(&self) -> u32 {
         400_000
     }
 
-    /// How often the firmware reads the part, ms: the BMP280 on the owner's 10 ms tick, the BNO055 at its default.
+    /// How often the firmware reads the part, ms: the BMP280 on the owner's 10 ms tick, the LSM6DSO32 on the control
+    /// tick, the BNO055 at its default.
     fn period_ms(&self) -> u32 {
         match self.driver {
-            Driver::Bmp280(_) => 10,
+            Driver::Bmp280(_) | Driver::Lsm6dso32(_) => 10,
             Driver::Bno055(_) => bno055::DEFAULT_PERIOD_MS,
         }
     }
@@ -187,15 +207,18 @@ impl Part {
         let outcome = match &mut self.driver {
             Driver::Bmp280(part) => part.setup(bus, delay),
             Driver::Bno055(part) => part.setup(bus, delay),
+            Driver::Lsm6dso32(part) => part.setup(bus, delay),
         };
         outcome.map_err(|fault| fault.to_string())
     }
 
-    /// The part's own self-test: the BMP280's calibration sanity, the BNO055's power-on self-test.
+    /// The part's own self-test: the BMP280's calibration sanity, the BNO055's power-on self-test, the LSM6DSO32's ST
+    /// procedure and gravity scale (its flight configuration written again after). The evidence is one screen line
+    /// or a few, `\n` between them.
     ///
-    /// Errors: the test failed (what failed), or its read did.
-    pub fn self_test<B: I2c>(&mut self, bus: &mut B) -> Result<String, String> {
-        match &self.driver {
+    /// Errors: the test failed (what failed), or its reads did.
+    pub fn self_test<B: I2c>(&mut self, bus: &mut B, delay: &mut dyn DelayNs) -> Result<String, String> {
+        match &mut self.driver {
             Driver::Bmp280(part) => {
                 if part.calibration().sane() {
                     Ok("calibration sane".into())
@@ -212,14 +235,29 @@ impl Part {
                     Err(format!("post {bits:02x}: {}", failed.join(" ")))
                 }
             }
+            Driver::Lsm6dso32(part) => {
+                let measured = part.self_test(bus, delay).map_err(|fault| fault.to_string())?;
+                let failed = measured.failures();
+                if failed.is_empty() {
+                    let [x, y, z] = measured.accel_mg;
+                    let [gx, gy, gz] = measured.gyro_dps;
+                    Ok(format!(
+                        "st a {x:.0} {y:.0} {z:.0} mg\nst g {gx:.0} {gy:.0} {gz:.0} dps\ngravity {:.2} g",
+                        measured.gravity_g
+                    ))
+                } else {
+                    Err(failed.join(", "))
+                }
+            }
         }
     }
 
     /// The driver's identity read: `id` when the part answers as itself, `identity` as another, `bus` not at all.
     fn identify<B: I2c>(&self, bus: &mut B) -> &'static str {
         let (read, expected) = match &self.driver {
-            Driver::Bmp280(part) => (part.identity(bus), bmp280::IDENTITY),
-            Driver::Bno055(part) => (part.identity(bus), bno055::IDENTITY),
+            Driver::Bmp280(part) => (part.identity(bus).map_err(|_| ()), bmp280::IDENTITY),
+            Driver::Bno055(part) => (part.identity(bus).map_err(|_| ()), bno055::IDENTITY),
+            Driver::Lsm6dso32(part) => (part.identity(bus).map_err(|_| ()), lsm6dso32::IDENTITY),
         };
         match read {
             Ok(read) if read == expected => "id",
@@ -258,6 +296,24 @@ impl Part {
                 },
                 Err(_) => "bus",
             },
+            Driver::Lsm6dso32(part) => match part.read_fresh(bus) {
+                Ok((_, sample)) if sample == lsm6dso32::Sample::default() => "implausible",
+                Ok((fresh, sample)) if fresh.accel || fresh.rate => {
+                    let [x, y, z] = sample.accel_g();
+                    self.last = Some(format!("a {x:.2} {y:.2} {z:.2} g"));
+                    self.fresh_us = Some(now_us);
+                    "fresh"
+                }
+                Ok(_) => {
+                    let quiet = now_us.saturating_sub(*self.fresh_us.get_or_insert(now_us));
+                    if quiet > u64::from(lsm6dso32::STALE_LIMIT) * TICK_US {
+                        "stale"
+                    } else {
+                        "unchanged"
+                    }
+                }
+                Err(_) => "bus",
+            },
         }
     }
 }
@@ -292,8 +348,8 @@ pub fn validate<B: I2c>(
         return finish(Verdict::Reject, reasons, lines, String::new());
     }
     lines.push("setup ok".into());
-    match part.self_test(bus) {
-        Ok(evidence) => lines.push(evidence),
+    match part.self_test(bus, delay) {
+        Ok(evidence) => lines.extend(evidence.lines().map(String::from)),
         Err(failure) => {
             reasons.push(format!("self-test: {failure}"));
             lines.push(failure);
@@ -461,6 +517,7 @@ mod tests {
         MODE_CONFIG, MODE_NDOF, MODE_SETTLE_MS, OPR_MODE, POWER_NORMAL, PWR_MODE, SELF_TEST_PASSED, ST_RESULT,
         UNIT_SEL, UNITS,
     };
+    use drivers::lsm6dso32;
     use drivers::mock::MockBus;
 
     use super::{Part, Step, Tally, Verdict, step, tune_report, validate};
@@ -553,7 +610,10 @@ mod tests {
         mock.done();
         assert_eq!(validation.verdict, Verdict::Reject);
         assert_eq!(validation.reasons, ["setup: garbage on every try"]);
-        assert_eq!(part.self_test(&mut mock.clone()), Err("calibration blank".into()));
+        assert_eq!(
+            part.self_test(&mut mock.clone(), &mut mock.delay()),
+            Err("calibration blank".into())
+        );
     }
 
     #[test]
@@ -631,6 +691,116 @@ mod tests {
         mock.done();
         assert_eq!(validation.verdict, Verdict::Reject);
         assert_eq!(validation.reasons, ["no good read in 1"]);
+    }
+
+    /// The LSM6DSO32's I2C address in these tests.
+    const IMU: u8 = 0x6A;
+
+    /// The LSM6DSO32's write-then-verify bring-up and flight configuration on the mock.
+    fn lsm6_bring_up(mock: &MockBus) {
+        let (register, value) = lsm6dso32::PIN_INTERFACE;
+        mock.expect_write(IMU, &[register, value]);
+        mock.expect_write_read(IMU, &[lsm6dso32::WHO_AM_I], &[0x6C]);
+        for (register, value) in lsm6dso32::CONFIGURATION {
+            mock.expect_write(IMU, &[register, value]);
+        }
+    }
+
+    /// One self-test phase on the mock: its flag at once, a discarded sample, five samples `counts`.
+    fn lsm6_phase(mock: &MockBus, flag: u8, output: u8, counts: [i16; 3]) {
+        let mut bytes = [0u8; 6];
+        for (axis, count) in counts.iter().enumerate() {
+            bytes[2 * axis..2 * axis + 2].copy_from_slice(&count.to_le_bytes());
+        }
+        for _ in 0..6 {
+            mock.expect_write_read(IMU, &[lsm6dso32::STATUS_REG], &[flag]);
+            mock.expect_write_read(IMU, &[output], &bytes);
+        }
+    }
+
+    /// ST's self-test on a still DSO32 (1 g on z, ~400 mg and ~300 dps of force an axis), then the bring-up again.
+    fn lsm6_self_test(mock: &MockBus) {
+        use lsm6dso32::{CTRL1_XL, CTRL2_G, CTRL5_C, OUTX_L_A, OUTX_L_G, PIN_INTERFACE};
+        mock.expect_write(IMU, &[PIN_INTERFACE.0, PIN_INTERFACE.1]);
+        mock.expect_write(IMU, &[CTRL2_G, 0]);
+        mock.expect_write(IMU, &[CTRL5_C, 0]);
+        mock.expect_write(IMU, &[CTRL1_XL, 0x30]);
+        mock.expect_delay_ms(100);
+        lsm6_phase(mock, 0x01, OUTX_L_A, [10, -20, 8197]);
+        mock.expect_write(IMU, &[CTRL5_C, 0x01]);
+        mock.expect_delay_ms(100);
+        lsm6_phase(mock, 0x01, OUTX_L_A, [3289, 3259, 11476]);
+        mock.expect_write(IMU, &[CTRL5_C, 0]);
+        mock.expect_write(IMU, &[CTRL1_XL, 0]);
+        mock.expect_write(IMU, &[CTRL2_G, 0x5C]);
+        mock.expect_delay_ms(100);
+        lsm6_phase(mock, 0x02, OUTX_L_G, [3, -2, 1]);
+        mock.expect_write(IMU, &[CTRL5_C, 0x04]);
+        mock.expect_delay_ms(100);
+        lsm6_phase(mock, 0x02, OUTX_L_G, [4289, 4284, 4287]);
+        mock.expect_write(IMU, &[CTRL5_C, 0]);
+        mock.expect_write(IMU, &[CTRL2_G, 0]);
+        mock.expect_write(IMU, &[CTRL5_C, 0]);
+        lsm6_bring_up(mock);
+    }
+
+    /// One LSM6DSO32 status burst on the mock: `status`, then the gyro and accel counts.
+    fn lsm6_burst(mock: &MockBus, status: u8, gyro: [i16; 3], accel: [i16; 3]) {
+        let mut frame = [0u8; 16];
+        frame[0] = status;
+        for (index, word) in gyro.iter().chain(accel.iter()).enumerate() {
+            frame[4 + 2 * index..6 + 2 * index].copy_from_slice(&word.to_le_bytes());
+        }
+        mock.expect_write_read(IMU, &[lsm6dso32::STATUS_REG], &frame);
+    }
+
+    #[test]
+    fn a_still_lsm6dso32_passes_its_self_test_and_its_reads() {
+        let mock = MockBus::new();
+        lsm6_bring_up(&mock);
+        lsm6_self_test(&mock);
+        lsm6_burst(&mock, 0x03, [3, -2, 1], [5, -7, 1025]);
+        mock.expect_delay_ms(10);
+        lsm6_burst(&mock, 0x00, [3, -2, 1], [5, -7, 1025]);
+        let mut part = Part::new("lsm6dso32", IMU).unwrap();
+        let validation = validate(&mut part, &mut mock.clone(), &mut mock.delay(), &mut clock(), 2);
+        mock.done();
+        assert_eq!(validation.verdict, Verdict::Pass, "{validation:?}");
+        assert!(
+            validation.lines.contains(&"gravity 1.00 g".to_string()),
+            "{:?}",
+            validation.lines
+        );
+        assert!(
+            validation.lines.contains(&"a 0.00 -0.01 1.00 g".to_string()),
+            "{:?}",
+            validation.lines
+        );
+        assert_eq!(validation.detail, "fresh 1 unchanged 1; a 0.00 -0.01 1.00 g");
+        assert!(
+            validation.lines.iter().all(|line| line.len() <= crate::screen::COLUMNS),
+            "{:?}",
+            validation.lines
+        );
+    }
+
+    #[test]
+    fn an_lsm6dso32_with_no_new_conversion_past_three_ticks_is_stale_and_zeros_implausible() {
+        let mock = MockBus::new();
+        lsm6_burst(&mock, 0x03, [3, -2, 1], [5, -7, 1025]);
+        for _ in 0..4 {
+            lsm6_burst(&mock, 0x00, [3, -2, 1], [5, -7, 1025]);
+        }
+        lsm6_burst(&mock, 0x03, [0, 0, 0], [0, 0, 0]);
+        let mut part = Part::new("lsm6dso32", IMU).unwrap();
+        let mut now = clock();
+        let verdicts: Vec<&str> = (0..6).map(|_| part.read(&mut mock.clone(), now())).collect();
+        mock.done();
+        // reads 10 ms apart: 10, 20, 30 ms quiet are the firmware's three ticks; 40 is past them
+        assert_eq!(
+            verdicts,
+            ["fresh", "unchanged", "unchanged", "unchanged", "stale", "implausible"]
+        );
     }
 
     #[test]

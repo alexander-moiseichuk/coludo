@@ -261,6 +261,7 @@ pub fn validate_parts(
         crate::console::say(&format!("result;validate;i2c;{name};0x{address:02x};{verdict};{why}"));
         figures.push((name.to_string(), verdict.to_string()));
         figures.push((format!("{name}_reads"), validation.detail));
+        figures.push((format!("{name}_page"), validation.lines.join(" / ")));
         append(&mut page, validation.lines);
     }
     Ok((page, figures))
@@ -314,7 +315,7 @@ pub fn tune_parts(
 const PART: Parameter = Parameter {
     name: "part",
     // proper_ui::validate::PARTS, and `any`
-    kind: Kind::Choice(&["any", "bmp280", "bno055"]),
+    kind: Kind::Choice(&["any", "bmp280", "bno055", "lsm6dso32"]),
     default: Some("any"),
     about: "the part: any runs every part the probe identifies; a name skips the identification",
 };
