@@ -20,7 +20,7 @@ use esp_idf_svc::hal::delay::Delay;
 use esp_idf_svc::sys;
 use proper_ui::probe::{Report, STEADY_READS, WANDER_TRIES, both, identify};
 use proper_ui::probe::{SpiReport, identify_spi};
-use proper_ui::validate::{self, Part, Runs, SpiPart, Step, Validation, Verdict};
+use proper_ui::validate::{self, Part, Runs, SpiPart, Step, Validation, Verdict, Wire9};
 
 use crate::pins::{Pull, drive_pad, float_pad};
 use crate::wires;
@@ -30,6 +30,14 @@ const SDO: i32 = 19;
 
 /// Wire 8's GPIO (INT, ALERT).
 const LINE: i32 = wires::GPIOS[4];
+
+/// Wire 9's GPIO (XSHUT, RST): driven high (released) while the I2C port lives, as the fleet drives a laser's XSHUT;
+/// a floating XSHUT with a weak pull-up (MEASURED on a VL53L4CX module: proper's 45 kOhm pull-down wins) shuts the part
+/// down at a touch.
+const XSHUT: i32 = wires::GPIOS[5];
+
+/// A VL53's boot after XSHUT goes high, with margin (the datasheet's 1.2 ms).
+const XSHUT_BOOT: std::time::Duration = std::time::Duration::from_millis(3);
 
 /// Wire 8 and proper's own 3.3 V reading, as a part's self-test sees them ([`validate::Bench`]): wire 8 is read with
 /// the C6's pull-up on (an open-drain ALERT idles high), and floats with no pull again after.
@@ -238,6 +246,8 @@ impl TestBus {
             let port = I2cPort::create(PORT, SDA, SCL, self.clock_hz, false)
                 .map_err(|error| format!("the test port: {error}"))?;
             self.port = Some((port, releases));
+            drive_pad(XSHUT, true)?;
+            std::thread::sleep(XSHUT_BOOT);
         }
         match &mut self.port {
             Some((port, _)) => Ok(port),
@@ -599,7 +609,9 @@ impl TestBus {
     ///
     /// Errors: no driver for the part here, the port could not be made, or not run at that clock.
     pub fn validate(&mut self, name: &str, address: u8, supply_mv: Option<i32>) -> Result<Validation, String> {
-        let mut part = Part::new(name, address).ok_or(format!("no driver for {name} here"))?;
+        let mut part = Part::new(name, address)
+            .ok_or(format!("no driver for {name} here"))?
+            .with_xshut(Wire9::new(|high| drive_pad(XSHUT, high)));
         let own_hz = self.clock_hz;
         let mut bus = self.guarded()?;
         let fleet_hz = part.fleet_hz();

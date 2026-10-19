@@ -27,13 +27,15 @@ use drivers::icp10111::{self, Icp10111};
 use drivers::ina226::{self, Ina226};
 use drivers::ina3221::{self, Ina3221};
 use drivers::lsm6dso32::{self, Interface, Lsm6dso32, OverI2c, OverSpi};
+use drivers::vl53l1x::{self, Ranging, VL53L1X, Vl53};
+use drivers::vl53l4cx::VL53L4CX;
 use embedded_hal::delay::DelayNs;
-use embedded_hal::digital::{ErrorKind, ErrorType, InputPin};
+use embedded_hal::digital::{ErrorKind, ErrorType, InputPin, OutputPin};
 use embedded_hal::i2c::I2c;
 use embedded_hal::spi::SpiDevice;
 
 /// The parts validate and tune run on I2C, by the probe's names.
-pub const PARTS: [&str; 9] = [
+pub const PARTS: [&str; 11] = [
     "bmi323",
     "bmm350",
     "bmp280",
@@ -43,6 +45,8 @@ pub const PARTS: [&str; 9] = [
     "ina226",
     "ina3221",
     "lsm6dso32",
+    "vl53l1x",
+    "vl53l4cx",
 ];
 
 /// The parts validate and tune run on SPI.
@@ -111,6 +115,45 @@ pub trait Bench {
     fn line(&mut self) -> Result<bool, String>;
     /// The 3.3 V at J1-3 as proper's own INA226 reads it, mV; None before its first reading.
     fn supply_mv(&self) -> Option<i32>;
+}
+
+/// A laser's settings as TMS-8 flies it (`laser_agl`): 50 ms a read, a 100 ms timing budget.
+const VL53_SETTINGS: vl53l1x::Settings = vl53l1x::Settings {
+    address: vl53l1x::ADDRESS,
+    period_ms: 50,
+    timing_budget_ms: 100,
+};
+
+/// The reads a laser's self-test waits for a valid range, [`VL53_RANGE_WAIT_MS`] apart (~2 s).
+const VL53_RANGE_TRIES: u32 = 100;
+
+/// The wait between those reads, ms.
+const VL53_RANGE_WAIT_MS: u32 = 20;
+
+/// Wire 9 (XSHUT, RST) as the drivers drive a line: the board's pad, or a mock's pin in the host tests.
+pub struct Wire9(Box<dyn FnMut(bool) -> Result<(), String>>);
+
+impl Wire9 {
+    /// The line `drive` sets: true high.
+    pub fn new(drive: impl FnMut(bool) -> Result<(), String> + 'static) -> Wire9 {
+        Wire9(Box::new(drive))
+    }
+}
+
+impl ErrorType for Wire9 {
+    type Error = ErrorKind;
+}
+
+impl OutputPin for Wire9 {
+    /// The line low.
+    fn set_low(&mut self) -> Result<(), ErrorKind> {
+        (self.0)(false).map_err(|_| ErrorKind::Other)
+    }
+
+    /// The line high.
+    fn set_high(&mut self) -> Result<(), ErrorKind> {
+        (self.0)(true).map_err(|_| ErrorKind::Other)
+    }
 }
 
 /// Wire 8 as the drivers read a line.
@@ -403,6 +446,66 @@ fn ina3221_self_test<B: I2c>(
     }
 }
 
+/// The laser silicon named `name`: the L4CX's ULD block, else the L1X's.
+fn silicon(name: &str) -> &'static vl53l1x::Silicon {
+    if name == "vl53l4cx" { &VL53L4CX } else { &VL53L1X }
+}
+
+/// [`VL53_SETTINGS`] at `address`.
+fn vl53_settings(address: u8) -> vl53l1x::Settings {
+    vl53l1x::Settings {
+        address,
+        ..VL53_SETTINGS
+    }
+}
+
+/// A laser's self-test: its XSHUT on wire 9 silences it ([`vl53l1x::Vl53::xshut_test`], the bring-up again after;
+/// skipped with no XSHUT given), its GPIO1 on wire 8 follows a measurement and its release
+/// ([`vl53l1x::Vl53::interrupt_test`]), then one valid range within ~2 s: it needs a target in its reach, ~0.6 m in
+/// room light on the ULD block.
+fn vl53_self_test<B: I2c>(
+    part: &mut Vl53<Wire9>,
+    bus: &mut B,
+    delay: &mut dyn DelayNs,
+    bench: &mut dyn Bench,
+) -> Result<String, String> {
+    let mut failed = Vec::new();
+    let mut evidence = Vec::new();
+    if part.has_xshut() {
+        let tested = part.xshut_test(bus, delay).map_err(|fault| format!("xshut: {fault}"))?;
+        if tested.failures().is_empty() {
+            evidence.push("xshut silences it".to_string());
+        }
+        failed.extend(tested.failures());
+    }
+    let line = part
+        .interrupt_test(bus, delay, &mut Line(bench))
+        .map_err(|fault| format!("gpio1: {fault}"))?;
+    if line.failures().is_empty() {
+        evidence.push("gpio1 line ok".to_string());
+    }
+    failed.extend(line.failures());
+    let mut valid = None;
+    for _ in 0..VL53_RANGE_TRIES {
+        match part.range(bus).map_err(|fault| fault.to_string())? {
+            Ranging::Valid { distance_mm } => {
+                valid = Some(distance_mm);
+                break;
+            }
+            Ranging::NotReady | Ranging::Invalid { .. } => delay.delay_ms(VL53_RANGE_WAIT_MS),
+        }
+    }
+    match valid {
+        Some(distance_mm) => evidence.push(format!("range {distance_mm} mm")),
+        None => failed.push("no valid range (target?)".to_string()),
+    }
+    if failed.is_empty() {
+        Ok(evidence.join("\n"))
+    } else {
+        Err(failed.join(", "))
+    }
+}
+
 /// An IMU's fresh sample kept: the last line and the live view's axes, and when it came.
 fn imu_seen(seen: &mut Seen, accel: [f32; 3], rate: [f32; 3], now_us: u64) {
     let [x, y, z] = accel;
@@ -477,6 +580,8 @@ enum Driver {
     Ina226(Ina226),
     /// An INA3221 on the module's 0.1 Ohm shunts (Coludo 2.0's servo currents; no fleet settings yet).
     Ina3221(Ina3221),
+    /// A VL53L4CX or VL53L1X laser as TMS-8 flies it, its XSHUT on wire 9 once given ([`Part::with_xshut`]).
+    Vl53(Vl53<Wire9>),
 }
 
 /// A part on its flight driver, and its last good reading.
@@ -509,6 +614,7 @@ impl Part {
                 alert_ma: Some(ina226::DEFAULT_ALERT_MA),
             })),
             "ina3221" => Driver::Ina3221(Ina3221::new(address, ina3221::DEFAULT_SHUNT_MOHMS)),
+            "vl53l4cx" | "vl53l1x" => Driver::Vl53(Vl53::new(silicon(name), &vl53_settings(address), None)),
             _ => return None,
         };
         Some(Part {
@@ -530,6 +636,7 @@ impl Part {
             "bmm350" => Some(bmm350::ADDRESS),
             "ina226" => Some(ina226::ADDRESS),
             "ina3221" => Some(ina3221::ADDRESS),
+            "vl53l4cx" | "vl53l1x" => Some(vl53l1x::ADDRESS),
             _ => None,
         }
     }
@@ -546,6 +653,7 @@ impl Part {
             Driver::Bmm350(_) => "bmm350",
             Driver::Ina226(_) => "ina226",
             Driver::Ina3221(_) => "ina3221",
+            Driver::Vl53(ref part) => part.silicon().name,
         }
     }
 
@@ -559,7 +667,7 @@ impl Part {
     /// config name i2c).
     pub fn fleet_hz(&self) -> u32 {
         match self.driver {
-            Driver::Icp10111(_) => 100_000,
+            Driver::Icp10111(_) | Driver::Vl53(_) => 100_000,
             _ => 400_000,
         }
     }
@@ -575,6 +683,7 @@ impl Part {
             Driver::Bmm350(_) => bmm350::POLL_PERIOD_MS,
             // the INA3221 has no firmware glue yet: the power monitor's period
             Driver::Ina226(_) | Driver::Ina3221(_) => ina226::DEFAULT_PERIOD_MS,
+            Driver::Vl53(_) => VL53_SETTINGS.period_ms,
         }
     }
 
@@ -592,6 +701,7 @@ impl Part {
             Driver::Bmm350(part) => part.setup(bus, delay),
             Driver::Ina226(part) => part.setup(bus, delay),
             Driver::Ina3221(part) => part.setup(bus, delay),
+            Driver::Vl53(part) => part.setup(bus, delay),
         };
         outcome.map_err(|fault| fault.to_string())
     }
@@ -683,6 +793,7 @@ impl Part {
             }
             Driver::Ina226(part) => ina226_self_test(part, bus, delay, bench),
             Driver::Ina3221(part) => ina3221_self_test(part, bus, delay, bench),
+            Driver::Vl53(part) => vl53_self_test(part, bus, delay, bench),
         }
     }
 
@@ -710,6 +821,13 @@ impl Part {
                 };
             }
             Driver::Ina3221(part) => {
+                return match part.identify(bus) {
+                    Ok(()) => "id",
+                    Err(Fault::Identity { .. }) => "identity",
+                    Err(_) => "bus",
+                };
+            }
+            Driver::Vl53(part) => {
                 return match part.identify(bus) {
                     Ok(()) => "id",
                     Err(Fault::Identity { .. }) => "identity",
@@ -840,11 +958,30 @@ impl Part {
                 }
                 Err(_) => "bus",
             },
+            Driver::Vl53(part) => match part.range(bus) {
+                Ok(Ranging::Valid { distance_mm }) => {
+                    self.seen.last = Some(format!("{distance_mm} mm"));
+                    self.seen.view = vec![format!("distance {distance_mm} mm")];
+                    "fresh"
+                }
+                Ok(Ranging::NotReady) => "unchanged",
+                Ok(Ranging::Invalid { .. }) => "no range",
+                Err(_) => "bus",
+            },
         }
     }
 }
 
 impl Part {
+    /// The part with its XSHUT on wire 9, driven by `xshut` (a laser's; any other part is left as it is): setup
+    /// pulses it, and the self-test proves it silences the part.
+    pub fn with_xshut(mut self, xshut: Wire9) -> Part {
+        if let Driver::Vl53(part) = &self.driver {
+            self.driver = Driver::Vl53(Vl53::new(part.silicon(), &vl53_settings(self.address), Some(xshut)));
+        }
+        self
+    }
+
     /// One read for the live view ([`live`]).
     pub fn live<B: I2c>(&mut self, bus: &mut B, delay: &mut dyn DelayNs, now_us: u64) -> Vec<String> {
         live(self, bus, delay, now_us)
@@ -2065,5 +2202,121 @@ mod tests {
             validation.reasons,
             ["self-test: critical never low (wired?), ch1 3000 vs 3290 mV"]
         );
+    }
+
+    /// A whole VL53L1X bring-up on the mock (its boot, id, block, polarity 1, the VHV cycle, continuous ranging).
+    fn vl53_bring_up(mock: &MockBus) {
+        let mut block = vec![0x00, 0x2D];
+        block.extend_from_slice(&drivers::vl53l1x::DEFAULT_CONFIGURATION);
+        mock.expect_delay_ms(2)
+            .expect_write_read(0x29, &[0x00, 0xE5], &[0x03])
+            .expect_write_read(0x29, &[0x01, 0x0F], &[0xEA, 0xCC])
+            .expect_write(0x29, &block)
+            .expect_write_read(0x29, &[0x00, 0x30], &[0x01])
+            .expect_write(0x29, &[0x00, 0x87, 0x40])
+            .expect_write_read(0x29, &[0x00, 0x31], &[0x01])
+            .expect_write(0x29, &[0x00, 0x86, 0x01])
+            .expect_write(0x29, &[0x00, 0x87, 0x00])
+            .expect_write(0x29, &[0x00, 0x08, 0x09])
+            .expect_write(0x29, &[0x00, 0x0B, 0x00])
+            .expect_write(0x29, &[0x00, 0x87, 0x40]);
+    }
+
+    /// The XSHUT pulse and the bring-up after it.
+    fn vl53_pulsed_bring_up(mock: &MockBus) {
+        mock.expect_pin(false).expect_delay_ms(2).expect_pin(true);
+        vl53_bring_up(mock);
+    }
+
+    /// A laser with its XSHUT on the mock's pin.
+    fn wired_laser(mock: &MockBus) -> Part {
+        let mut pin = mock.pin();
+        Part::new("vl53l1x", 0x29)
+            .unwrap()
+            .with_xshut(super::Wire9::new(move |high| {
+                let driven = if high {
+                    embedded_hal::digital::OutputPin::set_high(&mut pin)
+                } else {
+                    embedded_hal::digital::OutputPin::set_low(&mut pin)
+                };
+                driven.map_err(|_| "pin".to_string())
+            }))
+    }
+
+    /// The laser's self-test up to its range: XSHUT silencing it, the bring-up again, GPIO1 following a measurement.
+    fn vl53_lines(mock: &MockBus) {
+        vl53_pulsed_bring_up(mock);
+        mock.expect_pin(false)
+            .expect_delay_ms(2)
+            .expect_write_read(0x29, &[0x01, 0x0F], &[0xEA, 0xCC])
+            .then_fail();
+        vl53_pulsed_bring_up(mock);
+        mock.expect_write_read(0x29, &[0x00, 0x31], &[0x01])
+            .expect_level(true)
+            .expect_write(0x29, &[0x00, 0x86, 0x01])
+            .expect_level(false);
+    }
+
+    #[test]
+    fn a_laser_passes_on_its_xshut_its_gpio1_and_a_valid_range() {
+        let mock = MockBus::new();
+        vl53_lines(&mock);
+        // a valid range: status 0x09 (ULD 0), 300 mm
+        mock.expect_write_read(0x29, &[0x00, 0x31], &[0x01])
+            .expect_write_read(0x29, &[0x00, 0x89], &[0x09])
+            .expect_write_read(0x29, &[0x00, 0x96], &[0x01, 0x2C])
+            .expect_write(0x29, &[0x00, 0x86, 0x01]);
+        // one validate read: nothing new yet
+        mock.expect_write_read(0x29, &[0x00, 0x31], &[0x00]);
+        let mut part = wired_laser(&mock);
+        let mut bench = MockBench {
+            pin: mock.pin(),
+            supply_mv: Some(3290),
+        };
+        let validation = validate(
+            &mut part,
+            &mut mock.clone(),
+            &mut mock.delay(),
+            &mut clock(),
+            &mut bench,
+            1,
+        );
+        mock.done();
+        assert_eq!(validation.verdict, Verdict::Pass, "{:?}", validation.lines);
+        for line in ["xshut silences it", "gpio1 line ok", "range 300 mm"] {
+            assert!(
+                validation.lines.contains(&line.to_string()),
+                "{line}: {:?}",
+                validation.lines
+            );
+        }
+        assert_eq!(part.fleet_hz(), 100_000);
+    }
+
+    #[test]
+    fn a_laser_with_nothing_in_reach_is_rejected() {
+        // NEGATIVE: no valid range in ~2 s (nothing in front, or a dead emitter)
+        let mock = MockBus::new();
+        vl53_lines(&mock);
+        for _ in 0..100 {
+            mock.expect_write_read(0x29, &[0x00, 0x31], &[0x00]).expect_delay_ms(20);
+        }
+        mock.expect_write_read(0x29, &[0x00, 0x31], &[0x00]);
+        let mut part = wired_laser(&mock);
+        let mut bench = MockBench {
+            pin: mock.pin(),
+            supply_mv: None,
+        };
+        let validation = validate(
+            &mut part,
+            &mut mock.clone(),
+            &mut mock.delay(),
+            &mut clock(),
+            &mut bench,
+            1,
+        );
+        mock.done();
+        assert_eq!(validation.verdict, Verdict::Reject);
+        assert_eq!(validation.reasons, ["self-test: no valid range (target?)"]);
     }
 }
