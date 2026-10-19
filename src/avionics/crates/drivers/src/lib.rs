@@ -29,6 +29,7 @@
 //! The parts, each named after its plan B module:
 //!  * [`sdp810`] -- the pitot: dynamic pressure and airspeed;
 //!  * [`ina226`] -- the power monitor: bus voltage, current and power;
+//!  * [`ina3221`] -- the three-channel monitor for Coludo 2.0's servo currents, one channel a fin (new in the port);
 //!  * [`vl53l1x`] and [`vl53l4cx`] -- the two laser rangers that share one socket at 0x29;
 //!  * [`separation`] -- the stage-separation switch: its latch over [`debounce`] (separated, nested or a blip), the
 //!    separation moment and the contact's wobble, and the thrust gate that holds a separation in BOOSTING pending
@@ -56,6 +57,7 @@ pub mod device;
 pub mod freshness;
 pub mod icp10111;
 pub mod ina226;
+pub mod ina3221;
 pub mod lsm6dso32;
 pub mod mg90s;
 pub mod mock;
