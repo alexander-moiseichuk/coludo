@@ -31,7 +31,7 @@ pub enum Bus {
 pub struct Wire {
     /// The J1 wire, 1..9.
     pub number: u8,
-    /// Its role on this bus, as the screen names it (`sda`, `tx>rx`).
+    /// Its role on this bus, as the screen names it (`sda`; on the UART the part's pin it goes to, `its rx`).
     pub role: &'static str,
     /// Whether every part on this bus has it (an INT or a reset line is the part's choice).
     pub required: bool,
@@ -82,8 +82,10 @@ const SPI: &[Wire] = &[
 const UART: &[Wire] = &[
     required(2, "gnd"),
     required(3, "3v3"),
-    required(4, "tx>rx"),
-    required(5, "rx<tx"),
+    // the part's pin each goes to: proper's TX to its RX, proper's RX from its TX ("tx>rx" read as "to tx" on the
+    // bench, 2026-10-19)
+    required(4, "its rx"),
+    required(5, "its tx"),
     optional(6, "pps"),
 ];
 
@@ -377,7 +379,7 @@ mod tests {
             [(1, "5v"), (2, "gnd"), (9, "sig")],
             "brown, red, orange to 2, 1, 9"
         );
-        assert_eq!(roles(Bus::Uart)[2..4], [(4, "tx>rx"), (5, "rx<tx")]);
+        assert_eq!(roles(Bus::Uart)[2..4], [(4, "its rx"), (5, "its tx")]);
         assert_eq!(roles(Bus::Spi)[2..6], [(4, "mosi"), (5, "sck"), (6, "miso"), (7, "cs")]);
         assert_eq!(roles(Bus::I2c)[2..4], [(4, "sda"), (5, "scl")]);
         // the servo is the only bus on the 5 V; nothing else ever lists wire 1

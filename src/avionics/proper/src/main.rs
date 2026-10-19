@@ -32,6 +32,7 @@ mod settings;
 mod spi_commands;
 mod state;
 mod test_bus;
+mod uart_commands;
 mod wires;
 
 use std::sync::mpsc::Sender;
@@ -232,6 +233,7 @@ fn main() -> anyhow::Result<()> {
     let test_bus = Arc::new(Mutex::new(TestBus::new()));
     i2c_commands::register(&shared, &test_bus);
     spi_commands::register(&shared, &test_bus);
+    uart_commands::register(&shared, &test_bus);
     let runner = runner::spawn(shared.clone(), test_bus)?;
     console::spawn()?;
     log::info!(

@@ -501,15 +501,26 @@ Each finished action also prints one result line, `;`-separated like every Colud
 
 ### UART (GNSS)
 
-1. **Listen before plug-in**: the receiver starts, then the display asks for the module (the INA226 sees it arrive),
-   so the power-on banner is caught at 9600 with no transmit at all.
-2. **Find the rate by listening**, never by sending: a u-blox ignores valid frames for about a second after one sent at
-   the wrong rate (firmware/src/gnss.rs). 9600, 38400, 115200, 4800, 19200, 57600, 230400, 460800; at least 1.2 s
-   each; only checksum-valid traffic counts: NMEA `$...*hh`, UBX `B5 62`, CASIC `BA CE`.
-3. **Ask at that rate**: u-blox MON-VER (software, hardware, the `MOD=` extension) then MON-HW (safe boot, antenna
-   OK / OPEN / SHORT, jamming); ATGM `$PCAS06,0`.
+1. **Find the rate by listening**, never by sending: a u-blox ignores valid frames for about a second after one sent at
+   the wrong rate (firmware/src/gnss.rs). 9600, 38400, 115200, 4800, 19200, 57600, 230400, 460800; 1.2 s each; only
+   checksum-valid traffic counts, through the flight code's own checks (`gnss::checksum_ok`, `gnss::ubx::Frames`): NMEA
+   `$...*hh` and UBX `B5 62` (CASIC's binary is not counted: the ATGM talks NMEA from power-on).
+2. **Crossed TX and RX**: silent at every rate, the same again with RX on wire 4 and TX on wire 5. Whose TX is which is
+   the usual slip (the operator: "like plugging USB-A"), so a module heard only so is used as wired from then on and
+   passes, the crossing told ("tx/rx crossed, used as is"; the checklist's wire 4 "is tx"). The screen names the
+   part's pin each wire goes to (`its rx`, `its tx`), and the drawing `part RX` / `part TX`: `tx>rx` and a bare `TX`
+   read as "to its TX".
+3. **Ask at that rate**: u-blox MON-VER (software, hardware, the `MOD=` extension; a NEO-6M has none: hardware
+   00040007 names it) and MON-HW (safe boot, antenna OK / OPEN / SHORT, jamming); CASIC `$PCAS06,0` and `,1`, answered
+   as `$GPTXT` texts (`SW=`, `HW=ATGM336H,...`). Each family ignores the other's polls. An answer proves the part's RX
+   (our wire 4); traffic alone is marginal ("no poll answered, wire 4 to its rx?").
 4. **Silent at every rate**: one MON-VER at 9600. An answer means a safe-boot suspect (M8N #1 answered and acknowledged
-   but never navigated).
+   but never navigated): rejected, as a MON-HW safe-boot flag is.
+
+On the operator's ATGM336H (2026-10-19): 9600 baud, 16 sentences in 1.2 s from GN, GP and BD, `HW=ATGM336H` (it
+answered PCAS06,1, not PCAS06,0), antenna OPEN (no external antenna), TX and RX crossed and used as is: pass; PPS
+silent indoors (no fix). The first probe deadlocked proper (the task watchdog): `match lock(&state)...` held the state
+lock through the probe, which locks it again.
 
 ### I2C
 

@@ -17,6 +17,7 @@ gcl.workspace = true  # the console's commands, the flight firmware's own langua
 buses.workspace = true  # the I2C bus layer the flight firmware runs: the test bus is its port
 cc_protocol.workspace = true
 drivers.workspace = true  # the INA226 as the flight firmware runs it
+gnss.workspace = true  # the UART probe's polls: the flight code's NMEA framing
 embedded-hal.workspace = true
 esp-idf-svc.workspace = true
 anyhow.workspace = true

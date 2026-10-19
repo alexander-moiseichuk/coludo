@@ -110,8 +110,8 @@ J = [560 + 44 * i for i in range(9)]
 JY = 240
 box(535, 228, 402, 24, '#2c2c2c', '#111', 4, 1.5)
 roles = [('1  5V (servos only)', '5V'), ('2  GND (the part\'s)', 'PGND'), ('3  3V3', '3V3'),
-         ('4  SDA · MOSI · TX', 'WIRE'),
-         ('5  SCL · SCK · RX', 'WIRE'), ('6  SDO · MISO · PPS', 'WIRE'), ('7  CS', 'WIRE'), ('8  INT', 'WIRE'),
+         ('4  SDA · MOSI · part RX', 'WIRE'),
+         ('5  SCL · SCK · part TX', 'WIRE'), ('6  SDO · MISO · PPS', 'WIRE'), ('7  CS', 'WIRE'), ('8  INT', 'WIRE'),
          ('9  XSHUT · RST · servo', 'WIRE')]
 for x, (role, net) in zip(J, roles):
     pad(x, JY)
@@ -172,7 +172,7 @@ text(380, 282, '5V → J1-1', 10, 'start', 'bold', COLOURS['5V'])
 # the fast group: D10 D9 D8 D7 straight up to J1 4..7 (the rightmost pin turns lowest: no crossings)
 for x, target, level in zip(P[3:], J[3:7], (328, 344, 360, 376)):
     wire([(x, XT), (x, level), (target, level), (target, JY)], 'WIRE')
-for label, level in zip(('MOSI·SDA·TX', 'SCK·SCL·RX', 'MISO·SDO·PPS', 'CS'), (328, 344, 360, 376)):
+for label, level in zip(('MOSI·SDA·part RX', 'SCK·SCL·part TX', 'MISO·SDO·PPS', 'CS'), (328, 344, 360, 376)):
     text(395, level - 3, label, 10, 'start', 'bold', COLOURS['WIRE'])
 # the aux pair: D0, D1 under the XIAO (dashed) to a channel right of it, then up to J1 8, 9 below the fast group
 wire([(P[0], XB), (P[0], 570), (400, 570)], 'WIRE', 2.2, '6 4')
@@ -399,8 +399,8 @@ def pull_ups(ox, oy):
     line(ox + 60, oy + 70, ox + 1100, oy + 70, c, 3)
     text(ox + 50, oy + 75, '3V3', 14, 'end', 'bold', c)
     for column, (pin, xiao, name, value, why) in enumerate((
-            ('J1-4', 'D10 (GPIO18)', 'R1', '2.2 kΩ', 'SDA · MOSI · TX'),
-            ('J1-5', 'D9 (GPIO20)', 'R2', '2.2 kΩ', 'SCL · SCK · RX'),
+            ('J1-4', 'D10 (GPIO18)', 'R1', '2.2 kΩ', 'SDA · MOSI · part RX'),
+            ('J1-5', 'D9 (GPIO20)', 'R2', '2.2 kΩ', 'SCL · SCK · part TX'),
             ('J1-7', 'D7 (GPIO17)', 'R3', '47 kΩ', 'CS: held high'))):
         x0 = ox + 40 + column * 380
         x = x0 + 160

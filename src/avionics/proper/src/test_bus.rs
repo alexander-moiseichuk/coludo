@@ -16,10 +16,14 @@ use buses::i2c::{I2cError, I2cPort};
 use buses::spi::{SpiBus, SpiError, SpiHandle, SpiLines};
 use embedded_hal::i2c::{ErrorType, I2c, Operation};
 use embedded_hal::spi::SpiDevice;
-use esp_idf_svc::hal::delay::Delay;
+use esp_idf_svc::hal::delay::{Delay, TickType};
+use esp_idf_svc::hal::gpio::AnyIOPin;
+use esp_idf_svc::hal::uart::{UART1, UartConfig, UartDriver};
+use esp_idf_svc::hal::units::Hertz;
 use esp_idf_svc::sys;
 use proper_ui::probe::{Report, STEADY_READS, WANDER_TRIES, both, identify};
 use proper_ui::probe::{SpiReport, identify_spi};
+use proper_ui::uart::{self, Heard, Listener, UartReport};
 use proper_ui::validate::{self, Part, Runs, SpiPart, Step, Validation, Verdict, Wire9};
 
 use crate::pins::{Pull, drive_pad, float_pad};
@@ -27,6 +31,21 @@ use crate::wires;
 
 /// SDO: wire 6, the dual-mode parts' address strap.
 const SDO: i32 = 19;
+
+/// The UART's TX, wire 4 (to the part's RX).
+const TX: i32 = 18;
+
+/// The UART's RX, wire 5 (from the part's TX).
+const RX: i32 = 20;
+
+/// The UART's receive buffer, bytes: a NAV-SAT with 30 satellites, or 4 s of NMEA at 9600, without a read.
+const UART_BUFFER: usize = 4096;
+
+/// A UART read's wait, ms: a listen loops on it.
+const UART_READ_MS: u64 = 50;
+
+/// The pause between two polls, ms (the drivers' send gap: the module parses one before the next).
+const POLL_GAP: std::time::Duration = std::time::Duration::from_millis(80);
 
 /// Wire 8's GPIO (INT, ALERT).
 const LINE: i32 = wires::GPIOS[4];
@@ -200,6 +219,13 @@ pub struct TestBus {
     spi_hz: u32,
     /// The SPI mode (`spi speed`), 0..=3.
     spi_mode: u8,
+    /// UART1 on the test wires (TX wire 4, RX wire 5; swapped when crossed), made on first use, the release it was
+    /// made after, and whether it is crossed.
+    uart: Option<(UartDriver<'static>, u32, bool)>,
+    /// Whether the UART runs crossed (RX on wire 4, TX on wire 5): the probe found the part's TX on wire 4.
+    uart_crossed: bool,
+    /// The UART rate (`uart speed`; the probe's found rate after a probe).
+    uart_baud: u32,
     /// The plug-in an SD card answered in ([`proper_ui::power::Meter::plugged_at`]): the card stays in SPI mode
     /// until its unplug, answering the sensors' id reads with its own bytes, so the probe asks it first.
     card_plug: Option<u32>,
@@ -223,6 +249,9 @@ impl TestBus {
             spi: None,
             spi_hz: SPI_PROBE_HZ,
             spi_mode: SPI_MODE,
+            uart: None,
+            uart_baud: uart::RATES[0],
+            uart_crossed: false,
             card_plug: None,
             clock_hz: PROBE_HZ,
             armed: wires::releases(),
@@ -235,6 +264,7 @@ impl TestBus {
     pub fn port(&mut self) -> Result<&mut I2cPort, String> {
         self.armed()?;
         self.close_spi();
+        self.close_uart();
         let releases = wires::releases();
         if let Some((_, made)) = &self.port
             && *made != releases
@@ -326,6 +356,7 @@ impl TestBus {
         }
         self.delete_port();
         self.close_spi();
+        self.close_uart();
         Err("the wires were released (an alert, a bus change): stopped".into())
     }
 
@@ -335,6 +366,138 @@ impl TestBus {
             port.delete();
             let _ = wires::float_all();
         }
+    }
+
+    /// UART1 deleted, its pads floating again.
+    fn close_uart(&mut self) {
+        if self.uart.take().is_some() {
+            let _ = wires::float_all();
+        }
+    }
+
+    /// UART1 at `baud` for the running action, made on first use or again after a release (the I2C port and SPI2
+    /// closed first).
+    ///
+    /// Errors: a release since [`TestBus::begin`], or the driver refused.
+    pub fn uart(&mut self, baud: u32) -> Result<&UartDriver<'static>, String> {
+        self.armed()?;
+        self.delete_port();
+        self.close_spi();
+        let releases = wires::releases();
+        let crossed = self.uart_crossed;
+        if self
+            .uart
+            .as_ref()
+            .is_some_and(|(_, made, made_crossed)| *made != releases || *made_crossed != crossed)
+        {
+            self.close_uart();
+        }
+        if self.uart.is_none() {
+            let config = UartConfig::default().baudrate(Hertz(baud)).rx_fifo_size(UART_BUFFER);
+            // SAFETY: UART1 and wires 4 and 5 are the test bus's while the bus is uart: its I2C port and SPI2 are
+            // closed above, and the driver is dropped at the next release or bus use.
+            let (tx, rx) = if crossed { (RX, TX) } else { (TX, RX) };
+            let (uart1, tx, rx) = unsafe { (UART1::steal(), AnyIOPin::steal(tx as u8), AnyIOPin::steal(rx as u8)) };
+            let driver = UartDriver::new(
+                uart1,
+                tx,
+                rx,
+                Option::<AnyIOPin>::None,
+                Option::<AnyIOPin>::None,
+                &config,
+            )
+            .map_err(|error| format!("uart1: {error}"))?;
+            self.uart = Some((driver, releases, crossed));
+        }
+        let Some((driver, _, _)) = &self.uart else {
+            return Err("uart1 is gone".into());
+        };
+        driver
+            .change_baudrate(Hertz(baud))
+            .map_err(|error| format!("uart1 at {baud}: {error}"))?;
+        Ok(driver)
+    }
+
+    /// Everything UART1 receives at `baud` for `ms`, counted ([`proper_ui::uart::Listener`]); what was waiting before
+    /// is dropped when `fresh`.
+    ///
+    /// Errors: as [`TestBus::uart`].
+    pub fn uart_listen(&mut self, baud: u32, ms: u32, fresh: bool) -> Result<(Heard, Vec<u8>), String> {
+        let driver = self.uart(baud)?;
+        if fresh {
+            let _ = driver.clear_rx();
+        }
+        let mut listener = Listener::new();
+        let mut kept = Vec::new();
+        let mut buffer = [0u8; 256];
+        let wait = TickType::new_millis(UART_READ_MS).ticks();
+        let until = std::time::Instant::now() + std::time::Duration::from_millis(u64::from(ms));
+        while std::time::Instant::now() < until {
+            let count = driver.read(&mut buffer, wait).unwrap_or(0);
+            listener.push(&buffer[..count]);
+            if kept.len() < UART_BUFFER {
+                kept.extend_from_slice(&buffer[..count]);
+            }
+        }
+        self.armed()?;
+        Ok((listener.finish(), kept))
+    }
+
+    /// The UART rate the console's sends and listens run at.
+    pub fn uart_baud(&self) -> u32 {
+        self.uart_baud
+    }
+
+    /// `uart speed`: the rate for the sends and listens after.
+    pub fn uart_speed(&mut self, baud: u32) {
+        self.uart_baud = baud;
+    }
+
+    /// `bytes` sent on UART1 at `baud`, and their leaving waited for.
+    ///
+    /// Errors: as [`TestBus::uart`], or the write failed.
+    pub fn uart_send(&mut self, baud: u32, bytes: &[u8]) -> Result<(), String> {
+        let driver = self.uart(baud)?;
+        driver.write(bytes).map_err(|error| format!("uart1: {error}"))?;
+        let _ = driver.wait_tx_done(TickType::new_millis(500).ticks());
+        Ok(())
+    }
+
+    /// The UART probe (doc/specs/proper.md "UART (GNSS)"): a listen at each rate until checksum-valid traffic comes;
+    /// silent at every rate, the same again with RX and TX swapped (a part whose TX is on wire 4 is named, and its
+    /// crossing reported); then the polls at that rate (u-blox MON-VER and MON-HW, CASIC PCAS06) and a listen for their
+    /// answers; silent everywhere, one MON-VER at 9600.
+    ///
+    /// Errors: a release since the action began, or the driver refused.
+    pub fn uart_probe(&mut self) -> Result<UartReport, String> {
+        let mut report = UartReport::default();
+        'passes: for crossed in [false, true] {
+            self.uart_crossed = crossed;
+            for rate in uart::RATES {
+                let (heard, _) = self.uart_listen(rate, uart::LISTEN_MS, true)?;
+                if heard.valid() {
+                    report.rate = Some(rate);
+                    report.listened = heard;
+                    report.crossed = crossed;
+                    break 'passes;
+                }
+            }
+        }
+        self.uart_crossed = report.crossed;
+        let at = report.rate.unwrap_or(uart::RATES[0]);
+        let polls = if report.rate.is_some() {
+            uart::polls()
+        } else {
+            vec![uart::silent_poll()]
+        };
+        let _ = self.uart(at)?.clear_rx();
+        for poll in polls {
+            self.uart_send(at, &poll)?;
+            std::thread::sleep(POLL_GAP);
+        }
+        report.polled = self.uart_listen(at, uart::LISTEN_MS, false)?.0;
+        self.uart_baud = at;
+        Ok(report)
     }
 
     /// SPI2 freed, its device first, the pads floating again (`spi_bus_free` resets them with the pull-up on).
@@ -363,6 +526,7 @@ impl TestBus {
     fn spi_device_at(&mut self, clock_hz: u32) -> Result<GuardedSpi<'_>, String> {
         self.armed()?;
         self.delete_port();
+        self.close_uart();
         let releases = wires::releases();
         if self.spi.as_ref().is_some_and(|(_, _, made)| *made != releases) {
             self.close_spi();
@@ -488,6 +652,7 @@ impl TestBus {
         self.armed()?;
         self.delete_port();
         self.close_spi();
+        self.close_uart();
         let card = crate::sd_card::identify()?;
         self.card_plug = plug;
         Ok(card)
@@ -505,6 +670,7 @@ impl TestBus {
         self.armed()?;
         self.delete_port();
         self.close_spi();
+        self.close_uart();
         let checked = crate::sd_card::check();
         self.armed()?;
         checked
@@ -517,6 +683,7 @@ impl TestBus {
         self.armed()?;
         self.delete_port();
         self.close_spi();
+        self.close_uart();
         let rungs = crate::sd_card::ladder(steps_hz);
         self.armed()?;
         rungs

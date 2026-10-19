@@ -427,11 +427,16 @@ pub fn register(shared: &Shared, bus: &Arc<Mutex<TestBus>>) {
     let (state, port) = (shared.clone(), bus.clone());
     commands.push(command(
         "probe",
-        "i2c: the lines, two scans and each address identified; spi: the id reads on cs 7; the checklist proven",
+        "i2c: the lines, two scans and each address identified; spi: the id reads on cs 7; uart: the rate by \
+         listening, then the polls; the checklist proven",
         &[],
         Box::new(move |_| {
-            if lock(&state).menu.bus() == Bus::Spi {
-                return crate::spi_commands::probe(&state, &port);
+            // the bus read and the lock let go before the probe: a match on the guard would hold it throughout
+            let bus = lock(&state).menu.bus();
+            match bus {
+                Bus::Spi => return crate::spi_commands::probe(&state, &port),
+                Bus::Uart => return crate::uart_commands::probe(&state, &port),
+                _ => {}
             }
             let found = match begin(&state, &port).and_then(|()| test_bus(&port).probe()) {
                 Ok(found) => found,
