@@ -9,6 +9,7 @@
 //! - [`wiring`]: the buses' wire roles and the wiring checklist, with what proper proves by itself;
 //! - [`power`]: the INA226's current made true, the figures since a plug-in, the trace, the trims;
 //! - [`pins`]: the signal wires by number, a PWM's plan, a pulse train as RMT symbols, a waveform summed up;
+//! - [`probe`]: the I2C probe's two scans, the parts' id reads, an `expect=` pattern;
 //! - [`settings`]: the calibration on its page, its bounds, the knob's edit;
 //! - [`menu`]: the pages (bus, part, wiring, action, power, ALERT) and what each screen line says.
 
@@ -16,6 +17,7 @@ pub mod input;
 pub mod menu;
 pub mod pins;
 pub mod power;
+pub mod probe;
 pub mod screen;
 pub mod settings;
 pub mod wiring;

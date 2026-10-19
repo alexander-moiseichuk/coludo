@@ -7,7 +7,7 @@
 #    so build it from there: `cd firmware && cargo build --release` (`cargo run --release` flashes).
 [workspace]
 resolver = "3"
-members = ["crates/*", "firmware", "recorder", "logger", "proper", "sitl"]
+members = ["crates/*", "buses", "firmware", "recorder", "logger", "proper", "sitl"]
 default-members = ["crates/*", "sitl"]
 
 [workspace.package]
@@ -19,6 +19,7 @@ authors = ["Alexander Moiseichuk"]
 [workspace.dependencies]
 cc_protocol = { path = "crates/cc_protocol" }
 gcl = { path = "crates/gcl" }
+buses = { path = "buses" }
 proper_ui = { path = "crates/proper_ui" }
 base64 = { version = "0.22", default-features = false, features = ["alloc"] }
 sequencer = { path = "crates/sequencer" }

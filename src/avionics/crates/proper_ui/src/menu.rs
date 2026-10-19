@@ -54,7 +54,19 @@ pub enum Page {
     Alert,
     /// The calibration.
     Settings,
+    /// An action's result (the probe's).
+    Result,
 }
+
+/// An action the firmware runs when the menu asks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// The bus's probe.
+    Probe,
+}
+
+/// The probe's index in [`ACTIONS`].
+const PROBE_ACTION: usize = 0;
 
 /// The bus list's entries: the buses, then the settings.
 const TOP_ENTRIES: usize = Bus::ALL.len() + 1;
@@ -87,6 +99,10 @@ pub struct Menu {
     request: Option<Request>,
     /// The firmware's answer to it, shown on the page.
     notice: String,
+    /// The action the menu asks the firmware to run.
+    action_request: Option<Action>,
+    /// The result page's title and lines.
+    result: (String, Vec<String>),
     /// The chosen part, an index into [`PARTS`].
     part: usize,
     /// The chosen action, an index into [`ACTIONS`].
@@ -114,6 +130,8 @@ impl Menu {
             values: Values::default(),
             request: None,
             notice: String::new(),
+            action_request: None,
+            result: (String::new(), Vec::new()),
             part: 0,
             action: 0,
             alert_ma: 0,
@@ -156,6 +174,17 @@ impl Menu {
         self.notice = text;
     }
 
+    /// The action the menu asks for, once.
+    pub fn take_action(&mut self) -> Option<Action> {
+        self.action_request.take()
+    }
+
+    /// An action's result: its page, from wherever the menu was.
+    pub fn result(&mut self, title: String, lines: Vec<String>) {
+        self.result = (title, lines);
+        self.page = Page::Result;
+    }
+
     /// The console's `bus`: that bus's checklist, fresh.
     pub fn choose_bus(&mut self, bus: Bus) {
         self.bus = Bus::ALL.iter().position(|known| *known == bus).unwrap_or(0);
@@ -164,9 +193,13 @@ impl Menu {
         self.open_checklist();
     }
 
-    /// The wiring checklist's push (the console's `wiring confirm` too): the list confirmed, the actions next.
+    /// The wiring checklist's push (the console's `wiring confirm` too): the list confirmed, the actions next -- unless
+    /// a wire is shown wrong, when the list stays (the action waits for the wire).
     pub fn confirm_wiring(&mut self) {
         self.checklist.confirm();
+        if self.checklist.refuted() {
+            return;
+        }
         self.page = Page::Actions;
         self.action = 0;
     }
@@ -204,11 +237,16 @@ impl Menu {
             (Page::Wiring, Event::Next | Event::Previous) => {}
             (Page::Actions, Event::Next | Event::Previous) => self.action = step(self.action, ACTIONS.len(), event),
             (Page::Actions, Event::Select) if self.action == POWER_ACTION => self.page = Page::Power,
+            (Page::Actions, Event::Select) if self.action == PROBE_ACTION && self.bus() == Bus::I2c => {
+                self.action_request = Some(Action::Probe);
+                self.result = ("i2c probe".into(), vec!["probing...".into()]);
+                self.page = Page::Result;
+            }
             (Page::Actions, Event::Select) => self.page = Page::NotYet,
             // back to a fresh list: the part may have been replugged meanwhile
             (Page::Actions, Event::Back) => self.open_checklist(),
-            (Page::NotYet | Page::Power, Event::Select | Event::Back) => self.page = Page::Actions,
-            (Page::NotYet | Page::Power, Event::Next | Event::Previous) => {}
+            (Page::NotYet | Page::Power | Page::Result, Event::Select | Event::Back) => self.page = Page::Actions,
+            (Page::NotYet | Page::Power | Page::Result, Event::Next | Event::Previous) => {}
             (Page::Alert, Event::Select | Event::Back) => self.open_checklist(),
             (Page::Alert, Event::Next | Event::Previous) => {}
             (Page::Settings, Event::Next) => self.editor.turn(1),
@@ -245,6 +283,11 @@ impl Menu {
                     .collect(),
                 Some(self.top),
             ),
+            Page::Result => {
+                let mut lines = self.result.1.clone();
+                lines.truncate(BODY);
+                (self.result.0.clone(), lines, None)
+            }
             Page::Settings => {
                 let (mut lines, cursor) = self.editor.lines(&self.values);
                 lines.push(String::new());
@@ -259,7 +302,9 @@ impl Menu {
             Page::Wiring => {
                 let mut lines = self.checklist.rows(colours);
                 lines.push(String::new());
-                lines.push(if self.checklist.all_proven() {
+                lines.push(if self.checklist.refuted() {
+                    "fix the wire shown no".into()
+                } else if self.checklist.all_proven() {
                     "all proven: push=run".into()
                 } else {
                     "push: confirm all".into()
@@ -310,7 +355,7 @@ impl Menu {
             Page::Buses => "turn:pick push:select",
             Page::Parts | Page::Actions => "turn:pick push:ok hold:bk",
             Page::Wiring => "push:confirm hold:back",
-            Page::NotYet | Page::Power => "push/hold: back",
+            Page::NotYet | Page::Power | Page::Result => "push/hold: back",
             Page::Alert => "push: wiring again",
             Page::Settings if self.editor.editing.is_some() => "turn:edit push:keep hold:x",
             Page::Settings => "turn:pick push:edit hold:bk",
@@ -581,6 +626,44 @@ mod tests {
         menu.handle(Event::Select);
         assert_eq!(menu.take_request(), Some(Request::Zero));
         assert_eq!(menu.page(), Page::Settings);
+    }
+
+    #[test]
+    fn the_i2c_probe_is_asked_of_the_firmware_and_its_result_shown() {
+        let mut menu = after(&[Event::Next, Event::Select, Event::Select, Event::Select]);
+        assert_eq!((menu.page(), menu.bus()), (Page::Actions, Bus::I2c));
+        menu.handle(Event::Select);
+        assert_eq!(menu.take_action(), Some(Action::Probe));
+        assert_eq!(menu.take_action(), None, "asked once");
+        assert_eq!(menu.body(&Colours::default(), &[]).1, ["probing..."]);
+        menu.result("i2c probe".into(), vec!["0x63 icp10111".into()]);
+        assert_eq!(menu.page(), Page::Result);
+        assert_eq!(menu.body(&Colours::default(), &[]).1, ["0x63 icp10111"]);
+        menu.handle(Event::Back);
+        assert_eq!(menu.page(), Page::Actions);
+        // NEGATIVE: on a bus whose probe is not here yet, the note says when
+        let mut spi = after(&[
+            Event::Next,
+            Event::Next,
+            Event::Select,
+            Event::Select,
+            Event::Select,
+            Event::Select,
+        ]);
+        assert_eq!(spi.take_action(), None);
+        assert_eq!(spi.page(), Page::NotYet);
+    }
+
+    #[test]
+    fn a_wire_shown_wrong_holds_the_checklist() {
+        let mut menu = after(&[Event::Next, Event::Select, Event::Select]);
+        menu.checklist_mut().refute(4, "sda low".into());
+        menu.handle(Event::Select);
+        assert_eq!(menu.page(), Page::Wiring, "the action waits for the wire");
+        assert_eq!(
+            menu.body(&Colours::default(), &[]).1.last().map(String::as_str),
+            Some("fix the wire shown no")
+        );
     }
 
     #[test]

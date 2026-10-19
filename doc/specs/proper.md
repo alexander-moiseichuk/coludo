@@ -374,7 +374,13 @@ typo is answered with the names the command does take; replies are CC lines, `ok
 that the firmware and proper both use; it gains a hex kind for addresses and bytes (`address=63`, `bytes=efc8`).
 
 The console is USB-Serial-JTAG **with its driver installed** (the flight recorder ran without it, which loses unread
-bytes and glues the FIFO's last 64 onto the next reply).
+bytes and glues the FIFO's last 64 onto the next reply). It reads and writes the driver itself, not stdio (IDF's VFS
+refuses both while its tick hook judges no host present). After a power-on boot the first board's console was deaf
+to the host -- its counters showed every byte arriving and every reply handed over, none leaving: the ROM's and the
+bootloader's prints, made before any host read, leave a partial packet nobody marked done in the TX FIFO, the FIFO
+never empties, and the driver refills it only on that empty interrupt. The console marks the FIFO's data done
+(WR_DONE) after the install and whenever the driver holds bytes two seconds running. When a host opens the port its
+tty echoes what arrives until set raw, so the console ignores its own log lines (`I (199) ...`) coming back.
 
 Three layers, from the action down to one pin. The display shows what runs, whichever layer it comes from.
 
@@ -604,9 +610,10 @@ OK, NAK, CRC, torn and mismatched answers per step: a statistic per step, not bu
   recorder's; `CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y` explicitly, so no log goes out on GPIO16.
 - Built on cheeta with `cargo +nightly-2026-10-05` and the absolute `CARGO_TARGET_DIR`; flashed with a `flash.sh` like
   the recorder's (erase first if a vendor image is on the board).
-- **Shared code**: `crates/drivers` and `crates/gnss` as they are (embedded-hal 1.0, no P4 code). The bus layer
-  (`firmware/src/buses/i2c.rs`, `spi.rs`: the wedge rule, the error mapping, the SPI discard) moves into a member both
-  the firmware and proper use, so both run the same rules.
+- **Shared code**: `crates/drivers` and `crates/gnss` as they are (embedded-hal 1.0, no P4 code). The bus layer moved
+  into `src/avionics/buses` (P4: the I2C port, its wedge rule and error mapping; the SPI with P6), a member both the
+  firmware and proper use, so both run the same rules; the firmware publishes port 0's bus for its camera itself, and
+  takes the C6's or P4's internal pull-ups as a parameter (on in flight, off on proper's 2.2 kOhm wires).
 - **GCL**: the registry and its parser moved from `firmware/src/gcl.rs` into `crates/gcl` (host-tested), used by
   the firmware and proper alike; it gained the hex kind. The firmware keeps its gates (SETTING, disarmed) and origins;
   proper runs every command from the console.
@@ -636,6 +643,13 @@ zero -19 uA; the current trim x0.8796 from 358.1 Ohm on 3.3 V, which then reads 
 0.92 (-19 uA, under one step); the meter's 3.292 V and 5.322 V against 3.286 V and 5.32 V. The ALERT at
 `power limit ma=5` tripped on 358 Ohm on either rail (14.9 mA on 5 V, 9.2 mA on 3.3 V), floated the wires, showed
 its page, and a push after the unplug opened the checklist afresh. A 326 kOhm (10 uA) read 14 uA: the resolution.
+
+**P4a done 2026-10-19** (P4b next: the straps, the known parts' pins): the probe found the ICP-10111 (0x63, id 0148, crc
+ok) and the SEN0253's BNO055 (0x28, a0 fb 32 0f) and BMP280 (0x76, 58), their wires proven by the acknowledge (ground,
+supply, SDA, SCL: a sleeping part's 1 uA proves nothing by current); 3 of 3 at 100, 400, 600, 800 and 1000 kHz asked
+(id reads only, the real clock not yet measured: P9). An ICP-10111 from a crashed TMS-7x drew its 0.19 mA plug-in
+blip and never acknowledged: a reject, found before it reached a board, as proper is for. `i2c read` with `expect=`
+matched and refused byte for byte. The flight firmware on the taster after the bus layer's move: the same contract.
 
 **P3 done 2026-10-19**: jumpers 4-6, 5-7, 8-9, `pin loop` both ways on each pair (every wire driver and reader):
 levels 01, 1000.0 Hz / 250.0 per mille, 500-501 edges in 500 ms, 100 kHz on the 12.5 ns ticks, 3 x 200 us, and on

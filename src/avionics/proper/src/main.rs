@@ -2,7 +2,7 @@
 //!
 //! proper, the part prober and tuner (doc/specs/proper.md), on a Seeed XIAO ESP32-C6: the display and the encoder
 //! menu, the wiring checklist proven by the part's current, the cable's colours, the power meter and its ALERT, and
-//! the GCL console over USB, and the pin layer on the test wires (milestones P1, P2, P3). What the menu, the checklist, the meter and the screen do is
+//! the GCL console over USB, the pin layer on the test wires, and the I2C probe (milestones P1..P4). What the menu, the checklist, the meter and the screen do is
 //! crates/proper_ui's, tested on the host; this binary moves the hardware's numbers in and the frame out.
 //!
 //! Three threads share crate::state:
@@ -19,6 +19,7 @@ mod calibration;
 mod commands;
 mod console;
 mod controls;
+mod i2c_commands;
 mod instrument;
 mod pin_commands;
 mod pins;
@@ -26,6 +27,7 @@ mod power;
 mod senses;
 mod settings;
 mod state;
+mod test_bus;
 mod wires;
 
 use std::sync::{Arc, Mutex};
@@ -33,7 +35,7 @@ use std::time::Duration;
 
 use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use esp_idf_svc::sys;
-use proper_ui::menu::{Menu, Page, TRACE_LINES, status_line};
+use proper_ui::menu::{Action, Menu, Page, TRACE_LINES, status_line};
 use proper_ui::power::{CURRENT_TRIM_MOST, Calibration, VOLTAGE_TRIM_MOST, page_lines};
 use proper_ui::screen::{ADDRESS, LINES, Screen, Sh1107};
 use proper_ui::settings::Request;
@@ -44,6 +46,7 @@ use crate::pins::Pins;
 use crate::senses::Senses;
 use crate::settings::Settings;
 use crate::state::{Power, Shared, State, lock};
+use crate::test_bus::TestBus;
 
 /// The UI loop's period.
 const TICK: Duration = Duration::from_millis(10);
@@ -126,6 +129,10 @@ fn main() -> anyhow::Result<()> {
     sys::link_patches();
     console::install()?;
     esp_idf_svc::log::EspLogger::initialize_default();
+    // IDF's i2c_master warns at every bus made with its internal pull-ups off, which the test port always is (the
+    // board's 2.2 kOhm carry the lines): a reminder, not a finding; its errors still show
+    // SAFETY: a static NUL-terminated tag.
+    unsafe { sys::esp_log_level_set(c"i2c.master".as_ptr(), sys::esp_log_level_t_ESP_LOG_ERROR) };
     wires::float_all()?;
     // SAFETY: the LED's pin, output and high (off); nothing else drives it.
     unsafe {
@@ -165,6 +172,8 @@ fn main() -> anyhow::Result<()> {
     let settings = Arc::new(Mutex::new(settings));
     commands::register(&shared, &settings);
     pin_commands::register(&shared, &Arc::new(Mutex::new(Pins::new())), &senses);
+    let test_bus = Arc::new(Mutex::new(TestBus::new()));
+    i2c_commands::register(&shared, &test_bus);
     console::spawn()?;
     log::info!(
         "proper :: up: display {}, zero {} uA, current trim x{:.4}",
@@ -174,7 +183,7 @@ fn main() -> anyhow::Result<()> {
     );
     // SAFETY: the running task subscribes itself to the task watchdog.
     sys::esp!(unsafe { sys::esp_task_wdt_add(std::ptr::null_mut()) })?;
-    run(&shared, &settings, &mut display, &mut controls)
+    run(&shared, &settings, &test_bus, &mut display, &mut controls)
 }
 
 /// The settings page's request carried out, its answer shown on the page.
@@ -190,8 +199,32 @@ fn answer_request(state: &mut State, settings: &Mutex<Settings>) {
     state.menu.notice(text);
 }
 
+/// Runs the action the menu asked for (the I2C probe), outside the state's lock; its result page after.
+fn run_action(shared: &Shared, test_bus: &Mutex<TestBus>, action: Action) {
+    match action {
+        Action::Probe => {
+            let probed = test_bus
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .probe();
+            let mut state = lock(shared);
+            let lines = match probed {
+                Ok(report) => i2c_commands::report(&mut state, &report),
+                Err(why) => vec!["the probe failed:".into(), why],
+            };
+            state.menu.result("i2c probe".into(), lines);
+        }
+    }
+}
+
 /// The UI loop, forever.
-fn run(shared: &Shared, settings: &Mutex<Settings>, display: &mut Display, controls: &mut Controls) -> ! {
+fn run(
+    shared: &Shared,
+    settings: &Mutex<Settings>,
+    test_bus: &Mutex<TestBus>,
+    display: &mut Display,
+    controls: &mut Controls,
+) -> ! {
     let mut screen = Screen::new();
     let mut events = Vec::new();
     let (mut next_refresh, mut next_retry) = (now_ms(), now_ms());
@@ -213,7 +246,15 @@ fn run(shared: &Shared, settings: &Mutex<Settings>, display: &mut Display, contr
                 state.menu.handle(*event);
             }
             answer_request(&mut state, settings);
+            let action = state.menu.take_action();
             compose(&mut screen, &state);
+            drop(state);
+            if let Some(action) = action {
+                // the "probing..." page first, then the action
+                let _ = display.ready && display.panel.flush(&mut display.device, &screen).is_ok();
+                run_action(shared, test_bus, action);
+                compose(&mut screen, &lock(shared));
+            }
         }
         if (refresh || !events.is_empty())
             && display.ready

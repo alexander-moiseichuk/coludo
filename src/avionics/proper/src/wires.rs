@@ -4,7 +4,26 @@
 //! actions, and at once after an ALERT, every wire floats: an input with no pull of the C6's (wires 4, 5 and 7 keep the
 //! board's own pull-ups to 3V3). `gpio_reset_pin` is not used for it: it turns the pull-up on.
 
+use std::sync::atomic::{AtomicU32, Ordering};
+
 use esp_idf_svc::sys;
+
+/// The releases since boot (a bus change, an ALERT): a bus's peripherals made before the last one are stale, their
+/// pads floated under them (crate::test_bus makes its port again).
+static RELEASES: AtomicU32 = AtomicU32::new(0);
+
+/// The releases since boot.
+pub fn releases() -> u32 {
+    RELEASES.load(Ordering::Acquire)
+}
+
+/// Every wire floating at the pad now, counted as a release.
+pub fn release() {
+    if let Err(error) = float_all() {
+        log::warn!("wires :: not floated: {error}");
+    }
+    RELEASES.fetch_add(1, Ordering::AcqRel);
+}
 
 /// The wires' GPIOs, wire 4 first.
 pub const GPIOS: [i32; 6] = [18, 20, 19, 17, 0, 1];

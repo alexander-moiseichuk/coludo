@@ -14,6 +14,7 @@ harness = false
 [dependencies]
 proper_ui.workspace = true  # the screen, the inputs, the wiring checklists and the menu, host-tested
 gcl.workspace = true  # the console's commands, the flight firmware's own language
+buses.workspace = true  # the I2C bus layer the flight firmware runs: the test bus is its port
 cc_protocol.workspace = true
 drivers.workspace = true  # the INA226 as the flight firmware runs it
 embedded-hal.workspace = true

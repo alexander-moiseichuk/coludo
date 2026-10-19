@@ -1,0 +1,540 @@
+//! Coludo project, copyright under MIT license, Alexander Moiseichuk
+//!
+//! The I2C probe's arithmetic (doc/specs/proper.md "probe", "I2C"): which addresses count, what each answers to the
+//! read-only id reads, and an `expect=` pattern against the bytes read. The firmware runs the scans on the shared bus
+//! layer; the identification runs over any `embedded_hal::i2c::I2c`, so the mock bus checks every read here.
+//!
+//! - **Two scans**: only an address that answered both counts (a sleeping SDP810 NAKs its first touch, a converting
+//!   ICP-10111 NAKs, a new bus shows ghosts).
+//! - **The table** is the spec's, by address. Only 0x29 is shared (a BNO055 with COM3 high, a VL53L1X, a VL53L4CX), so
+//!   its order is fixed: the 8-bit register 0x00 first (0xA0 is a BNO055), the 16-bit 0x010F after -- never the other
+//!   way, since the 16-bit read writes 0x0F into a BNO055's register 0x01.
+//! - **Read-only**: nothing here resets, saves or reconfigures a part; the SDP810's stop (it may be streaming) is the
+//!   only command, and the spec allows it.
+
+use drivers::commons::sensirion_crc8;
+use embedded_hal::delay::DelayNs;
+use embedded_hal::i2c::I2c;
+
+/// What answered at an address.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Identity {
+    /// The address.
+    pub address: u8,
+    /// The part, by its lower-case name; None when the address is not in the table or its id did not match.
+    pub part: Option<&'static str>,
+    /// What the id read saw, in a few words.
+    pub detail: String,
+}
+
+impl Identity {
+    /// A part known by its id.
+    fn known(address: u8, part: &'static str, detail: String) -> Identity {
+        Identity {
+            address,
+            part: Some(part),
+            detail,
+        }
+    }
+
+    /// An address that answered but is not (or not as) a part of ours.
+    fn unknown(address: u8, detail: String) -> Identity {
+        Identity {
+            address,
+            part: None,
+            detail,
+        }
+    }
+}
+
+/// The addresses that answered both scans, ascending.
+pub fn both(first: &[u8], second: &[u8]) -> Vec<u8> {
+    let mut found: Vec<u8> = first
+        .iter()
+        .copied()
+        .filter(|address| second.contains(address))
+        .collect();
+    found.sort_unstable();
+    found.dedup();
+    found
+}
+
+/// One register's bytes: a write of the register, then `count` read.
+fn read<B: I2c>(bus: &mut B, address: u8, register: &[u8], count: usize) -> Option<Vec<u8>> {
+    let mut bytes = vec![0u8; count];
+    bus.write_read(address, register, &mut bytes).ok().map(|()| bytes)
+}
+
+/// Identifies the part at `address` by the spec's read-only id reads.
+pub fn identify<B: I2c>(bus: &mut B, delay: &mut impl DelayNs, address: u8) -> Identity {
+    let silent = || Identity::unknown(address, "no answer to the id read".into());
+    match address {
+        0x28 | 0x29 => {
+            if let Some(ids) = read(bus, address, &[0x00], 4) {
+                if ids == [0xA0, 0xFB, 0x32, 0x0F] {
+                    return Identity::known(address, "bno055", "a0 fb 32 0f".into());
+                }
+                if ids[0] == 0xA0 {
+                    return Identity::known(address, "bno055", format!("a0, inner ids {:02x?}", &ids[1..]));
+                }
+            }
+            if address == 0x28 {
+                return silent();
+            }
+            match read(bus, address, &[0x01, 0x0F], 2).map(|word| u16::from_be_bytes([word[0], word[1]])) {
+                Some(0xEACC) => Identity::known(address, "vl53l1x", "model eacc".into()),
+                Some(0xEBAA) => Identity::known(address, "vl53l4cx", "model ebaa (or a vl53l4cd)".into()),
+                Some(model) => Identity::unknown(address, format!("model {model:04x}")),
+                None => silent(),
+            }
+        }
+        // the INA226's straps to GND or VS (to SDA or SCL it reaches 0x42 and 0x46, the u-blox's and the BMP581's)
+        0x40 | 0x41 | 0x44 | 0x45 => {
+            let maker = read(bus, address, &[0xFE], 2).map(|word| u16::from_be_bytes([word[0], word[1]]));
+            let die = read(bus, address, &[0xFF], 2).map(|word| u16::from_be_bytes([word[0], word[1]]));
+            match (maker, die) {
+                (Some(0x5449), Some(die)) if die & 0xFFF0 == 0x2260 => {
+                    Identity::known(address, "ina226", format!("ti, die {die:04x}"))
+                }
+                (Some(maker), Some(die)) => Identity::unknown(address, format!("maker {maker:04x} die {die:04x}")),
+                _ => silent(),
+            }
+        }
+        0x68 | 0x69 => match read(bus, address, &[0x00], 4) {
+            Some(bytes) if bytes[2] == 0x43 => Identity::known(address, "bmi323", "chip id 43".into()),
+            Some(bytes) => Identity::unknown(address, format!("chip id {:02x} past the dummy bytes", bytes[2])),
+            None => silent(),
+        },
+        0x6A | 0x6B => one_byte(bus, address, 0x0F, &[(0x6C, "lsm6dso32")]),
+        0x76 | 0x77 => one_byte(bus, address, 0xD0, &[(0x58, "bmp280"), (0x60, "bme280")]),
+        0x46 | 0x47 => one_byte(bus, address, 0x01, &[(0x50, "bmp581")]),
+        0x14 | 0x15 => match read(bus, address, &[0x00], 3) {
+            Some(bytes) if bytes[2] == 0x33 => Identity::known(address, "bmm350", "chip id 33".into()),
+            Some(bytes) => Identity::unknown(address, format!("chip id {:02x} past the dummy bytes", bytes[2])),
+            None => silent(),
+        },
+        0x53 | 0x1D => one_byte(bus, address, 0x00, &[(0xE5, "adxl375")]),
+        0x63 => icp10111(bus, address),
+        0x25 => sdp8xx(bus, delay, address),
+        0x42 => Identity::unknown(address, "a u-blox's i2c port: not probed".into()),
+        _ => Identity::unknown(address, "not in the table".into()),
+    }
+}
+
+/// A part known by one id byte at `register`.
+fn one_byte<B: I2c>(bus: &mut B, address: u8, register: u8, ids: &[(u8, &'static str)]) -> Identity {
+    match read(bus, address, &[register], 1) {
+        Some(byte) => match ids.iter().find(|(id, _)| *id == byte[0]) {
+            Some((id, part)) => Identity::known(address, part, format!("id {id:02x}")),
+            None => Identity::unknown(address, format!("register {register:02x} reads {:02x}", byte[0])),
+        },
+        None => Identity::unknown(address, "no answer to the id read".into()),
+    }
+}
+
+/// The ICP-10111: command EF C8, a 16-bit word and its CRC, the low six bits 0x08.
+fn icp10111<B: I2c>(bus: &mut B, address: u8) -> Identity {
+    let mut frame = [0u8; 3];
+    if bus.write(address, &drivers::icp10111::READ_ID).is_err() || bus.read(address, &mut frame).is_err() {
+        return Identity::unknown(address, "no answer to the id read".into());
+    }
+    let word = u16::from_be_bytes([frame[0], frame[1]]);
+    if sensirion_crc8(frame[0], frame[1]) != frame[2] {
+        return Identity::unknown(address, format!("id {word:04x} with a bad crc"));
+    }
+    if word & drivers::icp10111::IDENTITY_MASK == drivers::icp10111::IDENTITY {
+        Identity::known(address, "icp10111", format!("id {word:04x}, crc ok"))
+    } else {
+        Identity::unknown(address, format!("id {word:04x}"))
+    }
+}
+
+/// Whether every word of `frame` (two bytes and a CRC each) carries its CRC.
+fn crcs_ok(frame: &[u8]) -> bool {
+    frame
+        .chunks(3)
+        .all(|word| word.len() == 3 && sensirion_crc8(word[0], word[1]) == word[2])
+}
+
+/// The SDP8xx: a CRC-valid frame if it streams; else the stop, then the product id (36 7C, E1 02) with its six CRCs.
+fn sdp8xx<B: I2c>(bus: &mut B, delay: &mut impl DelayNs, address: u8) -> Identity {
+    let mut frame = [0u8; 9];
+    if bus.read(address, &mut frame).is_ok() && frame != [0xFF; 9] && crcs_ok(&frame) {
+        return Identity::known(address, "sdp8xx", "streaming, crcs ok".into());
+    }
+    let _ = bus.write(address, &drivers::sdp810::COMMAND_STOP);
+    delay.delay_ms(1);
+    let mut product = [0u8; 18];
+    let asked = bus
+        .write(address, &[0x36, 0x7C])
+        .and_then(|()| bus.write(address, &[0xE1, 0x02]));
+    if asked.is_err() || bus.read(address, &mut product).is_err() {
+        return Identity::unknown(address, "no answer to the product id".into());
+    }
+    if !crcs_ok(&product) {
+        return Identity::unknown(address, "product id with a bad crc".into());
+    }
+    let number = u32::from_be_bytes([product[0], product[1], product[3], product[4]]);
+    Identity::known(address, "sdp8xx", format!("product {number:08x}, crcs ok"))
+}
+
+/// What an I2C probe found: the lines, the two scans, each address identified.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Report {
+    /// SDA (wire 4) read high.
+    pub sda_high: bool,
+    /// SCL (wire 5) read high.
+    pub scl_high: bool,
+    /// A line was low and the 9-clock bus clear was sent.
+    pub cleared: bool,
+    /// The addresses that answered both scans.
+    pub found: Vec<u8>,
+    /// The addresses that answered one scan only.
+    pub ghosts: Vec<u8>,
+    /// Each found address identified.
+    pub identities: Vec<Identity>,
+}
+
+impl Report {
+    /// The lines found low, with their wires.
+    fn low_lines(&self) -> Vec<(u8, &'static str)> {
+        [(4, "sda", self.sda_high), (5, "scl", self.scl_high)]
+            .into_iter()
+            .filter(|(_, _, high)| !high)
+            .map(|(wire, name, _)| (wire, name))
+            .collect()
+    }
+
+    /// The result page's lines.
+    pub fn lines(&self) -> Vec<String> {
+        let mut lines = Vec::new();
+        let low = self.low_lines();
+        if low.is_empty() {
+            lines.push(if self.cleared {
+                "lines high (after a clear)".into()
+            } else {
+                "lines high".into()
+            });
+        } else {
+            lines.extend(low.iter().map(|(wire, name)| format!("{name} low: wire {wire}?")));
+            return lines;
+        }
+        if self.found.is_empty() {
+            lines.push("nothing answered".into());
+        }
+        for identity in &self.identities {
+            lines.push(format!("0x{:02x} {}", identity.address, identity.part.unwrap_or("?")));
+            lines.push(format!("  {}", identity.detail));
+        }
+        if !self.ghosts.is_empty() {
+            let ghosts: Vec<String> = self.ghosts.iter().map(|address| format!("{address:02x}")).collect();
+            lines.push(format!("once only: {}", ghosts.join(" ")));
+        }
+        lines
+    }
+
+    /// The result lines (doc/specs/proper.md "Results"): `result;probe;i2c;<part>;<address>;<verdict>;<reasons>`, one
+    /// per address, or one saying why there is none.
+    pub fn result_lines(&self) -> Vec<String> {
+        let low = self.low_lines();
+        if !low.is_empty() {
+            let why: Vec<String> = low
+                .iter()
+                .map(|(wire, name)| format!("{name} low (wire {wire})"))
+                .collect();
+            return vec![format!("result;probe;i2c;;;reject;{}", why.join(", "))];
+        }
+        if self.identities.is_empty() {
+            return vec!["result;probe;i2c;;;none;nothing answered".into()];
+        }
+        self.identities
+            .iter()
+            .map(|identity| {
+                let (part, verdict) = identity.part.map_or(("?", "unknown"), |part| (part, "pass"));
+                format!(
+                    "result;probe;i2c;{part};0x{:02x};{verdict};{}",
+                    identity.address, identity.detail
+                )
+            })
+            .collect()
+    }
+
+    /// What the probe proves of the checklist: a known part's acknowledge proves its ground, supply, SDA and SCL (it
+    /// answered, so it is powered and both lines reach it); a line low refutes its wire.
+    pub fn proofs(&self) -> Vec<(u8, Result<String, String>)> {
+        let low = self.low_lines();
+        if !low.is_empty() {
+            return low
+                .into_iter()
+                .map(|(wire, name)| (wire, Err(format!("{name} low"))))
+                .collect();
+        }
+        let Some(known) = self.identities.iter().find(|identity| identity.part.is_some()) else {
+            return Vec::new();
+        };
+        let ack = format!("ack 0x{:02x}", known.address);
+        vec![
+            (2, Ok("ack".into())),
+            (3, Ok("ack".into())),
+            (4, Ok(ack.clone())),
+            (5, Ok(ack)),
+        ]
+    }
+}
+
+/// An `expect=` pattern: two hex digits a byte, `.` any nibble (`..6c`).
+///
+/// Errors: an odd count, or a character that is neither.
+pub fn pattern(text: &str) -> Result<Vec<(u8, u8)>, String> {
+    if text.is_empty() || !text.len().is_multiple_of(2) {
+        return Err(format!("expect= takes two characters a byte, not {text}"));
+    }
+    let nibble = |character: char| match character {
+        '.' => Ok((0, 0)),
+        _ => character
+            .to_digit(16)
+            .map(|digit| (0xF, digit as u8))
+            .ok_or(format!("expect= takes hex digits and ., not {character}")),
+    };
+    let characters: Vec<char> = text.chars().collect();
+    characters
+        .chunks(2)
+        .map(|pair| {
+            let ((high_mask, high), (low_mask, low)) = (nibble(pair[0])?, nibble(pair[1])?);
+            Ok((high_mask << 4 | low_mask, high << 4 | low))
+        })
+        .collect()
+}
+
+/// Whether `bytes` match the pattern (masks and values, byte for byte, the same length).
+pub fn matches(pattern: &[(u8, u8)], bytes: &[u8]) -> bool {
+    pattern.len() == bytes.len()
+        && pattern
+            .iter()
+            .zip(bytes)
+            .all(|((mask, value), byte)| byte & mask == *value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use drivers::mock::MockBus;
+
+    /// Identify `address` over a scripted bus, every step consumed.
+    fn identified(mock: &MockBus, address: u8) -> Identity {
+        let identity = identify(&mut mock.clone(), &mut mock.delay(), address);
+        mock.done();
+        identity
+    }
+
+    #[test]
+    fn two_scans_keep_only_what_answered_both() {
+        assert_eq!(both(&[0x63, 0x76, 0x29], &[0x29, 0x63]), [0x29, 0x63]);
+        // NEGATIVE: a ghost in one scan, nothing at all
+        assert!(both(&[0x10], &[0x11]).is_empty());
+        assert!(both(&[], &[0x63]).is_empty());
+    }
+
+    #[test]
+    fn a_bno055_is_known_by_its_four_ids_first_at_0x29() {
+        let mock = MockBus::new();
+        mock.expect_write_read(0x29, &[0x00], &[0xA0, 0xFB, 0x32, 0x0F]);
+        assert_eq!(identified(&mock, 0x29).part, Some("bno055"), "no 16-bit read follows");
+        let mock = MockBus::new();
+        mock.expect_write_read(0x28, &[0x00], &[0xA0, 0xFB, 0x32, 0x0F]);
+        assert_eq!(identified(&mock, 0x28).part, Some("bno055"));
+    }
+
+    #[test]
+    fn a_vl53_at_0x29_is_read_only_after_the_bno055_s_register() {
+        for (model, part) in [([0xEA, 0xCC], "vl53l1x"), ([0xEB, 0xAA], "vl53l4cx")] {
+            let mock = MockBus::new();
+            mock.expect_write_read(0x29, &[0x00], &[0x00, 0x00, 0x00, 0x00])
+                .expect_write_read(0x29, &[0x01, 0x0F], &model);
+            assert_eq!(identified(&mock, 0x29).part, Some(part));
+        }
+        // NEGATIVE: a model id we do not know
+        let mock = MockBus::new();
+        mock.expect_write_read(0x29, &[0x00], &[0x12, 0, 0, 0])
+            .expect_write_read(0x29, &[0x01, 0x0F], &[0x12, 0x34]);
+        assert_eq!(identified(&mock, 0x29), Identity::unknown(0x29, "model 1234".into()));
+    }
+
+    #[test]
+    fn an_ina226_needs_both_its_maker_and_its_die() {
+        let mock = MockBus::new();
+        mock.expect_write_read(0x40, &[0xFE], &[0x54, 0x49])
+            .expect_write_read(0x40, &[0xFF], &[0x22, 0x61]);
+        assert_eq!(identified(&mock, 0x40).part, Some("ina226"), "either die revision");
+        // NEGATIVE: another TI part shares the maker id
+        let mock = MockBus::new();
+        mock.expect_write_read(0x41, &[0xFE], &[0x54, 0x49])
+            .expect_write_read(0x41, &[0xFF], &[0x32, 0x20]);
+        assert_eq!(identified(&mock, 0x41).part, None);
+    }
+
+    #[test]
+    fn the_dummy_byte_parts_are_read_past_their_dummies() {
+        let mock = MockBus::new();
+        mock.expect_write_read(0x69, &[0x00], &[0xFF, 0xFF, 0x43, 0x00]);
+        assert_eq!(identified(&mock, 0x69).part, Some("bmi323"));
+        let mock = MockBus::new();
+        mock.expect_write_read(0x14, &[0x00], &[0x00, 0x00, 0x33]);
+        assert_eq!(identified(&mock, 0x14).part, Some("bmm350"));
+        // NEGATIVE: the first-bring-up mistake, the dummy byte taken for the id
+        let mock = MockBus::new();
+        mock.expect_write_read(0x68, &[0x00], &[0x43, 0x00, 0x00, 0x00]);
+        assert_eq!(identified(&mock, 0x68).part, None);
+    }
+
+    #[test]
+    fn one_byte_parts_and_their_neighbours() {
+        let cases: [(u8, u8, u8, Option<&str>); 6] = [
+            (0x6A, 0x0F, 0x6C, Some("lsm6dso32")),
+            (0x76, 0xD0, 0x58, Some("bmp280")),
+            (0x77, 0xD0, 0x60, Some("bme280")),
+            (0x47, 0x01, 0x50, Some("bmp581")),
+            (0x53, 0x00, 0xE5, Some("adxl375")),
+            (0x76, 0xD0, 0x55, None),
+        ];
+        for (address, register, id, part) in cases {
+            let mock = MockBus::new();
+            mock.expect_write_read(address, &[register], &[id]);
+            assert_eq!(identified(&mock, address).part, part, "{address:02x} {id:02x}");
+        }
+    }
+
+    #[test]
+    fn an_icp10111_is_known_by_its_id_and_crc() {
+        let mock = MockBus::new();
+        let crc = sensirion_crc8(0x00, 0x48);
+        mock.expect_write(0x63, &[0xEF, 0xC8])
+            .expect_read(0x63, &[0x00, 0x48, crc]);
+        let identity = identified(&mock, 0x63);
+        assert_eq!(identity.part, Some("icp10111"));
+        assert_eq!(identity.detail, "id 0048, crc ok");
+        // NEGATIVE: the right id with a bad crc is not taken
+        let mock = MockBus::new();
+        mock.expect_write(0x63, &[0xEF, 0xC8])
+            .expect_read(0x63, &[0x00, 0x48, crc ^ 1]);
+        assert_eq!(identified(&mock, 0x63).detail, "id 0048 with a bad crc");
+    }
+
+    #[test]
+    fn an_sdp8xx_is_known_streaming_or_by_its_product_id() {
+        // streaming: a crc-valid frame
+        let mut frame = Vec::new();
+        for (high, low) in [(0x01, 0x02), (0x03, 0x04), (0x00, 0x3C)] {
+            frame.extend([high, low, sensirion_crc8(high, low)]);
+        }
+        let mock = MockBus::new();
+        mock.expect_read(0x25, &frame);
+        assert_eq!(identified(&mock, 0x25).detail, "streaming, crcs ok");
+        // idle: no frame, so the stop, the two commands and the product id with six crcs
+        let mut product = Vec::new();
+        for (high, low) in [(0x03, 0x02), (0x0A, 0x00), (0, 1), (0, 2), (0, 3), (0, 4)] {
+            product.extend([high, low, sensirion_crc8(high, low)]);
+        }
+        let mock = MockBus::new();
+        mock.expect_read(0x25, &[0xFF; 9])
+            .expect_write(0x25, &[0x3F, 0xF9])
+            .expect_delay_ms(1)
+            .expect_write(0x25, &[0x36, 0x7C])
+            .expect_write(0x25, &[0xE1, 0x02])
+            .expect_read(0x25, &product);
+        assert_eq!(identified(&mock, 0x25).detail, "product 03020a00, crcs ok");
+    }
+
+    #[test]
+    fn an_address_out_of_the_table_or_silent_is_said_so() {
+        let mock = MockBus::new();
+        assert_eq!(identified(&mock, 0x50).detail, "not in the table");
+        assert_eq!(identified(&mock, 0x42).part, None, "a u-blox is never probed");
+        // NEGATIVE: a NAK at the id read
+        let mock = MockBus::new();
+        mock.expect_write_read(0x6A, &[0x0F], &[0]).then_fail();
+        assert_eq!(identified(&mock, 0x6A).detail, "no answer to the id read");
+    }
+
+    /// The ICP-10111 found as the first board's probe would find it.
+    fn icp_report() -> Report {
+        Report {
+            sda_high: true,
+            scl_high: true,
+            cleared: false,
+            found: vec![0x63],
+            ghosts: vec![0x12],
+            identities: vec![Identity::known(0x63, "icp10111", "id 0048, crc ok".into())],
+        }
+    }
+
+    #[test]
+    fn a_report_shows_each_part_and_proves_its_wires() {
+        let report = icp_report();
+        assert_eq!(
+            report.lines(),
+            ["lines high", "0x63 icp10111", "  id 0048, crc ok", "once only: 12"]
+        );
+        assert_eq!(
+            report.result_lines(),
+            ["result;probe;i2c;icp10111;0x63;pass;id 0048, crc ok"]
+        );
+        let proofs = report.proofs();
+        assert_eq!(proofs.len(), 4);
+        assert_eq!(proofs[2], (4, Ok("ack 0x63".into())));
+        assert!(
+            report
+                .lines()
+                .iter()
+                .all(|line| line.chars().count() <= crate::screen::COLUMNS)
+        );
+    }
+
+    #[test]
+    fn a_low_line_refutes_its_wire_and_nothing_is_scanned() {
+        let report = Report {
+            sda_high: false,
+            scl_high: true,
+            cleared: true,
+            ..Report::default()
+        };
+        assert_eq!(report.lines(), ["sda low: wire 4?"]);
+        assert_eq!(report.result_lines(), ["result;probe;i2c;;;reject;sda low (wire 4)"]);
+        assert_eq!(report.proofs(), [(4, Err("sda low".into()))]);
+        // NEGATIVE: an empty bus proves nothing and says so
+        let empty = Report {
+            sda_high: true,
+            scl_high: true,
+            ..Report::default()
+        };
+        assert_eq!(empty.lines(), ["lines high", "nothing answered"]);
+        assert!(empty.proofs().is_empty());
+        // an unknown answer is reported, and proves nothing either
+        let unknown = Report {
+            sda_high: true,
+            scl_high: true,
+            found: vec![0x50],
+            identities: vec![Identity::unknown(0x50, "not in the table".into())],
+            ..Report::default()
+        };
+        assert_eq!(
+            unknown.result_lines(),
+            ["result;probe;i2c;?;0x50;unknown;not in the table"]
+        );
+        assert!(unknown.proofs().is_empty());
+    }
+
+    #[test]
+    fn expect_patterns_match_byte_for_byte_with_dot_nibbles() {
+        let any_6c = pattern("..6c").expect("a pattern");
+        assert!(matches(&any_6c, &[0x12, 0x6C]));
+        assert!(matches(&pattern("E5").expect("upper case"), &[0xE5]));
+        assert!(matches(&pattern("a.").expect("half"), &[0xAF]));
+        // NEGATIVE: a byte off, a length off, a bad pattern
+        assert!(!matches(&any_6c, &[0x12, 0x6D]));
+        assert!(!matches(&any_6c, &[0x6C]));
+        assert!(pattern("6").is_err());
+        assert!(pattern("zz").is_err());
+        assert!(pattern("").is_err());
+    }
+}

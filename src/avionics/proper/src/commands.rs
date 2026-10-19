@@ -11,6 +11,7 @@
 //!   `power zero` the INA226's offset (J1 empty); `power trim` a divider's trim from a meter (`vbus_mv=`, `cell_mv=`)
 //!   or the current's from a measured load (`ohms=`), each kept in NVS.
 
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -155,6 +156,7 @@ fn page_name(page: Page) -> &'static str {
         Page::NotYet => "not-yet",
         Page::Alert => "alert",
         Page::Settings => "settings",
+        Page::Result => "result",
     }
 }
 
@@ -209,6 +211,8 @@ fn status(shared: Shared) -> Command {
                     ("cell_mv", &figure(power.cell_mv())),
                     ("alerts", &power.alerts.to_string()),
                     ("verdict", "none"),
+                    ("usb_rx", &crate::console::RECEIVED.load(Ordering::Relaxed).to_string()),
+                    ("usb_tx", &crate::console::SENT.load(Ordering::Relaxed).to_string()),
                 ],
             )
         }),
@@ -388,7 +392,7 @@ fn power_watch(shared: Shared) -> Command {
             let lines = arguments.integer("seconds") * 1000 / arguments.integer("period_ms");
             for _ in 0..lines {
                 std::thread::sleep(period);
-                println!("{}", figures_line(&lock(&shared)));
+                crate::console::say(&figures_line(&lock(&shared)));
             }
             cc_protocol::build("ok", &["power", "watch"], &[("lines", &lines.to_string())])
         }),

@@ -1,10 +1,12 @@
 //! Coludo project, copyright under MIT license, Alexander Moiseichuk
 //!
-//! The I2C ports, on IDF's new `i2c_master` driver (doc/specs/avionics-port.md M5, design decisions). Each port is
-//! created exactly once, by its owner thread on core 1 (crate::owner in the binary), so its interrupt runs on core 1;
-//! a second `i2c_new_master_bus` on a live port would tear its pins down (i2c_master.c:1058, 1170-1173). Port 0
-//! (SDA 7 / SCL 8) also carries the camera's SCCB, whose own 400 kHz device handle esp_video adds to the bus
-//! published here ([`port0`]). The legacy driver (esp-idf-hal's I2cDriver) must never touch either port.
+//! The I2C ports, on IDF's new `i2c_master` driver (doc/specs/avionics-port.md M5, design decisions), as the flight
+//! firmware and proper both run them. In the firmware each port is created exactly once, by its owner thread on core 1
+//! (its crate::owner), so its interrupt runs on core 1; a second `i2c_new_master_bus` on a live port would tear its pins
+//! down (i2c_master.c:1058, 1170-1173). The firmware's port 0 (SDA 7 / SCL 8) also carries the camera's SCCB, whose
+//! own 400 kHz device handle esp_video adds to the bus the firmware publishes ([`I2cPort::bus`]). proper creates its
+//! test port while the bus is `i2c` and deletes it after ([`I2cPort::delete`]). The legacy driver (esp-idf-hal's
+//! I2cDriver) must never touch a port.
 //!
 //! [`I2cPort`] is plan B's i2cbus.Bus on that driver: an `embedded_hal::i2c::I2c` for the drivers crate, one device
 //! handle per address at the port's speed, and plan B's wedge rule -- 4 consecutive failures across the port, cured,
@@ -13,8 +15,6 @@
 //! camera can hold the lock for its 500 ms SCCB timeout) is not the bus's fault, nor is a caller error, a probe or a
 //! scan. The cure is `i2c_master_bus_reset` (an FSM reset and 9 SCL pulses); the handles survive it, and are made
 //! again only when the live speed differs from the configured one (after a bustune), as plan B's `reclock()`.
-
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use embedded_hal::i2c::{ErrorKind, ErrorType, NoAcknowledgeSource, Operation};
 use esp_idf_svc::sys;
@@ -37,19 +37,6 @@ const MOST_HANDLES: usize = 16;
 /// How often a handle's removal is tried: it can fail while another handle's transfer is on the wire
 /// (i2c_master.c:1213-1217, a status check outside the bus lock).
 const REMOVE_ATTEMPTS: u32 = 3;
-
-/// Port 0's bus handle once its owner created it, as a plain number so it can live in a static (0 = not yet).
-static PORT0: AtomicUsize = AtomicUsize::new(0);
-
-/// Port 0's master bus, for the camera's SCCB (crate::video): created by port 0's owner at boot, never here.
-///
-/// Errors: the owner has not created it (yet).
-pub fn port0() -> anyhow::Result<sys::i2c_master_bus_handle_t> {
-    match PORT0.load(Ordering::Acquire) {
-        0 => anyhow::bail!("i2c port 0 is not created: its owner thread has not run"),
-        handle => Ok(handle as sys::i2c_master_bus_handle_t),
-    }
-}
 
 /// Why an I2C transaction failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,12 +110,13 @@ unsafe impl Send for I2cPort {}
 
 impl I2cPort {
     /// Creates port `id`'s bus on pins `sda`/`scl` at `clock_hz`, with plan B's MicroPython settings: the XTAL clock,
-    /// a glitch filter of 7, internal pull-ups on (beside the board's), the synchronous driver (async refuses
-    /// probes). Call it on the port's owner thread (core 1), once: the bus's interrupt stays on the creating core.
-    /// Port 0's handle is published for the camera ([`port0`]).
+    /// a glitch filter of 7, the synchronous driver (async refuses probes), and the C6's or P4's internal pull-ups on
+    /// beside the board's when `internal_pullups` (the flight boards; proper's test wires carry 2.2 kOhm and keep them
+    /// off: 45 kOhm is too weak to matter and changes what a probe sees). Create a port once, on the thread that owns
+    /// it: the bus's interrupt stays on the creating core.
     ///
     /// Errors: the driver refused the bus (the port taken, bad pins, no memory).
-    pub fn create(id: u8, sda: u8, scl: u8, clock_hz: u32) -> anyhow::Result<I2cPort> {
+    pub fn create(id: u8, sda: u8, scl: u8, clock_hz: u32, internal_pullups: bool) -> anyhow::Result<I2cPort> {
         let mut config = sys::i2c_master_bus_config_t {
             i2c_port: id as sys::i2c_port_num_t,
             sda_io_num: sda as sys::gpio_num_t,
@@ -139,13 +127,11 @@ impl I2cPort {
             ..Default::default()
         };
         config.__bindgen_anon_1.clk_source = sys::soc_periph_i2c_clk_src_t_I2C_CLK_SRC_DEFAULT;
-        config.flags.set_enable_internal_pullup(1);
+        config.flags.set_enable_internal_pullup(u32::from(internal_pullups));
         let mut bus: sys::i2c_master_bus_handle_t = core::ptr::null_mut();
-        // SAFETY: a filled config and a live output; the bus lives for the program.
+        // SAFETY: a filled config and a live output; the bus lives until [`I2cPort::delete`] (the firmware's, for the
+        // program).
         sys::esp!(unsafe { sys::i2c_new_master_bus(&config, &mut bus) })?;
-        if id == 0 {
-            PORT0.store(bus as usize, Ordering::Release);
-        }
         Ok(I2cPort {
             id,
             bus,
@@ -162,6 +148,23 @@ impl I2cPort {
     /// The port number.
     pub fn id(&self) -> u8 {
         self.id
+    }
+
+    /// The port's IDF bus handle (the firmware publishes port 0's for its camera's SCCB).
+    pub fn bus(&self) -> sys::i2c_master_bus_handle_t {
+        self.bus
+    }
+
+    /// Takes the port down: its device handles removed, then the bus (proper's test port when the bus changes). The
+    /// pads are the caller's to set after.
+    pub fn delete(mut self) {
+        for (_, handle) in core::mem::take(&mut self.handles) {
+            self.remove(handle);
+        }
+        // SAFETY: the bus this port created, its devices removed; nothing uses it after.
+        if let Err(error) = sys::esp!(unsafe { sys::i2c_del_master_bus(self.bus) }) {
+            log::warn!("i2c:{} :: the bus would not be deleted: {error}", self.id);
+        }
     }
 
     /// Sets the speed the running config asks for (the post-layout `freq`), and runs at it.
@@ -247,6 +250,18 @@ impl I2cPort {
     /// Errors: the call was not acknowledged, or the bus was busy.
     pub fn general_call_reset(&mut self) -> Result<(), I2cError> {
         embedded_hal::i2c::I2c::write(self, GENERAL_CALL.0, &[GENERAL_CALL.1])
+    }
+
+    /// Clears a bus a part holds low: the FSM reset and 9 SCL pulses (the wedge cure's own step, asked for directly by
+    /// proper's probe when a line reads low).
+    ///
+    /// Errors: the driver refused the reset.
+    pub fn clear(&mut self) -> Result<(), I2cError> {
+        // SAFETY: the bus this port created.
+        match unsafe { sys::i2c_master_bus_reset(self.bus) } {
+            sys::ESP_OK => Ok(()),
+            code => Err(I2cError::Driver(code)),
+        }
     }
 
     /// Whether a general call went out on this port since the last ask (from any caller: a driver's own call too).

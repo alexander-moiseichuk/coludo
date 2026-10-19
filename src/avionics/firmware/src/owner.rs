@@ -278,8 +278,13 @@ fn own(
     // SAFETY: a plain read of this task's own handle.
     TASKS[usize::from(id)].store(unsafe { sys::xTaskGetCurrentTaskHandle() }.cast(), Ordering::Release);
     let withdraw = || TASKS[usize::from(id)].store(core::ptr::null_mut(), Ordering::Release);
-    let port = match I2cPort::create(id, sda, scl, clock_hz) {
-        Ok(port) => port,
+    let port = match I2cPort::create(id, sda, scl, clock_hz, true) {
+        Ok(port) => {
+            if id == 0 {
+                firmware::buses::i2c::publish_port0(port.bus());
+            }
+            port
+        }
         Err(error) => {
             withdraw();
             let _ = lend.send(Err(error));

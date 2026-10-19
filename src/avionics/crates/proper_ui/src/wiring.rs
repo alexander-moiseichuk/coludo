@@ -211,6 +211,9 @@ pub enum State {
     Proven(String),
     /// Taken on the operator's word (the push).
     Confirmed,
+    /// Shown wrong, with the likely cause (`sda low: wire 4 on the wrong pin?`): a push does not take it, the action
+    /// waits for the wire.
+    Refuted(String),
 }
 
 /// The wiring checklist of one bus.
@@ -255,7 +258,32 @@ impl Checklist {
         }
     }
 
-    /// The push: every wire not proven is taken on the operator's word.
+    /// Wire `number` proven by what a bus saw (`ack 0x63`); a wire not on this bus's list is ignored.
+    pub fn prove(&mut self, number: u8, evidence: String) {
+        if let Some(state) = self.state_mut(number) {
+            *state = State::Proven(evidence);
+        }
+    }
+
+    /// Wire `number` shown wrong, with the likely cause.
+    pub fn refute(&mut self, number: u8, hint: String) {
+        if let Some(state) = self.state_mut(number) {
+            *state = State::Refuted(hint);
+        }
+    }
+
+    /// Wire `number`'s state, if the bus uses it.
+    fn state_mut(&mut self, number: u8) -> Option<&mut State> {
+        let index = self.bus.wires().iter().position(|wire| wire.number == number)?;
+        self.states.get_mut(index)
+    }
+
+    /// Whether a wire is shown wrong (the action waits).
+    pub fn refuted(&self) -> bool {
+        self.states.iter().any(|state| matches!(state, State::Refuted(_)))
+    }
+
+    /// The push: every wire not proven is taken on the operator's word; a wire shown wrong stays so.
     pub fn confirm(&mut self) {
         for state in &mut self.states {
             if *state == State::Unproven {
@@ -273,9 +301,11 @@ impl Checklist {
             .all(|(wire, state)| !wire.required || matches!(state, State::Proven(_)))
     }
 
-    /// Whether the list was confirmed.
+    /// Whether the list was confirmed: nothing unproven, nothing shown wrong.
     pub fn confirmed(&self) -> bool {
-        self.states.iter().all(|state| *state != State::Unproven)
+        self.states
+            .iter()
+            .all(|state| !matches!(state, State::Unproven | State::Refuted(_)))
     }
 
     /// Each wire with its state.
@@ -307,6 +337,7 @@ pub fn state_text(wire: &Wire, state: &State) -> String {
         State::Unproven => "opt".into(),
         State::Proven(evidence) => format!("ok {evidence}"),
         State::Confirmed => "ok".into(),
+        State::Refuted(hint) => format!("no {hint}"),
     }
 }
 
@@ -431,6 +462,28 @@ mod tests {
         assert!(!colours.set(10, "red"));
         assert_eq!(colours.get(0), "");
         assert_eq!(colours.get(10), "");
+    }
+
+    #[test]
+    fn a_bus_proves_and_refutes_wires_and_a_refuted_one_outlives_the_push() {
+        let mut list = Checklist::new(Bus::I2c);
+        list.prove(4, "ack 0x63".into());
+        list.prove(9, "never".into());
+        list.refute(5, "scl low".into());
+        let texts: Vec<_> = list.entries().map(|(wire, state)| state_text(wire, state)).collect();
+        assert_eq!(texts[2], "ok ack 0x63");
+        assert_eq!(texts[3], "no scl low");
+        assert_eq!(texts[7], "ok never", "wire 9 (rst) is on the i2c list");
+        assert!(list.refuted());
+        list.confirm();
+        assert!(
+            !list.confirmed(),
+            "a wire shown wrong is not taken on the operator's word"
+        );
+        // NEGATIVE: a wire the bus does not use is ignored
+        let mut servo = Checklist::new(Bus::Servo);
+        servo.prove(4, "ack".into());
+        assert!(servo.entries().all(|(_, state)| *state == State::Unproven));
     }
 
     #[test]

@@ -27,6 +27,7 @@ drivers.workspace = true
 parts.workspace = true  # the I2C parts: their runs, published state and calibrations (R2)
 flash_ring.workspace = true
 gcl.workspace = true  # the console commands (crates/gcl, shared with proper)
+buses.workspace = true  # the I2C bus layer (src/avionics/buses, shared with proper)
 gnss.workspace = true
 sha2.workspace = true
 sim_link.workspace = true

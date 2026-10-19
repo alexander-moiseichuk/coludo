@@ -7,9 +7,8 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+drivers.workspace = true  # the parts' id constants and the Sensirion CRC the probe checks ids with
 embedded-hal.workspace = true
 # the 5 x 8 font and the drawing the screen implements; no_std, so the host tests run it as the board does
 embedded-graphics = "0.8"
 
-[dev-dependencies]
-drivers.workspace = true  # MockBus: the scripted I2C bus the SH1107's transactions are checked against

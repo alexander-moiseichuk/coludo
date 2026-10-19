@@ -9,8 +9,8 @@
 //!   INA226 is set up again.
 //! - **The ALERT** is kept armed at the bus's limit (`power limit`), written in the INA226's own scale (the trim makes
 //!   150 true mA read 170). A counted fall (crate::alert) floats every wire at once and takes the screen.
-//! - **The bus leaving `pins`** floats every wire too: the pin layer's drives and PWMs belong to that bus
-//!   (crate::pins tidies its peripherals at its next command).
+//! - **A bus change** floats every wire too: each bus's peripherals belong to it (the pin layer tidies its own at its
+//!   next command, the test I2C port is made again at its next use).
 //!
 //! Above the UI loop and the console in priority, so the readings keep their pace while the display is sent.
 
@@ -157,7 +157,7 @@ fn run(monitor: &mut Monitor, senses: &Mutex<Senses>, shared: &Shared) -> ! {
             let bus = state.menu.bus();
             if last_bus != Some(bus) {
                 state.power.limit_ma = None; // `power limit` is for the bus it was given on
-                if last_bus == Some(Bus::Pins) {
+                if last_bus.is_some() {
                     release();
                 }
                 last_bus = Some(bus);
@@ -199,8 +199,6 @@ fn run(monitor: &mut Monitor, senses: &Mutex<Senses>, shared: &Shared) -> ! {
 
 /// Every wire floating at the pad now, and the pin layer told to tidy its peripherals.
 fn release() {
-    if let Err(error) = wires::float_all() {
-        log::warn!("wires :: not floated: {error}");
-    }
+    wires::release();
     pins::request_release();
 }
