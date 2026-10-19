@@ -258,7 +258,7 @@ pub fn tune_part(
     }
     let name = target(state, bus, part)?;
     if name == CARD {
-        return Err("no tune for an sd card yet: validate measures its rate".into());
+        return tune_card(bus, &steps);
     }
     let tuned = test_bus(bus).tune_spi(name, &steps)?;
     for step in &tuned.steps {
@@ -276,6 +276,42 @@ pub fn tune_part(
     let figures = vec![
         (name.to_string(), verdict.to_string()),
         (format!("{name}_why"), tuned.reason),
+    ];
+    Ok((lines, figures))
+}
+
+/// The card ladder over `steps`: a `step;tune;spi;sdcard;...` line a step (its real clock, its chunks, its rates),
+/// one `result;tune;spi;sdcard;...` line; the page's lines and the console's figures.
+///
+/// Errors: the reference could not be written, or the bus failed.
+fn tune_card(bus: &Mutex<TestBus>, steps: &[u32]) -> Result<crate::i2c_commands::Ran, String> {
+    let rungs = test_bus(bus).sd_ladder(steps)?;
+    let kbs = |rate: Option<u32>| rate.map_or("-".to_string(), |rate| rate.to_string());
+    for rung in &rungs {
+        let real = rung.real_hz.map_or("?".to_string(), |hz| hz.to_string());
+        crate::console::say(&format!(
+            "step;tune;spi;{CARD};cs7;{};real {real};{};read {} KB/s;write {} KB/s",
+            rung.clock_hz,
+            rung.tally.text(),
+            kbs(rung.read_kbs),
+            kbs(rung.write_kbs)
+        ));
+    }
+    let ran: Vec<proper_ui::validate::Step> = rungs
+        .into_iter()
+        .map(|rung| proper_ui::validate::Step {
+            clock_hz: rung.clock_hz,
+            tally: rung.tally,
+            wedges: 0,
+            measured_hz: rung.real_hz,
+        })
+        .collect();
+    let (verdict, reason, mut lines) = proper_ui::sd::ladder_report(&ran);
+    crate::console::say(&format!("result;tune;spi;{CARD};cs7;{};{reason}", verdict.word()));
+    lines.insert(1.min(lines.len()), format!("{CARD} cs 7"));
+    let figures = vec![
+        (CARD.to_string(), verdict.word().to_string()),
+        (format!("{CARD}_why"), reason),
     ];
     Ok((lines, figures))
 }

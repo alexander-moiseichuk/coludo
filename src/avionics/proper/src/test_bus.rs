@@ -456,6 +456,18 @@ impl TestBus {
         checked
     }
 
+    /// The card ladder (crate::sd_card), SPI2 handed over as for [`TestBus::sd_identify`].
+    ///
+    /// Errors: a release since the action began, or the reference could not be written.
+    pub fn sd_ladder(&mut self, steps_hz: &[u32]) -> Result<Vec<crate::sd_card::Rung>, String> {
+        self.armed()?;
+        self.delete_port();
+        self.close_spi();
+        let rungs = crate::sd_card::ladder(steps_hz);
+        self.armed()?;
+        rungs
+    }
+
     /// One frame of `bytes` with an RMT receiver on SPI's output line `line` ([`SPI_WATCHED`]): that line's levels
     /// (12.5 ns ticks) and what came back; SPI2 closed after (the receiver's teardown resets the pad).
     ///

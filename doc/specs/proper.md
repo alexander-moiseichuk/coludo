@@ -682,8 +682,16 @@ matched and refused byte for byte. The flight firmware on the taster after the b
 GiB, maker c4, OEM BT, serial aa000cc4" at 20 MHz and proves the SPI checklist; validate mounts its FAT (never a
 format), writes a 4 MiB test file, syncs it, reads it back with a CRC-32 and removes it: write 671-682 KB/s, read
 1275-1281 KB/s, worst single write 17-79 ms, the CRC equal: pass (proper_ui::sd: a differing read back rejects; under
-300 KB/s or a write stalled past 250 ms is marginal). The card draws ~18 mA idle, up to 56 mA writing. No tune for a
-card yet.
+300 KB/s or a write stalled past 250 ms is marginal). The card draws ~18 mA idle, up to 56 mA writing.
+
+**The card ladder**: a 256 KiB reference written once at the fleet's 20 MHz; at each SPI step the card's init, the
+reference read back chunk by chunk (reads cannot harm the FAT), and only where every chunk read clean a second file
+written, synced, read back and removed at that clock; the reference removed at 20 MHz after. A card's bar is the
+fleet's clock, not a step past it: above 20 MHz ESP-IDF switches a card to high speed (CMD6), which a card need not
+take over SPI, so a card clean through 20 MHz passes and what it does above is told (proper_ui::sd::ladder_report).
+The operator's card: clean and its rates rising from 1 MHz (read 112, write 101 KB/s) to 20 MHz (read 1139, write 644
+KB/s), 12 MHz really 11.43 (80/7); 26 and 40 MHz refused at init ("send_csd returned 0x108" after the switch): pass,
+"clean to 20M, no high speed above".
 
 **P6 stage 3, validate and tune over SPI, 2026-10-19**: proper_ui::validate runs a part through a `Runs<B>` trait,
 so the I2C parts and the SPI part (the LSM6DSO32 through the driver's own `OverSpi`) share one validate, one tune step

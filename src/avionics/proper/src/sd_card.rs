@@ -19,7 +19,8 @@ use esp_idf_svc::hal::spi::config::DriverConfig;
 use esp_idf_svc::hal::spi::{Dma, SPI2, SpiDriver};
 use esp_idf_svc::io::vfs::MountedFatfs;
 use esp_idf_svc::sys;
-use proper_ui::sd::{Card, CardCheck, crc32, pattern};
+use proper_ui::sd::{Card, CardCheck, FLEET_HZ, LADDER_KIB, crc32, pattern};
+use proper_ui::validate::Tally;
 
 use crate::wires;
 
@@ -38,10 +39,20 @@ const CHUNK: usize = 4096;
 /// The test file's size, MiB.
 pub const TEST_MEGABYTES: u32 = 4;
 
-/// The card initialised: its CID and CSD, and, with `megabytes`, the check on its mounted FAT.
+/// A card command's timeout, ms.
+const COMMAND_TIMEOUT_MS: u32 = 1000;
+
+/// The card ladder's reference file, read back at every step.
+const REFERENCE_FILE: &str = "/sdt/PROPER.REF";
+
+/// The card ladder's write test, at a step whose reads were clean.
+const LADDER_FILE: &str = "/sdt/PROPER.LAD";
+
+/// The card at `khz`: initialised (a 1 s command timeout: a failing clock must not hang the action), its CID and CSD
+/// read, with `mount` its FAT mounted at [`ROOT`], then `work` on it; everything dropped after.
 ///
-/// Errors: no card answered (wiring, power, the pull-ups, no card), no FAT, or a read or write failed.
-fn session(megabytes: Option<u32>) -> Result<(Card, Option<CardCheck>), String> {
+/// Errors: no card answered (wiring, power, the pull-ups, no card, a clock it cannot take), no FAT, or `work`'s.
+fn with_card<R>(khz: u32, mount: bool, work: impl FnOnce(&Card) -> Result<R, String>) -> Result<(Card, R), String> {
     let [sck, mosi, miso, cs] = PINS;
     // SAFETY: SPI2 and the test wires are the card's for this action: the test bus closed its own SPI2 first, and
     // everything taken here is dropped before the call returns.
@@ -71,8 +82,11 @@ fn session(megabytes: Option<u32>) -> Result<(Card, Option<CardCheck>), String> 
         None,
     )
     .map_err(|error| format!("the sd host: {error}"))?;
-    let card = SdCardDriver::new_spi(host, &SdCardConfiguration::new())
-        .map_err(|error| format!("no card answered (wiring, power, pull-ups?): {error}"))?;
+    let mut configuration = SdCardConfiguration::new();
+    configuration.speed_khz = khz;
+    configuration.command_timeout_ms = COMMAND_TIMEOUT_MS;
+    let card = SdCardDriver::new_spi(host, &configuration)
+        .map_err(|error| format!("no card answered at {khz} kHz: {error}"))?;
     let info = card.card();
     // SAFETY: an SD card's init decodes its CID into `cid` (the union's other side is an MMC's raw CID)
     let cid = unsafe { info.__bindgen_anon_1.cid };
@@ -95,15 +109,15 @@ fn session(megabytes: Option<u32>) -> Result<(Card, Option<CardCheck>), String> 
         bytes: info.csd.capacity as u64 * info.csd.sector_size as u64,
         khz: info.real_freq_khz as u32,
     };
-    let Some(megabytes) = megabytes else {
-        return Ok((found, None));
-    };
+    if !mount {
+        let done = work(&found)?;
+        return Ok((found, done));
+    }
     let fatfs = Fatfs::new_sdcard(0, card).map_err(|error| format!("no fat on the card: {error}"))?;
     let mounted = MountedFatfs::mount(fatfs, ROOT, 4).map_err(|error| format!("the mount: {error}"))?;
-    let checked = measure(found.clone(), megabytes);
-    let _ = std::fs::remove_file(TEST_FILE);
+    let done = work(&found);
     drop(mounted);
-    Ok((found, Some(checked?)))
+    Ok((found, done?))
 }
 
 /// The check on the mounted card: its volume, then the test file written, synced, read back and compared.
@@ -164,7 +178,7 @@ fn float() {
 ///
 /// Errors: no card answered.
 pub fn identify() -> Result<Card, String> {
-    let found = session(None).map(|(card, _)| card);
+    let found = with_card(FLEET_HZ / 1000, false, |_| Ok(())).map(|(card, ())| card);
     float();
     found
 }
@@ -173,7 +187,132 @@ pub fn identify() -> Result<Card, String> {
 ///
 /// Errors: no card answered, no FAT, or a read or write failed.
 pub fn check() -> Result<CardCheck, String> {
-    let checked = session(Some(TEST_MEGABYTES)).and_then(|(_, check)| check.ok_or("nothing measured".into()));
+    let checked = with_card(FLEET_HZ / 1000, true, |card| {
+        let checked = measure(card.clone(), TEST_MEGABYTES);
+        let _ = std::fs::remove_file(TEST_FILE);
+        checked
+    })
+    .map(|(_, checked)| checked);
     float();
     checked
+}
+
+/// One rung of the card ladder as it ran.
+pub struct Rung {
+    /// The clock asked, Hz.
+    pub clock_hz: u32,
+    /// The clock the host settled on, Hz (None: no init).
+    pub real_hz: Option<u32>,
+    /// Its chunks: `ok` read back as written, `crc` other, `bus` a failed read or write or no init.
+    pub tally: Tally,
+    /// The write test's rate, KB/s (None: not run, a read was not clean).
+    pub write_kbs: Option<u32>,
+    /// The reference's read rate, KB/s.
+    pub read_kbs: Option<u32>,
+}
+
+/// The chunks of a ladder file.
+const LADDER_CHUNKS: u32 = LADDER_KIB * 1024 / CHUNK as u32;
+
+/// A ladder file written, chunk by chunk ([`pattern`]), and synced: each chunk's write counted (`bus` when it failed);
+/// the write's rate.
+fn write_ladder_file(path: &str, tally: &mut Tally) -> Result<u32, String> {
+    let mut chunk = vec![0u8; CHUNK];
+    let mut file = File::create(path).map_err(|error| format!("{path}: {error}"))?;
+    let started = Instant::now();
+    for index in 0..LADDER_CHUNKS {
+        pattern(index, &mut chunk);
+        if file.write_all(&chunk).is_err() {
+            tally.add("bus");
+            return Err("a write failed".into());
+        }
+    }
+    file.sync_all().map_err(|error| format!("the sync: {error}"))?;
+    Ok(rate(started))
+}
+
+/// A ladder file read back chunk by chunk, each compared with what was written (`ok`, `crc`, `bus`); the read's rate.
+fn read_ladder_file(path: &str, tally: &mut Tally) -> Option<u32> {
+    let Ok(mut file) = File::open(path) else {
+        tally.add("bus");
+        return None;
+    };
+    let (mut chunk, mut expected) = (vec![0u8; CHUNK], vec![0u8; CHUNK]);
+    let started = Instant::now();
+    for index in 0..LADDER_CHUNKS {
+        if file.read_exact(&mut chunk).is_err() {
+            tally.add("bus");
+            return None;
+        }
+        pattern(index, &mut expected);
+        tally.add(if chunk == expected { "ok" } else { "crc" });
+    }
+    Some(rate(started))
+}
+
+/// A ladder file's KB/s since `started`.
+fn rate(started: Instant) -> u32 {
+    let us = started.elapsed().as_micros().max(1);
+    (u128::from(LADDER_KIB) * 1_000_000 / us) as u32
+}
+
+/// The card ladder (proper.md "tune"): the reference written once at the fleet's clock; at each of `steps_hz` the
+/// card's init, the reference read back and compared (reads cannot harm the card's FAT), and only where every chunk
+/// read back clean a test file written, synced, read back and removed at that clock; the reference removed at the
+/// fleet's clock after. The card's FAT never meets a write at a clock that has not read clean.
+///
+/// Errors: the reference could not be written at the fleet's clock.
+pub fn ladder(steps_hz: &[u32]) -> Result<Vec<Rung>, String> {
+    let fleet_khz = FLEET_HZ / 1000;
+    let prepared = with_card(fleet_khz, true, |_| {
+        write_ladder_file(REFERENCE_FILE, &mut Tally::default())
+    });
+    if let Err(why) = prepared {
+        float();
+        return Err(format!("the reference at {fleet_khz} kHz: {why}"));
+    }
+    let rungs = steps_hz
+        .iter()
+        .map(|&clock_hz| {
+            let mut tally = Tally::default();
+            let ran = with_card(clock_hz / 1000, true, |_| {
+                let read_kbs = read_ladder_file(REFERENCE_FILE, &mut tally);
+                let clean = tally.faults() == 0 && read_kbs.is_some();
+                let write_kbs = if clean {
+                    let written = write_ladder_file(LADDER_FILE, &mut tally).ok();
+                    read_ladder_file(LADDER_FILE, &mut tally);
+                    let _ = std::fs::remove_file(LADDER_FILE);
+                    written
+                } else {
+                    None
+                };
+                Ok((read_kbs, write_kbs))
+            });
+            match ran {
+                Ok((card, (read_kbs, write_kbs))) => Rung {
+                    clock_hz,
+                    real_hz: Some(card.khz * 1000),
+                    tally,
+                    write_kbs,
+                    read_kbs,
+                },
+                Err(_) => {
+                    tally.add("bus");
+                    Rung {
+                        clock_hz,
+                        real_hz: None,
+                        tally,
+                        write_kbs: None,
+                        read_kbs: None,
+                    }
+                }
+            }
+        })
+        .collect();
+    let _ = with_card(fleet_khz, true, |_| {
+        let _ = std::fs::remove_file(REFERENCE_FILE);
+        Ok(())
+    });
+    float();
+    Ok(rungs)
 }

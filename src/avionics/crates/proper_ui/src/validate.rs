@@ -48,11 +48,11 @@ pub const ROUNDS: u32 = 400;
 pub const READS: u32 = 200;
 
 /// The verdict names that are faults: the bus failed, the part answered as another, a pair agreed out of range, the
-/// part stopped converting, the fusion froze.
-const FAULTS: [&str; 5] = ["bus", "identity", "implausible", "stale", "stalled"];
+/// part stopped converting, the fusion froze, a card's chunk read back other than written.
+const FAULTS: [&str; 6] = ["bus", "identity", "implausible", "stale", "stalled", "crc"];
 
-/// The verdict names of a good read.
-const GOOD: [&str; 3] = ["fresh", "unchanged", "live"];
+/// The verdict names of a good read (a card's: a chunk read back as written).
+const GOOD: [&str; 4] = ["fresh", "unchanged", "live", "ok"];
 
 /// A run rejects past one fault in this many reads.
 const READS_PER_FAULT: u32 = 100;

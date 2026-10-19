@@ -7,14 +7,24 @@
 //! - **The check never formats**: a FAT mount, one test file written and synced, read back with a CRC-32, removed.
 //! - **The limits start conservative**: a read-back that differs rejects; a sustained write under [`MIN_WRITE_KBS`]
 //!   or one chunk's write stalled past [`STALL_MS`] is marginal (a logger drops lines behind a stall).
+//! - **The ladder's bar is the fleet's clock, not a step past it** ([`ladder_report`]): above 20 MHz ESP-IDF switches
+//!   a card to its high-speed mode (CMD6), which a card need not take over SPI; 20 MHz is the default speed's top, so
+//!   a card clean through it passes and what it does above is told, not judged.
 
-use crate::validate::{Validation, Verdict};
+use crate::validate::{STEPS_HEADER, Step, Validation, Verdict, clock_text};
 
 /// The slowest sustained write a card passes at, KB/s.
 pub const MIN_WRITE_KBS: u32 = 300;
 
 /// The longest a single chunk's write may stall, ms.
 pub const STALL_MS: u32 = 250;
+
+/// The fleet's card clock (the C6 recorder's, ESP-IDF's default), Hz: the card ladder's bar.
+pub const FLEET_HZ: u32 = 20_000_000;
+
+/// The card ladder's files, KiB each: the reference read at every step, and the one written where the reads were
+/// clean.
+pub const LADDER_KIB: u32 = 256;
 
 /// What a card's init read back.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -138,6 +148,32 @@ pub fn validation(check: &CardCheck) -> Validation {
     }
 }
 
+/// The card ladder's verdict and page: pass when every step up to [`FLEET_HZ`] ran clean, reject when one failed
+/// (the clean run from the lowest step ends below it); the steps above it told as they ran.
+pub fn ladder_report(steps: &[Step]) -> (Verdict, String, Vec<String>) {
+    let mut lines = vec![STEPS_HEADER.to_string()];
+    lines.extend(steps.iter().map(Step::line));
+    let clean = steps.iter().take_while(|step| step.clean()).count();
+    let highest = clean.checked_sub(1).map(|index| steps[index].clock_hz);
+    let (verdict, reason) = match highest {
+        Some(hz) if hz >= FLEET_HZ => {
+            let above = steps.iter().any(|step| step.clock_hz > FLEET_HZ && !step.clean());
+            let note = if above { ", no high speed above" } else { "" };
+            (Verdict::Pass, format!("clean to {}{note}", clock_text(hz)))
+        }
+        Some(hz) => (
+            Verdict::Reject,
+            format!("clean to {} only, fleet {}", clock_text(hz), clock_text(FLEET_HZ)),
+        ),
+        None => (Verdict::Reject, "no clean step".into()),
+    };
+    // the page's lines are the screen's: the reason's parts each on their own
+    lines.extend(reason.split(", ").map(String::from));
+    lines.push(format!("fleet {}", clock_text(FLEET_HZ)));
+    lines.insert(0, verdict.word().into());
+    (verdict, reason, lines)
+}
+
 /// The CRC-32 (IEEE, reflected, as zlib's) of `bytes` continued from `crc` (0 to start).
 pub fn crc32(crc: u32, bytes: &[u8]) -> u32 {
     let mut crc = !crc;
@@ -235,5 +271,49 @@ mod tests {
         assert_eq!(differs.verdict, Verdict::Reject);
         assert_eq!(differs.lines[0], "reject");
         assert!(differs.lines.iter().all(|line| line.len() <= crate::screen::COLUMNS));
+    }
+
+    /// A ladder step at `mhz`: clean (chunks read back) or refused (no init).
+    fn rung(mhz: u32, clean: bool) -> Step {
+        let mut tally = crate::validate::Tally::default();
+        if clean {
+            (0..128).for_each(|_| tally.add("ok"));
+        } else {
+            tally.add("bus");
+        }
+        Step {
+            clock_hz: mhz * 1_000_000,
+            tally,
+            wedges: 0,
+            measured_hz: clean.then_some(mhz * 1_000_000),
+        }
+    }
+
+    #[test]
+    fn a_card_clean_through_the_fleet_s_clock_passes_whatever_it_does_above() {
+        let steps = [
+            rung(1, true),
+            rung(10, true),
+            rung(20, true),
+            rung(26, false),
+            rung(40, false),
+        ];
+        let (verdict, reason, lines) = ladder_report(&steps);
+        assert_eq!(
+            (verdict, reason.as_str()),
+            (Verdict::Pass, "clean to 20M, no high speed above")
+        );
+        assert_eq!(lines[0], "pass");
+        assert!(
+            lines.iter().all(|line| line.len() <= crate::screen::COLUMNS),
+            "{lines:?}"
+        );
+        // NEGATIVE: a failure at or under the fleet's clock rejects, a clean step past it notwithstanding
+        let (verdict, reason, _) = ladder_report(&[rung(1, true), rung(10, true), rung(16, false), rung(20, true)]);
+        assert_eq!(
+            (verdict, reason.as_str()),
+            (Verdict::Reject, "clean to 10M only, fleet 20M")
+        );
+        assert_eq!(ladder_report(&[rung(1, false)]).1, "no clean step");
     }
 }
