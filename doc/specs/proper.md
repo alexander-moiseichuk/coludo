@@ -575,9 +575,9 @@ probe first, then for the identified part:
 |---|---|
 | BNO055 | the power-on self-test result (0x36 = 0x0F), then the built-in self-test (`Bno055::built_in_test`: CONFIG read back, SYS_TRIGGER = 0x01 alone, 400 ms with the bus left alone, SYS_ERR = 0 read before leaving CONFIG, ST_RESULT, NDOF through the re-arm; a SYS_ERR already set before gives no verdict). On the operator's SEN0253: post 0f, bist ok 0f |
 | LSM6DSO32 | the accelerometer and gyroscope self-tests (ST's procedure and limits: 50-1700 mg, 150-700 dps; `drivers::lsm6dso32::Lsm6dso32::self_test`, the flight configuration written again after); the gravity-scale check: 1 g reads ~8200 LSB at FS 00 on the DSO32, ~16400 on a DSO/DSOX |
-| BMI323 | the feature engine's self-test (`st_result`, per axis) |
-| BMM350 | one axis at a time (never `st_p` and `st_n` together: the datasheet says that can damage it) |
-| BMP581 | NVM ready, no NVM error, the factory bad-part flag (NVM word 0x06 bits 15:13 = 0 is a reject) |
+| BMI323 | the feature engine's self-test (`Bmi323::self_test`: soft reset, the engine started with both sensors off, the flight configuration, ST_SELECT both, the alternate modes off, CMD 0x0100, FEATURE_IO1 polled to completion with nothing else written, ST_RESULT per axis and the gyro drive, the re-arm after: its soft reset turns the engine off). On the operator's SEN0697: st ok io1 0055, checks 7f |
+| BMM350 | the TMR self-test (`Bmm350::self_test`, Bosch's sequence, x and y: suspend, FGR, BR_FAST, then one forced conversion each at +x, -x, +y, -y; the setting written as whole bytes, never `st_p` and `st_n` together: the datasheet says that can damage it; every PMU command waits out `pmu_cmd_busy`, as a suspend sent while setup's normal mode is still being entered is dropped; the current off and the flight table after). Pass: the +/- difference >= 100 uT an axis. On the operator's SEN0697: x 367, y 369 uT |
+| BMP581 | the NVM integrity (`Bmp581::integrity`, read-only: STANDBY, nvm_rdy and no NVM error at boot, the trim row 0x06 read twice through the user read and equal, its trim id (bits 15:13) not 0, the datasheet's bad part; the flight mode after). On the operator's SEN0697: status 03, trim id 1 |
 | BMP280 | calibration sanity (dig_T1, dig_P1 not 0 or 0xFFFF) |
 | ICP-10111 | the CRC of the id and of all four OTP words |
 | SDP810 | the product id (0x03020A01 for the -500 Pa) and the scale word (60) |
@@ -682,7 +682,11 @@ matched and refused byte for byte. The flight firmware on the taster after the b
 the 0x8000 start-up marker "starting"), the BMP581 (the BMP280's double-burst verdicts) and the BMM350 (its changed-bytes
 judge, raw counts as the driver publishes them, read every 40 ms) validate, tune and show live on their flight drivers;
 their datasheet self-tests are researched from Bosch's own sensor APIs before they are written. Every IMU and every
-barometer is shown and judged by one helper each.
+barometer is shown and judged by one helper each. The self-tests followed the same day (the table above): all three
+parts pass, three runs of three (BMM350 x 367 y 368-369 uT; BMP581 trim id 1; BMI323 checks 7f). The BMM350's first
+run on the board failed ("pmu refused fgr"): a walk through its commands on the console found the suspend dropped
+while setup's normal mode was still being entered, so the driver now waits out `pmu_cmd_busy` before each command.
+A self-test failure shows on the page one reason a line.
 
 **P5, the ICP-10111, 2026-10-19**: its flight driver's self-test is new (`Icp10111::self_test`: the id and all four OTP
 words read again with their CRCs, read-only; setup takes them on trust), and validate reads it through the driver's

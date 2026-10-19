@@ -445,9 +445,10 @@ impl Part {
         outcome.map_err(|fault| fault.to_string())
     }
 
-    /// The part's own self-test: the BMP280's calibration sanity, the BNO055's power-on self-test, the LSM6DSO32's ST
-    /// procedure and gravity scale (its flight configuration written again after). The evidence is one screen line
-    /// or a few, `\n` between them.
+    /// The part's own self-test: the BMP280's calibration sanity, the BNO055's power-on and built-in self-tests, the
+    /// ICP-10111's OTP CRCs, the LSM6DSO32's ST procedure and gravity scale, the BMI323's feature-engine self-test, the
+    /// BMP581's NVM integrity, the BMM350's TMR self-test (each part's flight configuration written again after). The
+    /// evidence is one screen line or a few, `\n` between them; a failure's reasons are `, ` apart.
     ///
     /// Errors: the test failed (what failed), or its reads did.
     pub fn self_test<B: I2c>(&mut self, bus: &mut B, delay: &mut dyn DelayNs) -> Result<String, String> {
@@ -486,7 +487,43 @@ impl Part {
                 }
             }
             Driver::Lsm6dso32(part) => lsm6_self_test(part, bus, delay),
-            Driver::Bmi323(_) | Driver::Bmp581(_) | Driver::Bmm350(_) => Ok("no self-test yet".into()),
+            Driver::Bmi323(part) => {
+                let tested = part.self_test(bus, delay).map_err(|fault| fault.to_string())?;
+                let failed = tested.failures();
+                match tested.status {
+                    Some(status) if failed.is_empty() => {
+                        Ok(format!("st ok io1 {status:04x}\nchecks {:02x}", tested.result))
+                    }
+                    _ => Err(failed.join(", ")),
+                }
+            }
+            Driver::Bmp581(part) => {
+                let checked = part.integrity(bus, delay).map_err(|fault| fault.to_string())?;
+                let failed = checked.failures();
+                if failed.is_empty() {
+                    Ok(format!(
+                        "nvm ok status {:02x}\ntrim id {} row {:04x}",
+                        checked.status,
+                        checked.trim_id(),
+                        checked.words[0]
+                    ))
+                } else {
+                    Err(failed.join(", "))
+                }
+            }
+            Driver::Bmm350(part) => {
+                let tested = part.self_test(bus, delay).map_err(|fault| fault.to_string())?;
+                let failed = tested.failures();
+                if failed.is_empty() {
+                    Ok(format!(
+                        "st x {} y {} uT",
+                        bmm350::SelfTest::microtesla(tested.x_counts()),
+                        bmm350::SelfTest::microtesla(tested.y_counts())
+                    ))
+                } else {
+                    Err(failed.join(", "))
+                }
+            }
         }
     }
 
@@ -757,7 +794,7 @@ pub fn validate<B, P: Runs<B>>(
         Ok(evidence) => lines.extend(evidence.lines().map(String::from)),
         Err(failure) => {
             reasons.push(format!("self-test: {failure}"));
-            lines.push(failure);
+            lines.extend(failure.split(", ").map(String::from));
         }
     }
     let mut tally = Tally::default();
