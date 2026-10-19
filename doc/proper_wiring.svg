@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="1760" viewBox="0 0 1320 1760" font-family="Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="2060" viewBox="0 0 1320 2060" font-family="Helvetica, Arial, sans-serif">
 <!-- Coludo project, copyright under MIT license, Alexander Moiseichuk -->
 <!-- proper on perfboard, top view (doc/specs/proper.md, Wiring), 2026-10-16. Generated: drawn wires where they route without crossing, net tags for the rest; dashed = on the underside. -->
-<rect width="1320" height="1760" fill="#ffffff"/>
+<rect width="1320" height="2060" fill="#ffffff"/>
 <text x="660.0" y="30" font-size="19" text-anchor="middle" font-weight="bold" fill="#222">proper: perfboard layout and wiring, top view (2026-10-16)</text>
 <text x="660.0" y="50" font-size="12" text-anchor="middle" font-weight="normal" fill="#555">the cable on top · the XIAO left, USB-C out of the left edge · the display centre · the KY-040 right · the INA226 below, in the part's GND return</text>
 <rect x="110" y="240" width="1140" height="750" rx="14" fill="#eef4e6" stroke="#8aa070" stroke-width="2"/>
@@ -1390,9 +1390,13 @@
 <text x="526" y="213" font-size="10" text-anchor="end" font-weight="normal" fill="#b7950b">R4 10 kΩ, pin 1 to 5V_SENSE</text>
 <text x="526" y="226" font-size="10" text-anchor="end" font-weight="normal" fill="#c0392b">C1 47 µF + C2 100 nF, pin 3 to GND</text>
 <text x="697" y="296" font-size="10" text-anchor="start" font-weight="bold" fill="#c0392b">R1</text>
+<text x="697" y="308" font-size="9" text-anchor="start" font-weight="normal" fill="#c0392b">to 3V3</text>
 <text x="741" y="296" font-size="10" text-anchor="start" font-weight="bold" fill="#c0392b">R2</text>
+<text x="741" y="308" font-size="9" text-anchor="start" font-weight="normal" fill="#c0392b">to 3V3</text>
 <text x="829" y="296" font-size="10" text-anchor="start" font-weight="bold" fill="#c0392b">R3</text>
 <text x="829" y="308" font-size="9" text-anchor="start" font-weight="normal" fill="#c0392b">to 3V3</text>
+<text x="948" y="290" font-size="10" text-anchor="start" font-weight="bold" fill="#b03a2e">R1, R2, R3: pull-ups from the wire to 3V3,</text>
+<text x="948" y="303" font-size="10" text-anchor="start" font-weight="bold" fill="#b03a2e">never in series (drawn out on page 2)</text>
 <rect x="130" y="420" width="254" height="170" rx="10" fill="#eef3fb" stroke="#33507a" stroke-width="2.2"/>
 <rect x="90" y="478" width="46" height="54" rx="5" fill="#d9d9d9" stroke="#444" stroke-width="1.6"/>
 <text x="113" y="509" font-size="10" text-anchor="middle" font-weight="normal" fill="#222" transform="rotate(-90 113 509)">USB-C</text>
@@ -1665,7 +1669,7 @@
 <line x1="50" y1="1142" x2="90" y2="1142" stroke="#1e8449" stroke-width="2.2" stroke-dasharray="6 4"/>
 <text x="46" y="1160" font-size="10" text-anchor="start" font-weight="normal" fill="#222">dashed: underside</text>
 <line x1="40" y1="1226" x2="1280" y2="1226" stroke="#999" stroke-width="1.5"/>
-<text x="660.0" y="1256" font-size="19" text-anchor="middle" font-weight="bold" fill="#222">page 2: the two sense dividers drawn out (2026-10-18)</text>
+<text x="660.0" y="1256" font-size="19" text-anchor="middle" font-weight="bold" fill="#222">page 2: the sense dividers and the pull-ups drawn out (2026-10-18)</text>
 <text x="660.0" y="1276" font-size="12" text-anchor="middle" font-weight="normal" fill="#555">each one halves its voltage onto an ADC pin: the cell on MTDI, the USB 5 V on D2</text>
 <rect x="80" y="1300" width="560" height="450" rx="8" fill="#ffffff" stroke="#bbbbbb" stroke-width="1.4"/>
 <text x="360" y="1328" font-size="15" text-anchor="middle" font-weight="bold" fill="#1f618d">battery sense: the cell on MTDI</text>
@@ -1744,4 +1748,42 @@
 <text x="1030" y="1616" font-size="12" text-anchor="start" font-weight="normal" fill="#333">proper knows it runs on</text>
 <text x="1030" y="1634" font-size="12" text-anchor="start" font-weight="normal" fill="#333">the battery, servos need USB</text>
 <text x="1030" y="1652" font-size="12" text-anchor="start" font-weight="normal" fill="#333">draw: 5 V / 20 kΩ = 0.25 mA</text>
+<rect x="80" y="1780" width="1160" height="280" rx="8" fill="#ffffff" stroke="#bbbbbb" stroke-width="1.4"/>
+<text x="660" y="1808" font-size="15" text-anchor="middle" font-weight="bold" fill="#c0392b">the test wires' pull-ups: from the wire to 3V3, never in series</text>
+<line x1="140" y1="1850" x2="1180" y2="1850" stroke="#c0392b" stroke-width="3"/>
+<text x="130" y="1855" font-size="14" text-anchor="end" font-weight="bold" fill="#c0392b">3V3</text>
+<line x1="280" y1="1850" x2="280" y2="1872" stroke="#222" stroke-width="2.5"/>
+<circle cx="280" cy="1850" r="4.5" fill="#c0392b"/>
+<rect x="266" y="1872" width="28" height="64" fill="#fdf2e9" stroke="#222" stroke-width="2.5"/>
+<text x="306" y="1899" font-size="14" text-anchor="start" font-weight="bold" fill="#222">R1</text>
+<text x="306" y="1917" font-size="13" text-anchor="start" font-weight="normal" fill="#222">2.2 kΩ</text>
+<line x1="280" y1="1936" x2="280" y2="1980" stroke="#222" stroke-width="2.5"/>
+<circle cx="280" cy="1980" r="5.5" fill="#1e8449"/>
+<line x1="120" y1="1980" x2="450" y2="1980" stroke="#1e8449" stroke-width="3"/>
+<text x="120" y="1970" font-size="13" text-anchor="start" font-weight="bold" fill="#1e8449">J1-4</text>
+<text x="450" y="1970" font-size="13" text-anchor="end" font-weight="bold" fill="#1e8449">D10 (GPIO18)</text>
+<text x="285" y="2010" font-size="11" text-anchor="middle" font-weight="normal" fill="#555">SDA · MOSI · TX: a plain wire J1 to the XIAO</text>
+<line x1="660" y1="1850" x2="660" y2="1872" stroke="#222" stroke-width="2.5"/>
+<circle cx="660" cy="1850" r="4.5" fill="#c0392b"/>
+<rect x="646" y="1872" width="28" height="64" fill="#fdf2e9" stroke="#222" stroke-width="2.5"/>
+<text x="686" y="1899" font-size="14" text-anchor="start" font-weight="bold" fill="#222">R2</text>
+<text x="686" y="1917" font-size="13" text-anchor="start" font-weight="normal" fill="#222">2.2 kΩ</text>
+<line x1="660" y1="1936" x2="660" y2="1980" stroke="#222" stroke-width="2.5"/>
+<circle cx="660" cy="1980" r="5.5" fill="#1e8449"/>
+<line x1="500" y1="1980" x2="830" y2="1980" stroke="#1e8449" stroke-width="3"/>
+<text x="500" y="1970" font-size="13" text-anchor="start" font-weight="bold" fill="#1e8449">J1-5</text>
+<text x="830" y="1970" font-size="13" text-anchor="end" font-weight="bold" fill="#1e8449">D9 (GPIO20)</text>
+<text x="665" y="2010" font-size="11" text-anchor="middle" font-weight="normal" fill="#555">SCL · SCK · RX: a plain wire J1 to the XIAO</text>
+<line x1="1040" y1="1850" x2="1040" y2="1872" stroke="#222" stroke-width="2.5"/>
+<circle cx="1040" cy="1850" r="4.5" fill="#c0392b"/>
+<rect x="1026" y="1872" width="28" height="64" fill="#fdf2e9" stroke="#222" stroke-width="2.5"/>
+<text x="1066" y="1899" font-size="14" text-anchor="start" font-weight="bold" fill="#222">R3</text>
+<text x="1066" y="1917" font-size="13" text-anchor="start" font-weight="normal" fill="#222">47 kΩ</text>
+<line x1="1040" y1="1936" x2="1040" y2="1980" stroke="#222" stroke-width="2.5"/>
+<circle cx="1040" cy="1980" r="5.5" fill="#1e8449"/>
+<line x1="880" y1="1980" x2="1210" y2="1980" stroke="#1e8449" stroke-width="3"/>
+<text x="880" y="1970" font-size="13" text-anchor="start" font-weight="bold" fill="#1e8449">J1-7</text>
+<text x="1210" y="1970" font-size="13" text-anchor="end" font-weight="bold" fill="#1e8449">D7 (GPIO17)</text>
+<text x="1045" y="2010" font-size="11" text-anchor="middle" font-weight="normal" fill="#555">CS: held high: a plain wire J1 to the XIAO</text>
+<text x="660" y="2042" font-size="11" text-anchor="middle" font-weight="normal" fill="#555">I2C lines are open-drain: the parts only pull low, the pull-up brings the line back high. In series, 2.2 kΩ would slow every edge and give no pull-up.</text>
 </svg>

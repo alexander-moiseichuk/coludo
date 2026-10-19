@@ -183,7 +183,10 @@ The part's current is measured all the time, and shown everywhere:
 ![proper's wiring](../proper_wiring.svg)
 
 Page 1 is the perfboard, top view; page 2 draws out the two sense dividers (the battery on MTDI: R6, R7, C5; the
-USB 5 V on D2: R4, R5). The drawing is generated: `python3 tools/proper_wiring_svg.py`.
+USB 5 V on D2: R4, R5) and the test wires' pull-ups (R1, R2, R3: each J1 wire straight to its XIAO pin, the resistor
+from that wire to 3V3, never in series). The drawing is generated: `python3 tools/proper_wiring_svg.py`. The soldered
+board is checked by `tools/proper_bringup.py` (MicroPython, `mpremote connect /dev/ttyACMn run
+tools/proper_bringup.py`) before its firmware exists.
 
 The perfboard from the top, as it is laid out: J1 on the top edge, the XIAO on the left edge with its USB-C out of it
 (the cable plugs in from the left), the display in the centre, the KY-040 on the right, the INA226 at the bottom. Wires

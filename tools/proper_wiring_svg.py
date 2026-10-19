@@ -3,17 +3,18 @@
 Coludo project, copyright under MIT license, Alexander Moiseichuk
 
 Generate doc/proper_wiring.svg (doc/specs/proper.md, Wiring): proper on perfboard, top view, as the operator places it
-(2026-10-16), and on a second page the two sense dividers drawn out (2026-10-18).
+(2026-10-16), and on a second page the sense dividers and the pull-ups drawn out (2026-10-18).
 
 Page 1: the cable header on top, the XIAO left (USB-C out of the left edge), the display in the centre, the KY-040
 right, the INA226 at the bottom in the part's GND return. Wires that route without crossing are drawn; the rest meet
-by net tags. Page 2: the battery sense (R6, R7, C5 to MTDI) and the 5 V sense (R4, R5 to D2) as schematics.
+by net tags. Page 2: the battery sense (R6, R7, C5 to MTDI), the 5 V sense (R4, R5 to D2) and the test wires'
+pull-ups (R1, R2, R3 from the wire to 3V3) as schematics.
 
     python3 tools/proper_wiring_svg.py
 """
 import pathlib
 
-W, H = 1320, 1760
+W, H = 1320, 2060
 PAGE_TWO = 1240
 COLOURS = {
     'BAT': '#1f618d', 'BAT_SENSE': '#1f618d', '3V3': '#c0392b', 'GND': '#222222', '5V': '#b7950b', '5V_SW': '#b7950b',
@@ -128,7 +129,9 @@ text(J[0] - 34, 213, 'R4 10 kΩ, pin 1 to 5V_SENSE', 10, 'end', fill=COLOURS['5V
 text(J[0] - 34, 226, 'C1 47 µF + C2 100 nF, pin 3 to GND', 10, 'end', fill=COLOURS['3V3'])
 for i, label in [(3, 'R1'), (4, 'R2'), (6, 'R3')]:
     text(J[i] + 5, 296, label, 10, 'start', 'bold', COLOURS['3V3'])
-text(J[6] + 5, 308, 'to 3V3', 9, 'start', fill=COLOURS['3V3'])
+    text(J[i] + 5, 308, 'to 3V3', 9, 'start', fill=COLOURS['3V3'])
+text(948, 290, 'R1, R2, R3: pull-ups from the wire to 3V3,', 10, 'start', 'bold', '#b03a2e')
+text(948, 303, 'never in series (drawn out on page 2)', 10, 'start', 'bold', '#b03a2e')
 
 # the XIAO, rotated: USB-C out of the left edge; the top row faces the cable in its order
 XL, XR, XT, XB = 130, 384, 420, 590
@@ -374,7 +377,7 @@ def divider(ox, oy, title, top, bottom, net, pin, pin_about, input_name, input_a
 
 
 line(40, PAGE_TWO - 14, W - 40, PAGE_TWO - 14, '#999', 1.5)
-text(W / 2, PAGE_TWO + 16, 'page 2: the two sense dividers drawn out (2026-10-18)', 19, 'middle', 'bold')
+text(W / 2, PAGE_TWO + 16, 'page 2: the sense dividers and the pull-ups drawn out (2026-10-18)', 19, 'middle', 'bold')
 text(W / 2, PAGE_TWO + 36, 'each one halves its voltage onto an ADC pin: the cell on MTDI, the USB 5 V on D2', 12,
      'middle', fill='#555')
 divider(80, PAGE_TWO + 60, 'battery sense: the cell on MTDI', ('R6', '220 kΩ'), ('R7', '220 kΩ'), 'BAT_SENSE',
@@ -386,6 +389,35 @@ divider(680, PAGE_TWO + 60, '5 V sense: the USB 5 V on D2', ('R4', '10 kΩ'), ('
         'XIAO D2', 'GPIO2 · ADC1', '5V', 'J1-1 · XIAO 5V (USB VBUS)', COLOURS['5V'],
         ['D2 reads half the 5 V:', 'USB 5.0 V → 2.5 V', '0 V on the cell (no USB):', 'proper knows it runs on',
          'the battery, servos need USB', 'draw: 5 V / 20 kΩ = 0.25 mA'])
+
+def pull_ups(ox, oy):
+    """The test wires' pull-ups: each J1 pin straight to its XIAO pin, a resistor from that wire up to 3V3."""
+    c = COLOURS['3V3']
+    box(ox, oy, 1160, 280, '#ffffff', '#bbbbbb', 8, 1.4)
+    text(ox + 580, oy + 28, "the test wires' pull-ups: from the wire to 3V3, never in series", 15, 'middle', 'bold',
+         c)
+    line(ox + 60, oy + 70, ox + 1100, oy + 70, c, 3)
+    text(ox + 50, oy + 75, '3V3', 14, 'end', 'bold', c)
+    for column, (pin, xiao, name, value, why) in enumerate((
+            ('J1-4', 'D10 (GPIO18)', 'R1', '2.2 kΩ', 'SDA · MOSI · TX'),
+            ('J1-5', 'D9 (GPIO20)', 'R2', '2.2 kΩ', 'SCL · SCK · RX'),
+            ('J1-7', 'D7 (GPIO17)', 'R3', '47 kΩ', 'CS: held high'))):
+        x0 = ox + 40 + column * 380
+        x = x0 + 160
+        line(x, oy + 70, x, oy + 92)
+        node(x, oy + 70, c)
+        big_resistor(x, oy + 92, name, value, 'right')
+        line(x, oy + 156, x, oy + 200)
+        node(x, oy + 200, COLOURS['WIRE'], 5.5)
+        line(x0, oy + 200, x0 + 330, oy + 200, COLOURS['WIRE'], 3)
+        text(x0, oy + 190, pin, 13, 'start', 'bold', COLOURS['WIRE'])
+        text(x0 + 330, oy + 190, xiao, 13, 'end', 'bold', COLOURS['WIRE'])
+        text(x0 + 165, oy + 230, why + ': a plain wire J1 to the XIAO', 11, 'middle', fill='#555')
+    text(ox + 580, oy + 262, 'I2C lines are open-drain: the parts only pull low, the pull-up brings the line back '
+         'high. In series, 2.2 kΩ would slow every edge and give no pull-up.', 11, 'middle', fill='#555')
+
+
+pull_ups(80, PAGE_TWO + 540)
 add('</svg>')
 
 target = pathlib.Path(__file__).resolve().parent.parent / 'doc' / 'proper_wiring.svg'
