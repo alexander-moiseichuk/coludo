@@ -16,9 +16,13 @@
 //!   between the two bursts: the firmware measured 1 in 80 at its 10 ms tick, and tune's back-to-back pairs at 100 kHz
 //!   (2 ms of the BMP280's 12 ms conversion) tear 1 in 20 on a healthy part.
 
+use drivers::bmi323::{self, Bmi323};
+use drivers::bmm350::{self, Bmm350};
 use drivers::bmp280::{self, Bmp280};
+use drivers::bmp581::{self, Bmp581};
 use drivers::bno055::{self, Bno055};
 use drivers::device::{Device, Fault};
+use drivers::freshness::Change;
 use drivers::icp10111::{self, Icp10111};
 use drivers::lsm6dso32::{self, Interface, Lsm6dso32, OverI2c, OverSpi};
 use embedded_hal::delay::DelayNs;
@@ -26,7 +30,15 @@ use embedded_hal::i2c::I2c;
 use embedded_hal::spi::SpiDevice;
 
 /// The parts validate and tune run on I2C, by the probe's names.
-pub const PARTS: [&str; 4] = ["bmp280", "bno055", "icp10111", "lsm6dso32"];
+pub const PARTS: [&str; 7] = [
+    "bmi323",
+    "bmm350",
+    "bmp280",
+    "bmp581",
+    "bno055",
+    "icp10111",
+    "lsm6dso32",
+];
 
 /// The parts validate and tune run on SPI.
 pub const SPI_PARTS: [&str; 1] = ["lsm6dso32"];
@@ -261,6 +273,41 @@ fn lsm6_identify<F: Interface<Bus>, Bus>(part: &Lsm6dso32<F>, bus: &mut Bus) -> 
     }
 }
 
+/// An IMU's fresh sample kept: the last line and the live view's axes, and when it came.
+fn imu_seen(seen: &mut Seen, accel: [f32; 3], rate: [f32; 3], now_us: u64) {
+    let [x, y, z] = accel;
+    seen.last = Some(format!("a {x:.2} {y:.2} {z:.2} g"));
+    seen.view = vec!["  accel g  gyro dps".into()];
+    seen.view.extend(
+        ["x", "y", "z"]
+            .iter()
+            .zip(accel.iter().zip(rate))
+            .map(|(axis, (accel, rate))| format!("{axis} {accel:>7.2} {rate:>9.1}")),
+    );
+    seen.fresh_us = Some(now_us);
+}
+
+/// An IMU read with nothing new: stale once the firmware's `limit` ticks have passed without a fresh one.
+fn imu_quiet(seen: &mut Seen, now_us: u64, limit: u32) -> &'static str {
+    let quiet = now_us.saturating_sub(*seen.fresh_us.get_or_insert(now_us));
+    if quiet > u64::from(limit) * TICK_US {
+        "stale"
+    } else {
+        "unchanged"
+    }
+}
+
+/// A barometer's fresh reading kept: the last line, the live view's lines, the trace's pressure.
+fn barometer_seen(seen: &mut Seen, pressure_pa: f32, temperature: f32, elevation: f32) {
+    seen.last = Some(format!("{:.2} hPa {temperature:.2} C", pressure_pa / 100.0));
+    seen.view = vec![
+        format!("{:.2} hPa", pressure_pa / 100.0),
+        format!("{temperature:.2} C"),
+        format!("elevation {elevation:.2} m"),
+    ];
+    seen.pressure_pa = Some(pressure_pa);
+}
+
 /// One LSM6DSO32 read through its window `F`, judged by the driver's flags: fresh when either half is new, stale past
 /// the firmware's [`lsm6dso32::STALE_LIMIT`] ticks with none, implausible when all twelve output bytes are zero.
 fn lsm6_read<F: Interface<Bus>, Bus>(
@@ -272,28 +319,10 @@ fn lsm6_read<F: Interface<Bus>, Bus>(
     match part.read_fresh(bus) {
         Ok((_, sample)) if sample == lsm6dso32::Sample::default() => "implausible",
         Ok((fresh, sample)) if fresh.accel || fresh.rate => {
-            let accel = sample.accel_g();
-            let rate = sample.rate_degrees_per_second();
-            let [x, y, z] = accel;
-            seen.last = Some(format!("a {x:.2} {y:.2} {z:.2} g"));
-            seen.view = vec!["  accel g  gyro dps".into()];
-            seen.view.extend(
-                ["x", "y", "z"]
-                    .iter()
-                    .zip(accel.iter().zip(rate))
-                    .map(|(axis, (accel, rate))| format!("{axis} {accel:>7.2} {rate:>9.1}")),
-            );
-            seen.fresh_us = Some(now_us);
+            imu_seen(seen, sample.accel_g(), sample.rate_degrees_per_second(), now_us);
             "fresh"
         }
-        Ok(_) => {
-            let quiet = now_us.saturating_sub(*seen.fresh_us.get_or_insert(now_us));
-            if quiet > u64::from(lsm6dso32::STALE_LIMIT) * TICK_US {
-                "stale"
-            } else {
-                "unchanged"
-            }
-        }
+        Ok(_) => imu_quiet(seen, now_us, lsm6dso32::STALE_LIMIT),
         Err(_) => "bus",
     }
 }
@@ -308,6 +337,12 @@ enum Driver {
     Icp10111(Icp10111),
     /// An LSM6DSO32 on I2C (the fleet runs it on SPI: P6), no INT1 declared.
     Lsm6dso32(Lsm6dso32<OverI2c>),
+    /// The SEN0697's BMI323, no INT1 declared.
+    Bmi323(Bmi323),
+    /// The SEN0697's BMP581: setup captures the ground.
+    Bmp581(Bmp581),
+    /// The SEN0697's BMM350: raw counts, as the driver publishes them.
+    Bmm350(Bmm350),
 }
 
 /// A part on its flight driver, and its last good reading.
@@ -328,6 +363,9 @@ impl Part {
             "bno055" => Driver::Bno055(Bno055::new(address)),
             "icp10111" => Driver::Icp10111(Icp10111::new(address, icp10111::DEFAULT_PERIOD_MS)),
             "lsm6dso32" => Driver::Lsm6dso32(Lsm6dso32::new(OverI2c { address }, false)),
+            "bmi323" => Driver::Bmi323(Bmi323::new(address, false)),
+            "bmp581" => Driver::Bmp581(Bmp581::new(address)),
+            "bmm350" => Driver::Bmm350(Bmm350::new(address)),
             _ => return None,
         };
         Some(Part {
@@ -344,6 +382,9 @@ impl Part {
             "bno055" => Some(bno055::ADDRESS),
             "icp10111" => Some(icp10111::ADDRESS),
             "lsm6dso32" => Some(lsm6dso32::ADDRESS),
+            "bmi323" => Some(bmi323::ADDRESS),
+            "bmp581" => Some(bmp581::ADDRESS),
+            "bmm350" => Some(bmm350::ADDRESS),
             _ => None,
         }
     }
@@ -355,6 +396,9 @@ impl Part {
             Driver::Bno055(_) => "bno055",
             Driver::Icp10111(_) => "icp10111",
             Driver::Lsm6dso32(_) => "lsm6dso32",
+            Driver::Bmi323(_) => "bmi323",
+            Driver::Bmp581(_) => "bmp581",
+            Driver::Bmm350(_) => "bmm350",
         }
     }
 
@@ -377,8 +421,11 @@ impl Part {
     /// tick, the BNO055 at its default.
     fn period_ms(&self) -> u32 {
         match self.driver {
-            Driver::Bmp280(_) | Driver::Lsm6dso32(_) | Driver::Icp10111(_) => 10,
+            Driver::Bmp280(_) | Driver::Lsm6dso32(_) | Driver::Icp10111(_) | Driver::Bmi323(_) | Driver::Bmp581(_) => {
+                10
+            }
             Driver::Bno055(_) => bno055::DEFAULT_PERIOD_MS,
+            Driver::Bmm350(_) => bmm350::POLL_PERIOD_MS,
         }
     }
 
@@ -391,6 +438,9 @@ impl Part {
             Driver::Bno055(part) => part.setup(bus, delay),
             Driver::Icp10111(part) => part.setup(bus, delay),
             Driver::Lsm6dso32(part) => part.setup(bus, delay),
+            Driver::Bmi323(part) => part.setup(bus, delay),
+            Driver::Bmp581(part) => part.setup(bus, delay),
+            Driver::Bmm350(part) => part.setup(bus, delay),
         };
         outcome.map_err(|fault| fault.to_string())
     }
@@ -428,6 +478,7 @@ impl Part {
                 }
             }
             Driver::Lsm6dso32(part) => lsm6_self_test(part, bus, delay),
+            Driver::Bmi323(_) | Driver::Bmp581(_) | Driver::Bmm350(_) => Ok("no self-test yet".into()),
         }
     }
 
@@ -444,6 +495,9 @@ impl Part {
                 };
             }
             Driver::Lsm6dso32(part) => return lsm6_identify(part, bus),
+            Driver::Bmi323(part) => (part.identity(bus).map_err(|_| ()), bmi323::IDENTITY),
+            Driver::Bmp581(part) => (part.identity(bus).map_err(|_| ()), bmp581::IDENTITY),
+            Driver::Bmm350(part) => (part.identity(bus).map_err(|_| ()), bmm350::IDENTITY),
         };
         match read {
             Ok(read) if read == expected => "id",
@@ -457,17 +511,8 @@ impl Part {
         match &mut self.driver {
             Driver::Icp10111(part) => match part.probe(bus, delay) {
                 Ok(reading) => {
-                    self.seen.last = Some(format!(
-                        "{:.2} hPa {:.2} C",
-                        reading.pressure / 100.0,
-                        reading.temperature
-                    ));
-                    self.seen.view = vec![
-                        format!("{:.2} hPa", reading.pressure / 100.0),
-                        format!("{:.2} C", reading.temperature),
-                        format!("elevation {:.2} m", part.elevation(&reading).unwrap_or(0.0)),
-                    ];
-                    self.seen.pressure_pa = Some(reading.pressure);
+                    let elevation = part.elevation(&reading).unwrap_or(0.0);
+                    barometer_seen(&mut self.seen, reading.pressure, reading.temperature, elevation);
                     "fresh"
                 }
                 Err(Fault::Checksum) => "crc",
@@ -475,17 +520,8 @@ impl Part {
             },
             Driver::Bmp280(part) => match part.read_fresh(bus, now_us) {
                 Ok(bmp280::Outcome::Fresh(reading)) => {
-                    self.seen.last = Some(format!(
-                        "{:.2} hPa {:.2} C",
-                        reading.pressure / 100.0,
-                        reading.temperature
-                    ));
-                    self.seen.view = vec![
-                        format!("{:.2} hPa", reading.pressure / 100.0),
-                        format!("{:.2} C", reading.temperature),
-                        format!("elevation {:.2} m", part.elevation(&reading)),
-                    ];
-                    self.seen.pressure_pa = Some(reading.pressure);
+                    let elevation = part.elevation(&reading);
+                    barometer_seen(&mut self.seen, reading.pressure, reading.temperature, elevation);
                     "fresh"
                 }
                 Ok(bmp280::Outcome::Unchanged) => "unchanged",
@@ -514,6 +550,47 @@ impl Part {
                 Err(_) => "bus",
             },
             Driver::Lsm6dso32(part) => lsm6_read(part, bus, now_us, &mut self.seen),
+            Driver::Bmi323(part) => match part.read_fresh(bus) {
+                Ok((_, sample)) if !sample.is_sample() => "starting",
+                Ok((fresh, sample)) if fresh.accel || fresh.rate => {
+                    imu_seen(
+                        &mut self.seen,
+                        sample.accel_g(),
+                        sample.rate_degrees_per_second(),
+                        now_us,
+                    );
+                    "fresh"
+                }
+                Ok(_) => imu_quiet(&mut self.seen, now_us, bmi323::STALE_LIMIT),
+                Err(_) => "bus",
+            },
+            Driver::Bmp581(part) => match part.read_fresh(bus, now_us) {
+                Ok(bmp581::Outcome::Fresh(reading)) => {
+                    let elevation = part.elevation(&reading);
+                    barometer_seen(&mut self.seen, reading.pressure, reading.temperature, elevation);
+                    "fresh"
+                }
+                Ok(bmp581::Outcome::Unchanged) => "unchanged",
+                Ok(bmp581::Outcome::Stale) => "stale",
+                Ok(bmp581::Outcome::Torn) => "torn",
+                Ok(bmp581::Outcome::Implausible(_)) => "implausible",
+                Err(_) => "bus",
+            },
+            Driver::Bmm350(part) => match part.read_fresh(bus, now_us) {
+                Ok((Change::Fresh, field)) => {
+                    self.seen.last = Some(format!("mag {} {} {}", field.x, field.y, field.z));
+                    self.seen.view = vec![
+                        "  mag counts".into(),
+                        format!("x {:>9}", field.x),
+                        format!("y {:>9}", field.y),
+                        format!("z {:>9}", field.z),
+                    ];
+                    "fresh"
+                }
+                Ok((Change::Unchanged, _)) => "unchanged",
+                Ok((Change::Stale, _)) => "stale",
+                Err(_) => "bus",
+            },
         }
     }
 }

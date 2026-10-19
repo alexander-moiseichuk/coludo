@@ -678,6 +678,12 @@ supply, SDA, SCL: a sleeping part's 1 uA proves nothing by current); 3 of 3 at 1
 blip and never acknowledged: a reject, found before it reached a board, as proper is for. `i2c read` with `expect=`
 matched and refused byte for byte. The flight firmware on the taster after the bus layer's move: the same contract.
 
+**P5, the SEN0697's parts on their drivers, 2026-10-19**: the BMI323 (its data-ready flags judged as the LSM6DSO32's,
+the 0x8000 start-up marker "starting"), the BMP581 (the BMP280's double-burst verdicts) and the BMM350 (its changed-bytes
+judge, raw counts as the driver publishes them, read every 40 ms) validate, tune and show live on their flight drivers;
+their datasheet self-tests are researched from Bosch's own sensor APIs before they are written. Every IMU and every
+barometer is shown and judged by one helper each.
+
 **P5, the ICP-10111, 2026-10-19**: its flight driver's self-test is new (`Icp10111::self_test`: the id and all four OTP
 words read again with their CRCs, read-only; setup takes them on trust), and validate reads it through the driver's
 own blocking conversion (a part's read may wait now: the command, 12 ms, the CRC-checked frame), at its fleet clock,

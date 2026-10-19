@@ -331,7 +331,17 @@ pub fn tune_parts(
 const PART: Parameter = Parameter {
     name: "part",
     // proper_ui::validate::PARTS, and `any`
-    kind: Kind::Choice(&["any", "bmp280", "bno055", "icp10111", "lsm6dso32", "sdcard"]),
+    kind: Kind::Choice(&[
+        "any",
+        "bmi323",
+        "bmm350",
+        "bmp280",
+        "bmp581",
+        "bno055",
+        "icp10111",
+        "lsm6dso32",
+        "sdcard",
+    ]),
     default: Some("any"),
     about: "the part: any runs every part the probe identifies; a name skips the identification",
 };
