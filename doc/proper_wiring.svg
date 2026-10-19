@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="1215" viewBox="0 0 1320 1215" font-family="Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="1760" viewBox="0 0 1320 1760" font-family="Helvetica, Arial, sans-serif">
 <!-- Coludo project, copyright under MIT license, Alexander Moiseichuk -->
 <!-- proper on perfboard, top view (doc/specs/proper.md, Wiring), 2026-10-16. Generated: drawn wires where they route without crossing, net tags for the rest; dashed = on the underside. -->
-<rect width="1320" height="1215" fill="#ffffff"/>
+<rect width="1320" height="1760" fill="#ffffff"/>
 <text x="660.0" y="30" font-size="19" text-anchor="middle" font-weight="bold" fill="#222">proper: perfboard layout and wiring, top view (2026-10-16)</text>
 <text x="660.0" y="50" font-size="12" text-anchor="middle" font-weight="normal" fill="#555">the cable on top · the XIAO left, USB-C out of the left edge · the display centre · the KY-040 right · the INA226 below, in the part's GND return</text>
 <rect x="110" y="240" width="1140" height="750" rx="14" fill="#eef4e6" stroke="#8aa070" stroke-width="2"/>
@@ -1557,7 +1557,7 @@
 <text x="164" y="892" font-size="11" text-anchor="start" font-weight="normal" fill="#333">LiPo + → SW1 → pad BAT+ (net BAT)</text>
 <text x="164" y="909" font-size="11" text-anchor="start" font-weight="normal" fill="#333">BAT → R6 220 kΩ → BAT_SENSE → pad MTDI</text>
 <text x="164" y="926" font-size="11" text-anchor="start" font-weight="normal" fill="#333">BAT_SENSE → R7 220 kΩ and C5 100 nF → GND</text>
-<text x="164" y="950" font-size="10" text-anchor="start" font-weight="normal" fill="#555">LiPo − → pad BAT−; on the cell, J1-1 has no 5 V</text>
+<text x="164" y="950" font-size="10" text-anchor="start" font-weight="normal" fill="#555">LiPo − → pad BAT−; drawn out on page 2</text>
 <rect x="480" y="830" width="340" height="130" rx="10" fill="#eef8f0" stroke="#1e8449" stroke-width="2"/>
 <text x="670.0" y="892" font-size="14" text-anchor="middle" font-weight="bold" fill="#222">INA226 · 0x40 · R100</text>
 <text x="670.0" y="910" font-size="10" text-anchor="middle" font-weight="normal" fill="#555">low side: J1-2 → IN+ → shunt → IN− → GND</text>
@@ -1606,7 +1606,7 @@
 <text x="1030" y="862" font-size="12" text-anchor="middle" font-weight="bold" fill="#7d6608">5 V sense: the USB 5 V on D2 (ADC)</text>
 <text x="896" y="886" font-size="11" text-anchor="start" font-weight="normal" fill="#333">J1-1 (5V) → R4 10 kΩ → 5V_SENSE → D2</text>
 <text x="896" y="906" font-size="11" text-anchor="start" font-weight="normal" fill="#333">5V_SENSE → R5 10 kΩ → GND</text>
-<text x="896" y="930" font-size="10" text-anchor="start" font-weight="normal" fill="#555">D2 reads half the 5 V (0 V on the cell)</text>
+<text x="896" y="930" font-size="10" text-anchor="start" font-weight="normal" fill="#555">D2 reads half the 5 V (0 V on the cell); page 2</text>
 <rect x="120" y="998" width="1120" height="112" rx="6" fill="#ffffff" stroke="#bbbbbb" stroke-width="1.2"/>
 <text x="130" y="1016" font-size="12" text-anchor="start" font-weight="bold" fill="#222">On the nets (R / C as in the spec)</text>
 <text x="130" y="1036" font-size="10.5" text-anchor="start" font-weight="normal" fill="#222">3V3: XIAO 3V3 · J1-3 · C1 47 µF + C2 100 nF · R1, R2 2.2 kΩ (J1-4, 5) · R3 47 kΩ (J1-7) · INA226 VCC, VBS · OLED · KY-040 +</text>
@@ -1664,4 +1664,84 @@
 <text x="250.3" y="1194" font-size="11" text-anchor="start" font-weight="normal" fill="#222">the cell on MTDI</text>
 <line x1="50" y1="1142" x2="90" y2="1142" stroke="#1e8449" stroke-width="2.2" stroke-dasharray="6 4"/>
 <text x="46" y="1160" font-size="10" text-anchor="start" font-weight="normal" fill="#222">dashed: underside</text>
+<line x1="40" y1="1226" x2="1280" y2="1226" stroke="#999" stroke-width="1.5"/>
+<text x="660.0" y="1256" font-size="19" text-anchor="middle" font-weight="bold" fill="#222">page 2: the two sense dividers drawn out (2026-10-18)</text>
+<text x="660.0" y="1276" font-size="12" text-anchor="middle" font-weight="normal" fill="#555">each one halves its voltage onto an ADC pin: the cell on MTDI, the USB 5 V on D2</text>
+<rect x="80" y="1300" width="560" height="450" rx="8" fill="#ffffff" stroke="#bbbbbb" stroke-width="1.4"/>
+<text x="360" y="1328" font-size="15" text-anchor="middle" font-weight="bold" fill="#1f618d">battery sense: the cell on MTDI</text>
+<circle cx="270" cy="1375" r="6" fill="#fff" stroke="#1f618d" stroke-width="2.5"/>
+<text x="255" y="1370" font-size="14" text-anchor="end" font-weight="bold" fill="#1f618d">BAT</text>
+<text x="255" y="1387" font-size="11" text-anchor="end" font-weight="normal" fill="#555">LiPo + after SW1 (pad BAT+)</text>
+<line x1="270" y1="1381" x2="270" y2="1405" stroke="#222" stroke-width="2.5"/>
+<rect x="256" y="1405" width="28" height="64" fill="#fdf2e9" stroke="#222" stroke-width="2.5"/>
+<text x="296" y="1432" font-size="14" text-anchor="start" font-weight="bold" fill="#222">R6</text>
+<text x="296" y="1450" font-size="13" text-anchor="start" font-weight="normal" fill="#222">220 kΩ</text>
+<line x1="270" y1="1469" x2="270" y2="1505" stroke="#222" stroke-width="2.5"/>
+<circle cx="270" cy="1505" r="5.5" fill="#1f618d"/>
+<line x1="270" y1="1505" x2="475" y2="1505" stroke="#1f618d" stroke-width="2.5"/>
+<text x="372.5" y="1497" font-size="13" text-anchor="middle" font-weight="bold" fill="#1f618d">BAT_SENSE</text>
+<rect x="475" y="1486" width="150" height="38" rx="6" fill="#e8f1f8" stroke="#1f618d" stroke-width="2"/>
+<text x="550" y="1502" font-size="13" text-anchor="middle" font-weight="bold" fill="#1f618d">XIAO pad MTDI</text>
+<text x="550" y="1518" font-size="11" text-anchor="middle" font-weight="normal" fill="#1f618d">GPIO5 · ADC1 (back)</text>
+<line x1="270" y1="1505" x2="270" y2="1540" stroke="#222" stroke-width="2.5"/>
+<line x1="210" y1="1540" x2="330" y2="1540" stroke="#222" stroke-width="2.5"/>
+<circle cx="270" cy="1540" r="4.5" fill="#222"/>
+<line x1="210" y1="1540" x2="210" y2="1558" stroke="#222" stroke-width="2.5"/>
+<rect x="196" y="1558" width="28" height="64" fill="#fdf2e9" stroke="#222" stroke-width="2.5"/>
+<text x="184" y="1585" font-size="14" text-anchor="end" font-weight="bold" fill="#222">R7</text>
+<text x="184" y="1603" font-size="13" text-anchor="end" font-weight="normal" fill="#222">220 kΩ</text>
+<line x1="210" y1="1622" x2="210" y2="1645" stroke="#222" stroke-width="2.5"/>
+<line x1="330" y1="1540" x2="330" y2="1583" stroke="#222" stroke-width="2.5"/>
+<line x1="306" y1="1583" x2="354" y2="1583" stroke="#222" stroke-width="4"/>
+<line x1="306" y1="1597" x2="354" y2="1597" stroke="#222" stroke-width="4"/>
+<text x="368" y="1587" font-size="14" text-anchor="start" font-weight="bold" fill="#222">C5</text>
+<text x="368" y="1605" font-size="13" text-anchor="start" font-weight="normal" fill="#222">100 nF</text>
+<line x1="330" y1="1597" x2="330" y2="1645" stroke="#222" stroke-width="2.5"/>
+<line x1="210" y1="1645" x2="330" y2="1645" stroke="#222" stroke-width="2.5"/>
+<circle cx="270" cy="1645" r="4.5" fill="#222"/>
+<line x1="270" y1="1645" x2="270" y2="1670" stroke="#222" stroke-width="2.5"/>
+<line x1="246" y1="1670" x2="294" y2="1670" stroke="#222" stroke-width="3"/>
+<line x1="254" y1="1678" x2="286" y2="1678" stroke="#222" stroke-width="3"/>
+<line x1="262" y1="1686" x2="278" y2="1686" stroke="#222" stroke-width="3"/>
+<text x="306" y="1682" font-size="14" text-anchor="start" font-weight="bold" fill="#222">GND</text>
+<text x="430" y="1562" font-size="12" text-anchor="start" font-weight="normal" fill="#333">R6 = R7, any equal pair 100k-470k:</text>
+<text x="430" y="1580" font-size="12" text-anchor="start" font-weight="normal" fill="#333">the pin reads half the cell,</text>
+<text x="430" y="1598" font-size="12" text-anchor="start" font-weight="normal" fill="#333">4.2 V full → 2.1 V, 3.3 V → 1.65 V</text>
+<text x="430" y="1616" font-size="12" text-anchor="start" font-weight="normal" fill="#333">draw: 4.2 V / 440 kΩ ≈ 9.5 µA,</text>
+<text x="430" y="1634" font-size="12" text-anchor="start" font-weight="normal" fill="#333">only while SW1 is on</text>
+<text x="430" y="1652" font-size="12" text-anchor="start" font-weight="normal" fill="#333">C5: the ADC's charge (110 kΩ behind</text>
+<text x="430" y="1670" font-size="12" text-anchor="start" font-weight="normal" fill="#333">it, 11 ms): solder it at the pad</text>
+<rect x="680" y="1300" width="560" height="450" rx="8" fill="#ffffff" stroke="#bbbbbb" stroke-width="1.4"/>
+<text x="960" y="1328" font-size="15" text-anchor="middle" font-weight="bold" fill="#7d6608">5 V sense: the USB 5 V on D2</text>
+<circle cx="870" cy="1375" r="6" fill="#fff" stroke="#b7950b" stroke-width="2.5"/>
+<text x="855" y="1370" font-size="14" text-anchor="end" font-weight="bold" fill="#b7950b">5V</text>
+<text x="855" y="1387" font-size="11" text-anchor="end" font-weight="normal" fill="#555">J1-1 · XIAO 5V (USB VBUS)</text>
+<line x1="870" y1="1381" x2="870" y2="1405" stroke="#222" stroke-width="2.5"/>
+<rect x="856" y="1405" width="28" height="64" fill="#fdf2e9" stroke="#222" stroke-width="2.5"/>
+<text x="896" y="1432" font-size="14" text-anchor="start" font-weight="bold" fill="#222">R4</text>
+<text x="896" y="1450" font-size="13" text-anchor="start" font-weight="normal" fill="#222">10 kΩ</text>
+<line x1="870" y1="1469" x2="870" y2="1505" stroke="#222" stroke-width="2.5"/>
+<circle cx="870" cy="1505" r="5.5" fill="#7d6608"/>
+<line x1="870" y1="1505" x2="1075" y2="1505" stroke="#7d6608" stroke-width="2.5"/>
+<text x="972.5" y="1497" font-size="13" text-anchor="middle" font-weight="bold" fill="#7d6608">5V_SENSE</text>
+<rect x="1075" y="1486" width="150" height="38" rx="6" fill="#e8f1f8" stroke="#7d6608" stroke-width="2"/>
+<text x="1150" y="1502" font-size="13" text-anchor="middle" font-weight="bold" fill="#7d6608">XIAO D2</text>
+<text x="1150" y="1518" font-size="11" text-anchor="middle" font-weight="normal" fill="#7d6608">GPIO2 · ADC1</text>
+<line x1="870" y1="1505" x2="870" y2="1540" stroke="#222" stroke-width="2.5"/>
+<line x1="870" y1="1540" x2="870" y2="1558" stroke="#222" stroke-width="2.5"/>
+<rect x="856" y="1558" width="28" height="64" fill="#fdf2e9" stroke="#222" stroke-width="2.5"/>
+<text x="844" y="1585" font-size="14" text-anchor="end" font-weight="bold" fill="#222">R5</text>
+<text x="844" y="1603" font-size="13" text-anchor="end" font-weight="normal" fill="#222">10 kΩ</text>
+<line x1="870" y1="1622" x2="870" y2="1645" stroke="#222" stroke-width="2.5"/>
+<line x1="870" y1="1645" x2="870" y2="1670" stroke="#222" stroke-width="2.5"/>
+<line x1="846" y1="1670" x2="894" y2="1670" stroke="#222" stroke-width="3"/>
+<line x1="854" y1="1678" x2="886" y2="1678" stroke="#222" stroke-width="3"/>
+<line x1="862" y1="1686" x2="878" y2="1686" stroke="#222" stroke-width="3"/>
+<text x="906" y="1682" font-size="14" text-anchor="start" font-weight="bold" fill="#222">GND</text>
+<text x="1030" y="1562" font-size="12" text-anchor="start" font-weight="normal" fill="#333">D2 reads half the 5 V:</text>
+<text x="1030" y="1580" font-size="12" text-anchor="start" font-weight="normal" fill="#333">USB 5.0 V → 2.5 V</text>
+<text x="1030" y="1598" font-size="12" text-anchor="start" font-weight="normal" fill="#333">0 V on the cell (no USB):</text>
+<text x="1030" y="1616" font-size="12" text-anchor="start" font-weight="normal" fill="#333">proper knows it runs on</text>
+<text x="1030" y="1634" font-size="12" text-anchor="start" font-weight="normal" fill="#333">the battery, servos need USB</text>
+<text x="1030" y="1652" font-size="12" text-anchor="start" font-weight="normal" fill="#333">draw: 5 V / 20 kΩ = 0.25 mA</text>
 </svg>

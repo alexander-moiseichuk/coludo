@@ -148,7 +148,7 @@ The part runs from the XIAO's own 3V3 and 5V; one INA226 in its ground return me
 - **On the battery** (GNSS outdoors) there is no 5 V: the XIAO's 5V pin is the USB VBUS, and its diode keeps the cell
   off it, so J1-1 is dead and servos need USB. Everything on 3.3 V runs, and the INA226 measures the part as before.
   D2 reading 0 V tells proper it runs on the cell; MTDI reads the cell (half of it, the 220k/220k divider: 9.5 uA, only
-  while SW1 is on; [the divider in detail](../proper_battery_sense.svg)). Budget: the C6 with its radio off ~30 mA, the OLED 10-20 mA, a GNSS 25-67 mA, so ~100 mA: a
+  while SW1 is on; drawn out on page 2 of the wiring drawing). Budget: the C6 with its radio off ~30 mA, the OLED 10-20 mA, a GNSS 25-67 mA, so ~100 mA: a
   1000 mAh cell gives 8-10 hours, a 500 mAh one 4-5.
 - **No PC outdoors**: every result is also kept on proper (NVS, the last 32), and `results` lists them over USB back
   home, as the result lines below.
@@ -182,9 +182,8 @@ The part's current is measured all the time, and shown everywhere:
 
 ![proper's wiring](../proper_wiring.svg)
 
-The battery sense divider in detail (R6, R7, C5): [proper_battery_sense.svg](../proper_battery_sense.svg).
-
-![the battery sense divider](../proper_battery_sense.svg)
+Page 1 is the perfboard, top view; page 2 draws out the two sense dividers (the battery on MTDI: R6, R7, C5; the
+USB 5 V on D2: R4, R5). The drawing is generated: `python3 tools/proper_wiring_svg.py`.
 
 The perfboard from the top, as it is laid out: J1 on the top edge, the XIAO on the left edge with its USB-C out of it
 (the cable plugs in from the left), the display in the centre, the KY-040 on the right, the INA226 at the bottom. Wires
@@ -205,7 +204,7 @@ Net by net, to tick off while soldering (R and C numbers as in the drawing):
 | CELL | the cell's + · SW1 |
 | BAT | SW1 · XIAO back pad BAT+ · R6 220 kOhm (the battery divider's top) |
 | BAT- | the cell's - · XIAO back pad BAT- |
-| BAT_SENSE | R6 220 kOhm (from BAT) · R7 220 kOhm (to GND) · C5 100 nF (to GND) · XIAO back pad MTDI (GPIO5); [in detail](../proper_battery_sense.svg) |
+| BAT_SENSE | R6 220 kOhm (from BAT) · R7 220 kOhm (to GND) · C5 100 nF (to GND) · XIAO back pad MTDI (GPIO5) |
 | W4 | XIAO D10 (GPIO18) · R1 2.2 kOhm to 3V3 · J1-4 |
 | W5 | XIAO D9 (GPIO20) · R2 2.2 kOhm to 3V3 · J1-5 |
 | W6 | XIAO D8 (GPIO19) · J1-6 |
