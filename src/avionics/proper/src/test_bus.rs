@@ -12,7 +12,8 @@
 //! flight driver (crates/proper_ui::validate), at the fleet's clock or up the ladder, each a retune of the port (so a
 //! wedge cure drops back to the port's own clock), the port's own clock again after.
 
-use buses::i2c::I2cPort;
+use buses::i2c::{I2cError, I2cPort};
+use embedded_hal::i2c::{ErrorType, I2c, Operation};
 use esp_idf_svc::hal::delay::Delay;
 use esp_idf_svc::sys;
 use proper_ui::probe::{Report, both, identify};
@@ -54,6 +55,30 @@ fn now_us() -> u64 {
     unsafe { sys::esp_timer_get_time() as u64 }
 }
 
+/// The test port as a running action's drivers see it ([`TestBus::guarded`]): once the wires are released (an ALERT,
+/// a bus change) every transfer is refused at once without reaching the bus layer, so the action ends in microseconds
+/// instead of timing out on floated pads and wedging the port again and again.
+pub struct Guarded<'a> {
+    /// The port.
+    port: &'a mut I2cPort,
+    /// [`wires::releases`] when the action began.
+    armed: u32,
+}
+
+impl ErrorType for Guarded<'_> {
+    type Error = I2cError;
+}
+
+impl I2c for Guarded<'_> {
+    /// The port's transfer while the wires are the action's; a refusal (`ESP_ERR_INVALID_STATE`) after a release.
+    fn transaction(&mut self, address: u8, operations: &mut [Operation<'_>]) -> Result<(), I2cError> {
+        if wires::releases() != self.armed {
+            return Err(I2cError::Driver(sys::ESP_ERR_INVALID_STATE));
+        }
+        self.port.transaction(address, operations)
+    }
+}
+
 /// What a tune found.
 pub struct Tuned {
     /// The verdict.
@@ -72,6 +97,8 @@ pub struct TestBus {
     port: Option<(I2cPort, u32)>,
     /// The clock the port runs at (`i2c speed`), Hz.
     clock_hz: u32,
+    /// [`wires::releases`] when the action now running began ([`TestBus::begin`]): a release since stops it.
+    armed: u32,
 }
 
 impl Default for TestBus {
@@ -86,6 +113,7 @@ impl TestBus {
         TestBus {
             port: None,
             clock_hz: PROBE_HZ,
+            armed: wires::releases(),
         }
     }
 
@@ -93,6 +121,7 @@ impl TestBus {
     ///
     /// Errors: the driver refused the port.
     pub fn port(&mut self) -> Result<&mut I2cPort, String> {
+        self.armed()?;
         let releases = wires::releases();
         if let Some((_, made)) = &self.port
             && *made != releases
@@ -143,14 +172,47 @@ impl TestBus {
         Ok(addresses.iter().collect())
     }
 
-    /// SDO (wire 6) driven to `level`, or floating (None).
+    /// SDO (wire 6) driven to `level`, or floating (None, always allowed).
     ///
-    /// Errors: IDF refused the pad.
+    /// Errors: the wires were released since the action began, or IDF refused the pad.
     pub fn strap(&mut self, level: Option<bool>) -> Result<(), String> {
         match level {
-            Some(level) => drive_pad(SDO, level),
+            Some(level) => {
+                self.armed()?;
+                drive_pad(SDO, level)
+            }
             None => float_pad(SDO, Pull::None),
         }
+    }
+
+    /// An action begins: a release from here on (an ALERT, a bus change) stops it at its next transfer, and the port is
+    /// made again only by the next action.
+    pub fn begin(&mut self) {
+        self.armed = wires::releases();
+    }
+
+    /// The port for the running action's drivers, refusing every transfer after a release.
+    ///
+    /// Errors: a release since [`TestBus::begin`], or the port could not be made.
+    fn guarded(&mut self) -> Result<Guarded<'_>, String> {
+        let armed = self.armed;
+        Ok(Guarded {
+            port: self.port()?,
+            armed,
+        })
+    }
+
+    /// The wires as the action found them; a release since floated them, and the stale port goes.
+    ///
+    /// Errors: a release since [`TestBus::begin`].
+    fn armed(&mut self) -> Result<(), String> {
+        if wires::releases() == self.armed {
+            return Ok(());
+        }
+        if let Some((stale, _)) = self.port.take() {
+            stale.delete();
+        }
+        Err("the wires were released (an alert, a bus change): stopped".into())
     }
 
     /// The addresses that answered two scans.
@@ -193,12 +255,21 @@ impl TestBus {
     pub fn validate(&mut self, name: &str, address: u8) -> Result<Validation, String> {
         let mut part = Part::new(name, address).ok_or(format!("no driver for {name} here"))?;
         let own_hz = self.clock_hz;
-        let port = self.port()?;
+        let mut bus = self.guarded()?;
         let fleet_hz = part.fleet_hz();
-        port.retune(fleet_hz)
+        bus.port
+            .retune(fleet_hz)
             .map_err(|error| format!("{fleet_hz} Hz: {error}"))?;
-        let validation = validate::validate(&mut part, port, &mut Delay::new_default(), &mut now_us, validate::READS);
-        let _ = port.retune(own_hz);
+        let validation = validate::validate(
+            &mut part,
+            &mut bus,
+            &mut Delay::new_default(),
+            &mut now_us,
+            validate::READS,
+        );
+        let _ = bus.port.retune(own_hz);
+        // a release during it: the action stopped, its counts are no verdict
+        self.armed()?;
         Ok(validation)
     }
 
@@ -211,8 +282,7 @@ impl TestBus {
     pub fn tune(&mut self, name: &str, address: u8, steps: &[u32]) -> Result<Tuned, String> {
         let mut part = Part::new(name, address).ok_or(format!("no driver for {name} here"))?;
         let own_hz = self.clock_hz;
-        let port = self.port()?;
-        if let Err(fault) = part.setup(port, &mut Delay::new_default()) {
+        if let Err(fault) = part.setup(&mut self.guarded()?, &mut Delay::new_default()) {
             let reason = format!("setup: {fault}");
             return Ok(Tuned {
                 verdict: Verdict::Reject,
@@ -223,14 +293,14 @@ impl TestBus {
         }
         let mut ran = Vec::with_capacity(steps.len());
         for &clock_hz in steps {
-            let port = self.port()?;
-            if let Err(error) = port.retune(clock_hz) {
-                let _ = port.retune(own_hz);
+            let mut bus = self.guarded()?;
+            if let Err(error) = bus.port.retune(clock_hz) {
+                let _ = bus.port.retune(own_hz);
                 return Err(format!("{clock_hz} Hz: {error}"));
             }
-            let before = port.figures().wedges;
-            let tally = validate::step(&mut part, port, &mut now_us, validate::ROUNDS);
-            let wedges = port.figures().wedges - before;
+            let before = bus.port.figures().wedges;
+            let tally = validate::step(&mut part, &mut bus, &mut now_us, validate::ROUNDS);
+            let wedges = bus.port.figures().wedges - before;
             let measured_hz = self.measure_clock(&mut part);
             ran.push(Step {
                 clock_hz,
@@ -253,10 +323,12 @@ impl TestBus {
     /// round, then the port made again (the receiver's teardown resets the pad); None when nothing usable came.
     fn measure_clock(&mut self, part: &mut Part) -> Option<u32> {
         let speed_hz = self.port.as_ref().map(|(port, _)| port.figures().speed_hz)?;
+        let armed = self.armed;
         let levels = {
             let (port, _) = self.port.as_mut()?;
+            let mut bus = Guarded { port, armed };
             crate::pins::receive_around(i32::from(SCL), SCL_OUT_SIGNAL, CLOCK_WAIT_MS, || {
-                validate::step(part, port, &mut now_us, 1);
+                validate::step(part, &mut bus, &mut now_us, 1);
             })
         };
         if let Some((port, _)) = self.port.take() {
@@ -272,21 +344,26 @@ impl TestBus {
     ///
     /// Errors: the port could not be made.
     pub fn live_parts(&mut self, targets: &[(&'static str, u8)]) -> Result<Vec<Part>, String> {
-        let port = self.port()?;
+        let mut bus = self.guarded()?;
         let mut delay = Delay::new_default();
         Ok(targets
             .iter()
             .filter_map(|(name, address)| Part::new(name, *address))
-            .filter_map(|mut part| part.setup(port, &mut delay).is_ok().then_some(part))
+            .filter_map(|mut part| part.setup(&mut bus, &mut delay).is_ok().then_some(part))
             .collect())
     }
 
     /// One live read of each part: their lines, one after the other.
     ///
-    /// Errors: the port could not be made.
+    /// Errors: a release since the action began, or the port could not be made.
     pub fn live(&mut self, parts: &mut [Part]) -> Result<Vec<String>, String> {
-        let port = self.port()?;
-        Ok(parts.iter_mut().flat_map(|part| part.live(port, now_us())).collect())
+        let mut bus = self.guarded()?;
+        let lines = parts
+            .iter_mut()
+            .flat_map(|part| part.live(&mut bus, now_us()))
+            .collect();
+        self.armed()?;
+        Ok(lines)
     }
 
     /// The probe: the lines, two scans, each address that answered both identified.
@@ -315,12 +392,12 @@ impl TestBus {
             .collect();
         report.ghosts.sort_unstable();
         report.ghosts.dedup();
-        let port = self.port()?;
+        let mut bus = self.guarded()?;
         let mut delay = Delay::new_default();
         report.identities = report
             .found
             .iter()
-            .map(|address| identify(port, &mut delay, *address))
+            .map(|address| identify(&mut bus, &mut delay, *address))
             .collect();
         Ok(report)
     }

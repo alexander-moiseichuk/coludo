@@ -205,12 +205,15 @@ impl Menu {
         self.action_request.take()
     }
 
-    /// An action's result: its page, from wherever the menu was.
+    /// An action's result: its page, when the menu is where the action left it (its result page, or the actions after a
+    /// hold); a late result never covers an ALERT or a checklist put up meanwhile (the text is kept, unshown).
     pub fn result(&mut self, title: String, lines: Vec<String>) {
         self.result = (title, lines);
         self.result_page = 0;
         self.live_offer = false;
-        self.page = Page::Result;
+        if matches!(self.page, Page::Result | Page::Actions) {
+            self.page = Page::Result;
+        }
     }
 
     /// The result just shown offers the live view: a push opens it.
@@ -807,6 +810,35 @@ mod tests {
         menu.result("i2c probe".into(), vec!["0x6a".into()]);
         menu.handle(Event::Select);
         assert_eq!((menu.page(), menu.take_action()), (Page::Actions, None));
+    }
+
+    #[test]
+    fn a_late_result_never_covers_an_alert_or_a_checklist() {
+        let mut menu = after(&[
+            Event::Next,
+            Event::Select,
+            Event::Select,
+            Event::Select,
+            Event::Next,
+            Event::Next,
+        ]);
+        menu.handle(Event::Select);
+        assert_eq!(menu.take_action(), Some(Action::Validate));
+        menu.alert(150);
+        menu.result("i2c validate".into(), vec!["pass".into()]);
+        assert_eq!(menu.page(), Page::Alert, "the unplug warning stays");
+        menu.handle(Event::Select);
+        assert_eq!(
+            menu.page(),
+            Page::Wiring,
+            "a push after the alert opens the checklist afresh"
+        );
+        menu.result("i2c validate".into(), vec!["pass".into()]);
+        assert_eq!(menu.page(), Page::Wiring);
+        // NEGATIVE: a result after a hold back to the actions is shown
+        menu.handle(Event::Select);
+        menu.result("i2c probe".into(), vec!["0x6a".into()]);
+        assert_eq!(menu.page(), Page::Result);
     }
 
     #[test]

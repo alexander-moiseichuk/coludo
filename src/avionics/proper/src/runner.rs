@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use proper_ui::menu::{Action, Page};
+use proper_ui::wiring::Bus;
 
 use crate::i2c_commands;
 use crate::state::{Shared, lock};
@@ -62,24 +63,36 @@ fn locked(test_bus: &Mutex<TestBus>) -> std::sync::MutexGuard<'_, TestBus> {
 
 /// Runs one action (the I2C probe, the straps, validate, tune, the live view); its result page after.
 fn run(shared: &Shared, test_bus: &Mutex<TestBus>, action: Action) {
+    // every action is the test I2C bus's: one queued before a bus change does not run on the new bus's wires
+    if lock(shared).menu.bus() != Bus::I2c {
+        let lines = vec!["the bus left i2c:".into(), "nothing ran".into()];
+        return lock(shared).menu.result("i2c".into(), lines);
+    }
+    locked(test_bus).begin();
     match action {
         Action::Probe => {
             let probed = locked(test_bus).probe();
-            let mut state = lock(shared);
             let lines = match probed {
-                Ok(report) => i2c_commands::report(&mut state, &report),
+                Ok(report) => {
+                    let lines = i2c_commands::report(&mut lock(shared), &report);
+                    i2c_commands::say_all(&report.result_lines());
+                    lines
+                }
                 Err(why) => vec!["the probe failed:".into(), why],
             };
-            state.menu.result("i2c probe".into(), lines);
+            lock(shared).menu.result("i2c probe".into(), lines);
         }
         Action::Straps => {
             let scanned = locked(test_bus).straps();
-            let mut state = lock(shared);
             let lines = match scanned {
-                Ok((low, high)) => i2c_commands::straps(&mut state, &low, &high).0,
+                Ok((low, high)) => {
+                    let (lines, verdict) = i2c_commands::straps(&mut lock(shared), &low, &high);
+                    crate::console::say(&i2c_commands::straps_line(&verdict));
+                    lines
+                }
                 Err(why) => vec!["the straps failed:".into(), why],
             };
-            state.menu.result("i2c straps".into(), lines);
+            lock(shared).menu.result("i2c straps".into(), lines);
         }
         Action::Validate => {
             let validated = i2c_commands::validate_parts(shared, test_bus, None, None);

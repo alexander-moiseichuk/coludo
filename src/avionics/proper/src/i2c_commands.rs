@@ -129,6 +129,13 @@ fn test_bus(bus: &Mutex<TestBus>) -> MutexGuard<'_, TestBus> {
     bus.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// A command begins on the test bus ([`TestBus::begin`]): refused unless the bus is `i2c`.
+fn begin(shared: &Shared, bus: &Mutex<TestBus>) -> Result<(), String> {
+    on_i2c(shared)?;
+    test_bus(bus).begin();
+    Ok(())
+}
+
 /// Refused unless the bus is `i2c`.
 fn on_i2c(shared: &Shared) -> Result<(), String> {
     if lock(shared).menu.bus() == Bus::I2c {
@@ -155,8 +162,8 @@ fn hex_list(addresses: &[u8]) -> String {
     if list.is_empty() { "none".into() } else { list.join(",") }
 }
 
-/// A probe's report carried into the state: the checklist proven or refuted (when it is the I2C one), the result
-/// lines printed; the result page's lines.
+/// A probe's report carried into the state: the checklist proven or refuted (when it is the I2C one); the result
+/// page's lines. The caller prints `report.result_lines()` once the state is unlocked ([`say_all`]).
 pub fn report(state: &mut State, report: &Report) -> Vec<String> {
     if state.menu.checklist().bus() == Bus::I2c {
         for (wire, proof) in report.proofs() {
@@ -166,14 +173,18 @@ pub fn report(state: &mut State, report: &Report) -> Vec<String> {
             }
         }
     }
-    for line in report.result_lines() {
-        crate::console::say(&line);
-    }
     report.lines()
 }
 
-/// The straps' verdict carried into the state: wire 6 proven or refuted on the I2C checklist, the result line
-/// printed; the result page's lines and the verdict.
+/// Lines printed on the console: never under the state's lock (a host not reading holds each write 200 ms).
+pub fn say_all(lines: &[String]) {
+    for line in lines {
+        crate::console::say(line);
+    }
+}
+
+/// The straps' verdict carried into the state: wire 6 proven or refuted on the I2C checklist; the result page's lines
+/// and the verdict (its result line: [`straps_line`], printed once the state is unlocked).
 pub fn straps(state: &mut State, low: &[u8], high: &[u8]) -> (Vec<String>, Result<String, String>) {
     let (lines, verdict) = strap_report(low, high);
     if state.menu.checklist().bus() == Bus::I2c {
@@ -182,12 +193,15 @@ pub fn straps(state: &mut State, low: &[u8], high: &[u8]) -> (Vec<String>, Resul
             Err(hint) => state.menu.checklist_mut().refute(6, hint.clone()),
         }
     }
-    let (outcome, reason) = match &verdict {
-        Ok(evidence) => ("pass", evidence),
-        Err(hint) => ("reject", hint),
-    };
-    crate::console::say(&format!("result;straps;i2c;;;{outcome};{reason}"));
     (lines, verdict)
+}
+
+/// The straps' result line.
+pub fn straps_line(verdict: &Result<String, String>) -> String {
+    match verdict {
+        Ok(evidence) => format!("result;straps;i2c;;;pass;{evidence}"),
+        Err(hint) => format!("result;straps;i2c;;;reject;{hint}"),
+    }
 }
 
 /// The parts validate and tune run on: `part` (at `address`, or its driver's default) when named, else every part the
@@ -211,6 +225,7 @@ pub fn targets(
     }
     let found = test_bus(bus).probe()?;
     report(&mut lock(shared), &found);
+    say_all(&found.result_lines());
     let targets: Vec<(&'static str, u8)> = found
         .identities
         .iter()
@@ -392,7 +407,7 @@ pub fn register(shared: &Shared, bus: &Arc<Mutex<TestBus>>) {
         "one scan of the test bus: every address that answered",
         &[],
         Box::new(move |_| {
-            let outcome = on_i2c(&state)
+            let outcome = begin(&state, &port)
                 .and_then(|()| test_bus(&port).scan())
                 .map(|found| vec![("found", hex_list(&found))]);
             answer(&["scan"], outcome)
@@ -404,11 +419,12 @@ pub fn register(shared: &Shared, bus: &Arc<Mutex<TestBus>>) {
         "the lines, two scans and each address identified; the checklist proven; result lines printed",
         &[],
         Box::new(move |_| {
-            let found = match on_i2c(&state).and_then(|()| test_bus(&port).probe()) {
+            let found = match begin(&state, &port).and_then(|()| test_bus(&port).probe()) {
                 Ok(found) => found,
                 Err(why) => return cc_protocol::build("err", &["refused", &why], &[]),
             };
             report(&mut lock(&state), &found);
+            say_all(&found.result_lines());
             let mut figures: Vec<(String, String)> = vec![
                 ("sda".into(), if found.sda_high { "high" } else { "low" }.into()),
                 ("scl".into(), if found.scl_high { "high" } else { "low" }.into()),
@@ -450,7 +466,7 @@ fn speed(state: Shared, port: Arc<Mutex<TestBus>>) -> Command {
         SPEED,
         Box::new(move |arguments: &Arguments| {
             let hz = arguments.integer("hz") as u32;
-            let outcome = on_i2c(&state)
+            let outcome = begin(&state, &port)
                 .and_then(|()| test_bus(&port).speed(hz))
                 .map(|()| vec![("hz", hz.to_string())]);
             answer(&["i2c", "speed"], outcome)
@@ -466,7 +482,7 @@ fn write(state: Shared, port: Arc<Mutex<TestBus>>) -> Command {
         WRITE,
         Box::new(move |arguments: &Arguments| {
             let (address, bytes) = (arguments.hex("address")[0], arguments.hex("bytes"));
-            let outcome = on_i2c(&state).and_then(|()| {
+            let outcome = begin(&state, &port).and_then(|()| {
                 let mut bus = test_bus(&port);
                 embedded_hal::i2c::I2c::write(bus.port()?, address, &bytes)
                     .map_err(|error| format!("0x{address:02x}: {error}"))?;
@@ -494,7 +510,7 @@ fn read(state: Shared, port: Arc<Mutex<TestBus>>) -> Command {
                 return cc_protocol::build("err", &["badargs", why], &[]);
             }
             let mut bytes = vec![0u8; arguments.integer("count") as usize];
-            let outcome = on_i2c(&state).and_then(|()| {
+            let outcome = begin(&state, &port).and_then(|()| {
                 let mut bus = test_bus(&port);
                 let port = bus.port()?;
                 let read = if register.is_empty() {
@@ -529,7 +545,7 @@ fn general_call(state: Shared, port: Arc<Mutex<TestBus>>) -> Command {
         "the general call's software reset (00 06): every part that honours it resets",
         &[],
         Box::new(move |_| {
-            let outcome = on_i2c(&state).and_then(|()| {
+            let outcome = begin(&state, &port).and_then(|()| {
                 let mut bus = test_bus(&port);
                 bus.port()?
                     .general_call_reset()
@@ -553,7 +569,7 @@ fn strap(state: Shared, port: Arc<Mutex<TestBus>>) -> Command {
                 "high" => Some(true),
                 _ => None,
             };
-            let outcome = on_i2c(&state)
+            let outcome = begin(&state, &port)
                 .and_then(|()| test_bus(&port).strap(level))
                 .map(|()| vec![("sdo", arguments.text("sdo").to_string())]);
             answer(&["i2c", "strap"], outcome)
@@ -569,7 +585,7 @@ fn validate(state: Shared, port: Arc<Mutex<TestBus>>) -> Command {
         TARGET,
         Box::new(move |arguments: &Arguments| {
             let (part, address) = target(arguments);
-            let outcome = on_i2c(&state)
+            let outcome = begin(&state, &port)
                 .and_then(|()| validate_parts(&state, &port, part.as_deref(), address))
                 .map(|(_, figures)| figures);
             answer_owned(&["validate"], outcome)
@@ -586,7 +602,7 @@ fn tune(state: Shared, port: Arc<Mutex<TestBus>>) -> Command {
         Box::new(move |arguments: &Arguments| {
             let (part, address) = target(arguments);
             let range = (arguments.integer("low") as u32, arguments.integer("high") as u32);
-            let outcome = on_i2c(&state)
+            let outcome = begin(&state, &port)
                 .and_then(|()| tune_parts(&state, &port, part.as_deref(), address, range))
                 .map(|(_, figures)| figures);
             answer_owned(&["tune"], outcome)
@@ -611,7 +627,7 @@ fn watch(state: Shared, port: Arc<Mutex<TestBus>>) -> Command {
             let register = arguments.hex("bytes");
             let (count, reads) = (arguments.integer("count") as usize, arguments.integer("reads"));
             let period_us = arguments.integer("period_us") as u32;
-            let watched = on_i2c(&state).and_then(|()| {
+            let watched = begin(&state, &port).and_then(|()| {
                 let mut bus = test_bus(&port);
                 let port = bus.port()?;
                 let (mut last, mut changes, mut errors) = (None::<Vec<u8>>, Vec::new(), 0u32);
@@ -677,12 +693,13 @@ fn strap_test(state: Shared, port: Arc<Mutex<TestBus>>) -> Command {
         "wire 6 (SDO) driven low then high, two scans at each, then floating; wire 6 proven by a pair's two addresses",
         &[],
         Box::new(move |_| {
-            let scanned = match on_i2c(&state).and_then(|()| test_bus(&port).straps()) {
+            let scanned = match begin(&state, &port).and_then(|()| test_bus(&port).straps()) {
                 Ok(scanned) => scanned,
                 Err(why) => return cc_protocol::build("err", &["refused", &why], &[]),
             };
             let (low, high) = scanned;
             let (_, verdict) = straps(&mut lock(&state), &low, &high);
+            crate::console::say(&straps_line(&verdict));
             let (outcome, reason) = match verdict {
                 Ok(evidence) => ("pass", evidence),
                 Err(hint) => ("reject", hint),

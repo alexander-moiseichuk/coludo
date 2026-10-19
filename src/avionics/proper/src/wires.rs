@@ -25,6 +25,13 @@ pub fn release() {
     RELEASES.fetch_add(1, Ordering::AcqRel);
 }
 
+/// Every wire floating and the pin layer told to tidy its peripherals: an ALERT, a bus change. An action running on
+/// the test bus stops at its next transfer ([`crate::test_bus::TestBus::begin`]).
+pub fn release_all() {
+    release();
+    crate::pins::request_release();
+}
+
 /// The wires' GPIOs, wire 4 first.
 pub const GPIOS: [i32; 6] = [18, 20, 19, 17, 0, 1];
 

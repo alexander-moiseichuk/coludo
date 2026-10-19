@@ -26,7 +26,7 @@ use proper_ui::wiring::Bus;
 use crate::instrument::Device;
 use crate::senses::Senses;
 use crate::state::{RECENT, Shared, lock};
-use crate::{alert, now_ms, pins, wires};
+use crate::{alert, now_ms, wires};
 
 /// The thread's period: one INA226 conversion.
 const PERIOD: Duration = Duration::from_millis(9);
@@ -158,7 +158,7 @@ fn run(monitor: &mut Monitor, senses: &Mutex<Senses>, shared: &Shared) -> ! {
             if last_bus != Some(bus) {
                 state.power.limit_ma = None; // `power limit` is for the bus it was given on
                 if last_bus.is_some() {
-                    release();
+                    wires::release_all();
                 }
                 last_bus = Some(bus);
             }
@@ -185,7 +185,7 @@ fn run(monitor: &mut Monitor, senses: &Mutex<Senses>, shared: &Shared) -> ! {
             if now_falls != falls {
                 falls = now_falls;
                 state.power.alerts += 1;
-                release();
+                wires::release_all();
                 let limit = state.power.limit_ma(bus);
                 state.menu.alert(limit);
                 log::warn!("alert :: the part passed {limit} mA: every wire floats");
@@ -195,10 +195,4 @@ fn run(monitor: &mut Monitor, senses: &Mutex<Senses>, shared: &Shared) -> ! {
         monitor.arm(raw_limit);
         std::thread::sleep(PERIOD);
     }
-}
-
-/// Every wire floating at the pad now, and the pin layer told to tidy its peripherals.
-fn release() {
-    wires::release();
-    pins::request_release();
 }

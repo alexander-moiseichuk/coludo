@@ -259,6 +259,7 @@ fn run(
 ) -> ! {
     let mut screen = Screen::new();
     let mut events = Vec::new();
+    let mut bus = lock(shared).menu.bus();
     let (mut next_refresh, mut next_retry) = (now_ms(), now_ms());
     loop {
         let now = now_ms();
@@ -278,6 +279,11 @@ fn run(
                 state.menu.handle(*event);
             }
             answer_request(&mut state, settings);
+            // a bus change (the knob, `bus`, `ui press`) lets go of the old bus's wires, as an ALERT does
+            if state.menu.bus() != bus {
+                bus = state.menu.bus();
+                wires::release_all();
+            }
             let action = state.menu.take_action();
             compose(&mut screen, &state);
             drop(state);
