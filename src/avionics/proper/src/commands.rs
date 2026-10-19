@@ -6,6 +6,8 @@
 //! - `status`: the bus, the page, the part's current and supply, USB or the cell and its volts, the last verdict;
 //! - `bus auto|i2c|spi|uart|servo|pins`: that bus's wiring checklist, fresh;
 //! - `wiring [part=any]`: the checklist with its states, as JSON; `wiring confirm` stands for the push;
+//! - `ui`: the screen's text, as the display draws it (each line cut to its width), as JSON; `ui press key=` stands
+//!   for a turn, a push or a hold, through the menu the knob drives;
 //! - `cable`: the cable's colours; `cable colour wire=<n> name=<text>` names one, kept in NVS;
 //! - `power`: the part's figures; `power watch` one figures line per period; `power limit ma=` the ALERT's limit;
 //!   `power zero` the INA226's offset (J1 empty); `power trim` a divider's trim from a meter (`vbus_mv=`, `cell_mv=`)
@@ -16,8 +18,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use gcl::{Arguments, Command, Gate, Kind, Parameter, Reach};
+use proper_ui::input::Event;
 use proper_ui::menu::{PARTS, Page};
 use proper_ui::power::{PPM, RESOLVED_UA, current_trim, voltage_trim};
+use proper_ui::screen::COLUMNS;
 use proper_ui::settings::Item;
 use proper_ui::wiring::{Bus, state_text};
 use serde_json::json;
@@ -171,6 +175,8 @@ pub fn register(shared: &Shared, settings: &Arc<Mutex<Settings>>) {
         status(shared.clone()),
         wiring(shared.clone()),
         wiring_confirm(shared.clone()),
+        ui(shared.clone()),
+        ui_press(shared.clone()),
         cable(shared.clone()),
         cable_colour(shared.clone(), settings.clone()),
         power(shared.clone()),
@@ -254,6 +260,62 @@ fn wiring(shared: Shared) -> Command {
                               "confirmed": checklist.confirmed(), "all_proven": checklist.all_proven(),
                               "wires": wires});
             cc_protocol::build("ok", &[&body.to_string()], &[])
+        }),
+    )
+}
+
+/// `ui press`'s parameter.
+const PRESS: &[Parameter] = &[Parameter {
+    name: "key",
+    kind: Kind::Choice(&["next", "previous", "select", "back"]),
+    default: None,
+    about: "next and previous are the knob's turns, select its push, back its hold",
+}];
+
+/// A screen line as the display draws it: cut to its width.
+fn drawn(line: &str) -> String {
+    line.chars().take(COLUMNS).collect()
+}
+
+/// `ui`.
+fn ui(shared: Shared) -> Command {
+    command(
+        "ui",
+        "the screen's text as the display draws it: status, title, body (and the selected line), hints",
+        &[],
+        Box::new(move |_| {
+            let state = lock(&shared);
+            let text = crate::screen_text(&state);
+            let body: Vec<String> = text.body.iter().map(|line| drawn(line)).collect();
+            let screen = json!({"page": page_name(state.menu.page()), "status": drawn(&text.status),
+                                "title": drawn(&text.title), "body": body, "selected": text.selected,
+                                "hints": drawn(text.hints)});
+            cc_protocol::build("ok", &[&screen.to_string()], &[])
+        }),
+    )
+}
+
+/// `ui press key=`.
+fn ui_press(shared: Shared) -> Command {
+    command(
+        "ui press",
+        "a turn (next, previous), a push (select) or a hold (back), as the knob gives it to the menu",
+        PRESS,
+        Box::new(move |arguments: &Arguments| {
+            let event = match arguments.text("key") {
+                "next" => Event::Next,
+                "previous" => Event::Previous,
+                "select" => Event::Select,
+                _ => Event::Back,
+            };
+            let mut state = lock(&shared);
+            state.menu.handle(event);
+            let page = page_name(state.menu.page());
+            cc_protocol::build(
+                "ok",
+                &["ui", "press"],
+                &[("key", arguments.text("key")), ("page", page)],
+            )
         }),
     )
 }

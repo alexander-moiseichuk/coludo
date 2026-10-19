@@ -402,6 +402,8 @@ Three layers, from the action down to one pin. The display shows what runs, whic
 | `cable colour wire=<n> name=<text>` | the colour of a J1 wire, kept in NVS for the checklist; `cable` lists them |
 | `results` | the results kept on proper (the last 32), newest first, as result lines |
 | `trace on\|off` | log every bus transaction, in the shape `drivers::mock::MockBus` replays |
+| `ui` | the screen's text as the display draws it (status, title, body and its selected line, hints), as JSON |
+| `ui press key=next\|previous\|select\|back` | a turn, a push or a hold, through the menu the knob drives: the menu is tested with no hand on it |
 
 `validate` runs its steps in order; each step is also a command of its own, to repeat or debug one:
 `identify`, `setup`, `read count=<n>` (the driver's reads with its verdict counters), `selftest`, `cycle` (asks for an

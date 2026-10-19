@@ -97,32 +97,57 @@ fn due(now: u32, deadline: u32) -> bool {
     now.wrapping_sub(deadline) as i32 >= 0
 }
 
-/// The screen for the state: the status line, the page's title and body (the power page's trace over its blank
-/// lines), and the hints at the bottom.
-fn compose(screen: &mut Screen, state: &State) {
-    screen.clear();
+/// The screen's text for the state: what the display draws, and what `ui` prints.
+pub(crate) struct Text {
+    /// The status line on top.
+    pub status: String,
+    /// The page's title.
+    pub title: String,
+    /// The page's body lines (the power page's first [`TRACE_LINES`] are the trace's, blank here).
+    pub body: Vec<String>,
+    /// The body line shown selected, if any.
+    pub selected: Option<usize>,
+    /// What a turn, a push and a hold do: the bottom line.
+    pub hints: &'static str,
+}
+
+/// The screen's text for the state: the status line, the page's title and body, the hints.
+pub(crate) fn screen_text(state: &State) -> Text {
     let power = &state.power;
     let bus = state.menu.bus();
     let cell = if power.on_usb() { None } else { power.cell_mv() };
-    screen.line(0, &status_line(bus, power.part_ua(), power.part_mv(bus), cell));
     let figures = if state.menu.page() == Page::Power {
         page_lines(&power.meter, power.part_mv(bus), power.limit_ma(bus), power.alerts)
     } else {
         Vec::new()
     };
-    let (title, lines, selected) = state.menu.body(&state.colours, &figures);
-    screen.line(1, &title);
-    for (index, text) in lines.iter().enumerate() {
-        if selected == Some(index) {
-            screen.highlight(BODY_TOP + index, text);
+    let (title, body, selected) = state.menu.body(&state.colours, &figures);
+    Text {
+        status: status_line(bus, power.part_ua(), power.part_mv(bus), cell),
+        title,
+        body,
+        selected,
+        hints: state.menu.hints(),
+    }
+}
+
+/// The screen for the state: its text ([`screen_text`]), the power page's trace over its blank lines.
+fn compose(screen: &mut Screen, state: &State) {
+    screen.clear();
+    let text = screen_text(state);
+    screen.line(0, &text.status);
+    screen.line(1, &text.title);
+    for (index, line) in text.body.iter().enumerate() {
+        if text.selected == Some(index) {
+            screen.highlight(BODY_TOP + index, line);
         } else {
-            screen.line(BODY_TOP + index, text);
+            screen.line(BODY_TOP + index, line);
         }
     }
     if state.menu.page() == Page::Power {
-        screen.bars(BODY_TOP, TRACE_LINES, power.meter.trace().columns());
+        screen.bars(BODY_TOP, TRACE_LINES, state.power.meter.trace().columns());
     }
-    screen.line(LINES - 1, state.menu.hints());
+    screen.line(LINES - 1, text.hints);
 }
 
 /// The display: its device and panel, set up again while it does not answer.
