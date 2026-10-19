@@ -2,16 +2,17 @@
 # Coludo project, copyright under MIT license, Alexander Moiseichuk
 #
 # Flash the nose logger onto the ESP32-C6 SuperMini: the bootloader esp-idf-sys built for THIS sdkconfig (4 MB flash),
-# partitions.csv's table, and the app in the factory slot. esptool, not espflash: espflash's transfers failed on this
-# board. Through a USB hub a long transfer to the C6's own USB corrupts (2026-10-18, the logger behind the bench hub:
-# "the chip stopped responding" every time), so when the one write fails the app goes again in verified 16 KB
-# pieces, each retried, and the whole flash is verified by digest at the end.
+# partitions.csv's table (PARTITIONS names another: proper/flash.sh), and the app in the factory slot. esptool, not
+# espflash: espflash's transfers failed on this board. Through a USB hub a long transfer to the C6's own USB corrupts
+# (2026-10-18, the logger behind the bench hub: "the chip stopped responding" every time), so when the one write fails
+# the app goes again in verified 16 KB pieces, each retried, and the whole flash is verified by digest at the end.
 # PORT names the serial port: find the C6 by its USB serial in /sys/class/tty/ttyACM*/device/../serial, never by
 # probing every port with esptool (its connect resets any ESP32 it reaches).
 set -euo pipefail
 elf=${1:?usage: PORT=/dev/ttyACMn flash.sh <elf>}
 port=${PORT:?PORT=/dev/ttyACMn: the C6, by its USB serial}
 here=$(cd "$(dirname "$0")" && pwd)
+partitions=${PARTITIONS:-$here/partitions.csv}
 build=$(dirname "$elf")
 idf_build=$(find "$build/build" -path '*esp-idf-sys*/out/build/bootloader/bootloader.bin' -printf '%T@ %p\n' |
     sort -n | tail -1 | cut -d' ' -f2 | xargs -r dirname | xargs -r dirname)
@@ -21,8 +22,8 @@ idf_path=${idf_path:-$HOME/.espressif/esp-idf/v5.5.5}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 esptool --chip esp32c6 elf2image --flash-size 4MB -o "$work/app.bin" "$elf" >/dev/null
-python3 "$idf_path/components/partition_table/gen_esp32part.py" -q "$here/partitions.csv" "$work/partitions.bin"
-factory=$(awk -F, '$1 ~ /^factory/ {gsub(/ /, "", $4); print $4}' "$here/partitions.csv")
+python3 "$idf_path/components/partition_table/gen_esp32part.py" -q "$partitions" "$work/partitions.bin"
+factory=$(awk -F, '$1 ~ /^factory/ {gsub(/ /, "", $4); print $4}' "$partitions")
 # every esptool call under a timeout: behind the hub a call can also hang for good (seen after "Running stub
 # flasher"), not only fail; a direct port writes the whole image in ~20 s
 if ! timeout 180 esptool --chip esp32c6 --port "$port" write-flash --flash-size 4MB \

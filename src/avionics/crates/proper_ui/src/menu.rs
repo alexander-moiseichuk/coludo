@@ -1,0 +1,366 @@
+//! Coludo project, copyright under MIT license, Alexander Moiseichuk
+//!
+//! proper's menu (doc/specs/proper.md "User interface"): Bus -> Part -> the wiring checklist -> Action. A turn picks
+//! the next or the previous item, a push selects, a hold goes back. The console's `bus` jumps straight to a bus's
+//! checklist (the display follows the console).
+//!
+//! The screen is 16 lines: the top one is the status (the bus, the part's current and supply, the cell when there is
+//! no USB), then the page's title, its body, and at the bottom what a turn, a push and a hold do. The actions and the
+//! known parts arrive with their milestones (P2..P10); until then an action says which milestone brings it.
+
+use crate::input::Event;
+use crate::screen::LINES;
+use crate::wiring::{Bus, Checklist, Colours, milliamps, volts};
+
+/// The actions, in the menu's order, with the milestone that brings each.
+pub const ACTIONS: [(&str, &str); 5] = [
+    ("probe", "P4..P8"),
+    ("validate", "P5..P8"),
+    ("tune", "P9"),
+    ("power", "P2"),
+    ("scripts", "P10"),
+];
+
+/// The parts a bus offers: `any` until the part tables arrive (P4).
+pub const PARTS: [&str; 1] = ["any"];
+
+/// Where the menu is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Page {
+    /// The bus list.
+    Buses,
+    /// The part list of the chosen bus.
+    Parts,
+    /// The wiring checklist.
+    Wiring,
+    /// The action list.
+    Actions,
+    /// An action this firmware does not have yet.
+    NotYet,
+}
+
+/// The body lines a page has under its title: the screen less the status, title and hint lines.
+const BODY: usize = LINES - 3;
+
+/// The menu's state.
+pub struct Menu {
+    /// The page shown.
+    page: Page,
+    /// The chosen bus, an index into [`Bus::ALL`].
+    bus: usize,
+    /// The chosen part, an index into [`PARTS`].
+    part: usize,
+    /// The chosen action, an index into [`ACTIONS`].
+    action: usize,
+    /// The chosen bus's checklist.
+    checklist: Checklist,
+}
+
+impl Default for Menu {
+    fn default() -> Menu {
+        Menu::new()
+    }
+}
+
+impl Menu {
+    /// The bus list, AUTO first.
+    pub fn new() -> Menu {
+        Menu {
+            page: Page::Buses,
+            bus: 0,
+            part: 0,
+            action: 0,
+            checklist: Checklist::new(Bus::ALL[0]),
+        }
+    }
+
+    /// The page shown.
+    pub fn page(&self) -> Page {
+        self.page
+    }
+
+    /// The chosen bus.
+    pub fn bus(&self) -> Bus {
+        Bus::ALL[self.bus]
+    }
+
+    /// The chosen bus's checklist.
+    pub fn checklist(&self) -> &Checklist {
+        &self.checklist
+    }
+
+    /// The checklist, to hand it readings or the console's confirm.
+    pub fn checklist_mut(&mut self) -> &mut Checklist {
+        &mut self.checklist
+    }
+
+    /// The console's `bus`: that bus's checklist, fresh.
+    pub fn choose_bus(&mut self, bus: Bus) {
+        self.bus = Bus::ALL.iter().position(|known| *known == bus).unwrap_or(0);
+        self.part = 0;
+        self.open_checklist();
+    }
+
+    /// The wiring checklist's push (the console's `wiring confirm` too): the list confirmed, the actions next.
+    pub fn confirm_wiring(&mut self) {
+        self.checklist.confirm();
+        self.page = Page::Actions;
+        self.action = 0;
+    }
+
+    /// One event from the controls.
+    pub fn handle(&mut self, event: Event) {
+        match (self.page, event) {
+            (Page::Buses, Event::Next | Event::Previous) => self.bus = step(self.bus, Bus::ALL.len(), event),
+            (Page::Buses, Event::Select) => {
+                self.part = 0;
+                self.page = Page::Parts;
+            }
+            (Page::Buses, Event::Back) => {}
+            (Page::Parts, Event::Next | Event::Previous) => self.part = step(self.part, PARTS.len(), event),
+            (Page::Parts, Event::Select) => self.open_checklist(),
+            (Page::Parts, Event::Back) => self.page = Page::Buses,
+            (Page::Wiring, Event::Select) => self.confirm_wiring(),
+            (Page::Wiring, Event::Back) => self.page = Page::Parts,
+            (Page::Wiring, Event::Next | Event::Previous) => {}
+            (Page::Actions, Event::Next | Event::Previous) => self.action = step(self.action, ACTIONS.len(), event),
+            (Page::Actions, Event::Select) => self.page = Page::NotYet,
+            // back to a fresh list: the part may have been replugged meanwhile
+            (Page::Actions, Event::Back) => self.open_checklist(),
+            (Page::NotYet, Event::Select | Event::Back) => self.page = Page::Actions,
+            (Page::NotYet, Event::Next | Event::Previous) => {}
+        }
+    }
+
+    /// The chosen bus's checklist, fresh.
+    fn open_checklist(&mut self) {
+        self.checklist = Checklist::new(self.bus());
+        self.page = Page::Wiring;
+    }
+
+    /// The page's title, body lines (at most [`LINES`] - 3) and the body line shown selected, if any.
+    pub fn body(&self, colours: &Colours) -> (String, Vec<String>, Option<usize>) {
+        let bus = self.bus().label();
+        match self.page {
+            Page::Buses => (
+                "bus".into(),
+                Bus::ALL.iter().map(|bus| bus.label().to_string()).collect(),
+                Some(self.bus),
+            ),
+            Page::Parts => (
+                format!("{bus} part"),
+                PARTS.iter().map(|part| part.to_string()).collect(),
+                Some(self.part),
+            ),
+            Page::Wiring => {
+                let mut lines = self.checklist.rows(colours);
+                lines.push(String::new());
+                lines.push(if self.checklist.all_proven() {
+                    "all proven: push=run".into()
+                } else {
+                    "push: confirm all".into()
+                });
+                lines.truncate(BODY);
+                (format!("{bus} wiring"), lines, None)
+            }
+            Page::Actions => (
+                format!("{bus} action"),
+                ACTIONS.iter().map(|(action, _)| action.to_string()).collect(),
+                Some(self.action),
+            ),
+            Page::NotYet => {
+                let (action, milestone) = ACTIONS[self.action];
+                (
+                    format!("{bus} {action}"),
+                    vec![
+                        "not in this firmware".into(),
+                        format!("yet: milestone {milestone}"),
+                        "(doc/specs/proper.md)".into(),
+                    ],
+                    None,
+                )
+            }
+        }
+    }
+
+    /// What a turn, a push and a hold do on this page: the screen's bottom line.
+    pub fn hints(&self) -> &'static str {
+        match self.page {
+            Page::Buses => "turn:pick push:select",
+            Page::Parts | Page::Actions => "turn:pick push:ok hold:bk",
+            Page::Wiring => "push:confirm hold:back",
+            Page::NotYet => "push/hold: back",
+        }
+    }
+}
+
+/// `index` moved one item by a turn, around the list.
+fn step(index: usize, count: usize, event: Event) -> usize {
+    match event {
+        Event::Next => (index + 1) % count,
+        Event::Previous => (index + count - 1) % count,
+        Event::Select | Event::Back => index,
+    }
+}
+
+/// The status line on top of every screen: the bus, the part's current, its supply's volts, and the cell when proper
+/// runs on it (no USB): `I2C  1.8mA 3.29V`, `SERVO 150mA 5.02V`, `I2C 0.12mA 3.29V B3.62V`. A reading not had yet
+/// shows as `--`.
+pub fn status_line(bus: Bus, current_ua: Option<i32>, supply_mv: Option<i32>, cell_mv: Option<i32>) -> String {
+    let current = current_ua.map_or("--".into(), milliamps);
+    let supply = supply_mv.map_or("--".into(), volts);
+    let mut line = format!("{:<5} {current} {supply}", bus.label());
+    if let Some(cell) = cell_mv {
+        line.push_str(&format!(" B{}", volts(cell)));
+    }
+    line
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::screen::COLUMNS;
+
+    /// The menu after these events.
+    fn after(events: &[Event]) -> Menu {
+        let mut menu = Menu::new();
+        for event in events {
+            menu.handle(*event);
+        }
+        menu
+    }
+
+    #[test]
+    fn turns_pick_a_bus_around_the_list() {
+        assert_eq!(after(&[]).bus(), Bus::Auto);
+        assert_eq!(after(&[Event::Next]).bus(), Bus::I2c);
+        assert_eq!(
+            after(&[Event::Previous]).bus(),
+            Bus::Pins,
+            "left of the first is the last"
+        );
+        assert_eq!(after(&[Event::Next; 6]).bus(), Bus::Auto, "around");
+    }
+
+    #[test]
+    fn select_goes_in_and_back_comes_out() {
+        let mut menu = after(&[Event::Next, Event::Select]);
+        assert_eq!(menu.page(), Page::Parts);
+        menu.handle(Event::Select);
+        assert_eq!(menu.page(), Page::Wiring);
+        assert_eq!(menu.checklist().bus(), Bus::I2c);
+        menu.handle(Event::Select);
+        assert_eq!(menu.page(), Page::Actions);
+        assert!(menu.checklist().confirmed(), "the push confirmed the list");
+        menu.handle(Event::Next);
+        menu.handle(Event::Select);
+        assert_eq!(menu.page(), Page::NotYet);
+        assert_eq!(menu.body(&Colours::default()).0, "I2C validate");
+        for page in [Page::Actions, Page::Wiring, Page::Parts, Page::Buses, Page::Buses] {
+            menu.handle(Event::Back);
+            assert_eq!(menu.page(), page);
+        }
+        assert_eq!(menu.bus(), Bus::I2c, "back keeps the bus chosen");
+    }
+
+    #[test]
+    fn back_from_the_actions_opens_a_fresh_checklist() {
+        let mut menu = after(&[Event::Select, Event::Select]);
+        menu.checklist_mut().observe(1000, 3300);
+        menu.handle(Event::Select);
+        assert!(menu.checklist().confirmed());
+        menu.handle(Event::Back);
+        assert_eq!(menu.page(), Page::Wiring);
+        assert!(
+            !menu.checklist().confirmed(),
+            "replugged meanwhile: everything is checked again"
+        );
+    }
+
+    #[test]
+    fn turns_on_the_checklist_and_the_note_change_nothing() {
+        // NEGATIVE: a turn must not confirm or leave a page that has no list to pick from
+        let mut menu = after(&[Event::Select, Event::Select]);
+        menu.handle(Event::Next);
+        menu.handle(Event::Previous);
+        assert_eq!(menu.page(), Page::Wiring);
+        assert!(!menu.checklist().confirmed());
+        menu.handle(Event::Select);
+        menu.handle(Event::Select);
+        menu.handle(Event::Next);
+        assert_eq!(menu.page(), Page::NotYet);
+    }
+
+    #[test]
+    fn the_console_s_bus_opens_its_checklist_from_anywhere() {
+        let mut menu = after(&[Event::Select, Event::Select, Event::Select]);
+        menu.choose_bus(Bus::Servo);
+        assert_eq!(menu.page(), Page::Wiring);
+        assert_eq!(menu.bus(), Bus::Servo);
+        assert_eq!(menu.checklist().bus(), Bus::Servo);
+        menu.handle(Event::Back);
+        menu.handle(Event::Back);
+        assert_eq!(menu.page(), Page::Buses);
+        assert_eq!(menu.body(&Colours::default()).2, Some(4), "SERVO stays highlighted");
+    }
+
+    #[test]
+    fn every_page_fits_the_screen() {
+        let mut menu = Menu::new();
+        let mut pages = Vec::new();
+        for events in [
+            &[][..],
+            &[Event::Select],
+            &[Event::Select],
+            &[Event::Select],
+            &[Event::Select],
+        ] {
+            for event in events {
+                menu.handle(*event);
+            }
+            pages.push(menu.page());
+            let (title, lines, selected) = menu.body(&Colours::default());
+            assert!(title.chars().count() <= COLUMNS, "{title}");
+            assert!(lines.len() <= LINES - 3, "{lines:?}");
+            assert!(lines.iter().all(|line| line.chars().count() <= COLUMNS), "{lines:?}");
+            assert!(selected.is_none_or(|index| index < lines.len()));
+            assert!(menu.hints().chars().count() <= COLUMNS, "{}", menu.hints());
+        }
+        assert_eq!(
+            pages,
+            [Page::Buses, Page::Parts, Page::Wiring, Page::Actions, Page::NotYet]
+        );
+        // the longest checklist (I2C, AUTO, PINS: 8 wires) with its footer
+        menu.choose_bus(Bus::Pins);
+        assert_eq!(menu.body(&Colours::default()).1.len(), 10);
+    }
+
+    #[test]
+    fn the_wiring_footer_says_whether_a_push_is_needed() {
+        let mut menu = Menu::new();
+        menu.choose_bus(Bus::Pins);
+        assert_eq!(
+            menu.body(&Colours::default()).1.last().map(String::as_str),
+            Some("push: confirm all")
+        );
+        menu.checklist_mut().observe(300, 3300);
+        assert_eq!(
+            menu.body(&Colours::default()).1.last().map(String::as_str),
+            Some("all proven: push=run")
+        );
+    }
+
+    #[test]
+    fn the_status_line_shows_the_bus_the_part_and_the_cell() {
+        assert_eq!(status_line(Bus::I2c, Some(1799), Some(3286), None), "I2C   1.8mA 3.29V");
+        assert_eq!(
+            status_line(Bus::Servo, Some(150_000), Some(5021), None),
+            "SERVO 150mA 5.02V"
+        );
+        let battery = status_line(Bus::Spi, Some(124), Some(3286), Some(3618));
+        assert_eq!(battery, "SPI   0.12mA 3.29V B3.62V");
+        assert!(battery.chars().count() <= COLUMNS);
+        // NEGATIVE: no reading yet is shown as such, never as 0
+        assert_eq!(status_line(Bus::Auto, None, None, None), "AUTO  -- --");
+    }
+}

@@ -586,6 +586,13 @@ OK, NAK, CRC, torn and mismatched answers per step: a statistic per step, not bu
 
 Each one is committed when it passes on the device.
 
+**P1 done 2026-10-19.** On the first board: the screen draws, the knob turns and pushes through the menu, `help`,
+`status`, `bus`, `wiring` and `cable` answer, the senses read the meter's 5.32 V and 3.62 V through the NVS trims the
+bring-up check wrote. The flight firmware's contract on the taster, before and after GCL moved to `crates/gcl`: 106
+pass, the same 2 FAIL (`sdtest`'s reply shape, older than the move), nothing changed. proper's first build took 31 s:
+it shares esp-idf-sys's output with the nose logger (one C6 build directory; their sdkconfig.defaults set the same
+options), so switching between the two never rebuilds ESP-IDF.
+
 | # | milestone | done when |
 |---|---|---|
 | P1 | skeleton: the build, the display, the encoder and BOOT menu, the wiring checklist for each bus (the supply proven by the INA226) and the cable's colours, the GCL console (`crates/gcl` shared with the firmware) | the menu turns, selects and goes back; `help` and `status` answer; the firmware's GCL cases still pass |
@@ -606,8 +613,6 @@ Each one is committed when it passes on the device.
   ran.
 - **GPIO0 and GPIO1 during start-up** (the 32 kHz oscillator powered briefly with no crystal): scope once.
 - **VL53L4CX and VL53L4CD** read the same model id; only their range separates them.
-- **Do the recorder's and proper's builds share esp-idf-sys's output** under the one target dir (each would rebuild
-  ESP-IDF after the other)? Measure on the first build.
 
 ## Not in scope
 

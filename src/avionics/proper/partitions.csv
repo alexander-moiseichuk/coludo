@@ -1,0 +1,10 @@
+# Coludo project, copyright under MIT license, Alexander Moiseichuk
+#
+# The XIAO ESP32-C6's 4 MB flash. `nvs` stays where MicroPython has it (0x9000, 24 KB): the dividers' trims the
+# bring-up check wrote there (tools/proper_bringup.py) carry over, and flash.sh never erases it. The app takes the
+# rest.
+#
+# Name,   Type, SubType, Offset,  Size
+nvs,      data, nvs,     0x9000,  0x6000
+phy_init, data, phy,     0xf000,  0x1000
+factory,  app,  factory, 0x10000, 0x3F0000

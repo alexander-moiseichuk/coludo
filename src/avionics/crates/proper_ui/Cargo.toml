@@ -1,0 +1,15 @@
+[package]
+name = "proper_ui"
+description = "proper's user interface, host-tested (doc/specs/proper.md): the SH1107 screen, the encoder and BOOT inputs, the wiring checklists, the menu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+embedded-hal.workspace = true
+# the 5 x 8 font and the drawing the screen implements; no_std, so the host tests run it as the board does
+embedded-graphics = "0.8"
+
+[dev-dependencies]
+drivers.workspace = true  # MockBus: the scripted I2C bus the SH1107's transactions are checked against

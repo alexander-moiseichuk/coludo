@@ -1,0 +1,26 @@
+[package]
+name = "proper"
+description = "proper, the part prober and tuner (doc/specs/proper.md): a Seeed XIAO ESP32-C6 with an SH1107, a KY-040, an INA226 and one test cable"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "proper"
+path = "src/main.rs"
+harness = false
+
+[dependencies]
+proper_ui.workspace = true  # the screen, the inputs, the wiring checklists and the menu, host-tested
+gcl.workspace = true  # the console's commands, the flight firmware's own language
+cc_protocol.workspace = true
+drivers.workspace = true  # the INA226 as the flight firmware runs it
+embedded-hal.workspace = true
+esp-idf-svc.workspace = true
+anyhow.workspace = true
+log.workspace = true
+serde_json.workspace = true
+
+[build-dependencies]
+embuild.workspace = true
