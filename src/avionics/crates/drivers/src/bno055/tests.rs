@@ -574,15 +574,25 @@ fn a_failed_or_unreadable_built_in_test_is_named() {
         bits: 0x0B,
     };
     assert_eq!(failed.failures(), ["bist failed", "gyroscope"]);
-    // a SYS_ERR already set before, or another code after, gives no verdict
+    // a SYS_ERR set before that the test left unchanged, or another code after, gives no verdict
     assert_eq!(
+        BuiltInTest {
+            baseline: 0x09,
+            error: 0x09,
+            bits: 0x0F
+        }
+        .failures(),
+        ["sys_err 09 before and after: no verdict"]
+    );
+    // MEASURED on the taster: a stale 9 before (the fusion running), the test's own 0 after: a pass
+    assert!(
         BuiltInTest {
             baseline: 0x09,
             error: 0,
             bits: 0x0F
         }
-        .failures(),
-        ["sys_err 09 before: no verdict"]
+        .failures()
+        .is_empty()
     );
     assert_eq!(
         BuiltInTest {

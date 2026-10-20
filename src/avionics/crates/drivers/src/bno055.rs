@@ -287,7 +287,7 @@ pub struct Bno055 {
 /// What the built-in self-test reported ([`Bno055::built_in_test`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BuiltInTest {
-    /// SYS_ERR before the test (0 when the part was healthy; anything else makes the verdict inconclusive).
+    /// SYS_ERR before the test: a set one the test leaves as it was makes the verdict inconclusive.
     pub baseline: u8,
     /// SYS_ERR after it: 0 passed, [`SELF_TEST_FAILED`] failed, anything else no verdict.
     pub error: u8,
@@ -296,10 +296,12 @@ pub struct BuiltInTest {
 }
 
 impl BuiltInTest {
-    /// What failed, in a few words; empty for a pass.
+    /// What failed, in a few words; empty for a pass. The test writes SYS_ERR itself: MEASURED on the taster, a 9
+    /// left over from a refused fusion the bring-up had long recovered (SYS_STATUS 5, fusing) read 0 after the test,
+    /// ST_RESULT 0x0F. So a set baseline is no verdict only when the test left it unchanged.
     pub fn failures(&self) -> Vec<String> {
-        if self.baseline != 0 {
-            return vec![format!("sys_err {:02x} before: no verdict", self.baseline)];
+        if self.baseline != 0 && self.error == self.baseline {
+            return vec![format!("sys_err {:02x} before and after: no verdict", self.baseline)];
         }
         let mut failures = Vec::new();
         match self.error {

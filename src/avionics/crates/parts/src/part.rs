@@ -445,6 +445,13 @@ impl<Pin: OutputPin> Part<Pin> {
 }
 
 impl<Pin> Part<Pin> {
+    /// Whether a port scan knocks the part out of its run, so its owner re-arms it after one: the BNO055. MEASURED on
+    /// the taster: the scan's address-only probes left it in CONFIG mode (SYS_ERR 5, then 9), its fusion off and its
+    /// data frozen, while its run still read it healthy. The boot's scan comes before its setup; a `detect` comes after.
+    pub fn scan_knocks(&self) -> bool {
+        matches!(self, Part::Bno055(_))
+    }
+
     /// Whether the part is an IMU, whose run goes first in each owner wake (D13 of the M9 plan): the lowest latency
     /// for the backup IMUs, the BMI323 (v1.x) and the BNO055 (v0.1; a bench board can carry both).
     pub fn first(&self) -> bool {

@@ -441,7 +441,19 @@ fn serve(port: &mut I2cPort, members: &mut [Member], delay: &mut Delay, request:
             length,
             times,
         } => read(port, address, register, length, times),
-        Request::Scan => Answer::Scan(port.scan()),
+        Request::Scan => {
+            let found = port.scan();
+            for member in members.iter_mut().filter(|member| member.part.scan_knocks()) {
+                match member.part.rearm(port, delay) {
+                    Ok(()) => log::info!(
+                        "{} :: re-armed after the scan (its probe knocks the fusion off)",
+                        member.name
+                    ),
+                    Err(error) => log::warn!("{} :: re-arm after the scan failed: {error}", member.name),
+                }
+            }
+            Answer::Scan(found)
+        }
         Request::Probe { name, deep } => {
             let named = |member: &&mut Member| name.as_deref().is_none_or(|name| member.name == name);
             Answer::Probed(
