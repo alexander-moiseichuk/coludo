@@ -119,6 +119,27 @@ pub fn probe(state: &Shared, port: &Mutex<TestBus>) -> String {
     )
 }
 
+/// validate on the UART ([`TestBus::uart_validate`]): one `result;validate;uart;...` line; the page's lines and the
+/// console's figures.
+///
+/// Errors: nothing to validate, or the bus failed.
+pub fn validate_part(bus: &Mutex<TestBus>) -> Result<crate::i2c_commands::Ran, String> {
+    let (module, validation) = test_bus(bus).uart_validate()?;
+    let verdict = validation.verdict.word();
+    let why = if validation.reasons.is_empty() {
+        validation.detail.clone()
+    } else {
+        validation.reasons.join(", ")
+    };
+    crate::console::say(&format!("result;validate;uart;{module};;{verdict};{why}"));
+    let figures = vec![
+        (module.clone(), verdict.to_string()),
+        (format!("{module}_reads"), validation.detail),
+        (format!("{module}_page"), validation.lines.join(" / ")),
+    ];
+    Ok((validation.lines, figures))
+}
+
 /// Registers the UART commands.
 pub fn register(shared: &Shared, bus: &Arc<Mutex<TestBus>>) {
     let (state, port) = (shared.clone(), bus.clone());

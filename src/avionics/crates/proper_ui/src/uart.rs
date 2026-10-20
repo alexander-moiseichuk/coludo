@@ -12,7 +12,11 @@
 //! - **Silent at every rate**: one MON-VER at 9600. An answer from a module that sends nothing else is a safe-boot
 //!   suspect (the M8N #1 of 2026-10-15 answered and acknowledged, and never navigated).
 
+use gnss::Gnss;
+use gnss::drivers::{atgm336h, neo6mv2};
 use gnss::ubx::{self, Frames, Hardware, Version};
+
+use crate::validate::{Validation, Verdict};
 
 /// The rates the probe listens at, the likeliest first: the u-blox and ATGM power-on 9600, the NEO-M8N's raised
 /// 38400, then the rest.
@@ -26,6 +30,21 @@ const LINE_BYTES: usize = 128;
 
 /// The TXT texts kept.
 const TEXTS: usize = 8;
+
+/// The fleet's fix rate, Hz (TMS-8's gnss entry, `hz`): validate sets the module up at it.
+pub const FLEET_HZ: i32 = 5;
+
+/// How long validate reads the module after its setup, ms.
+pub const VALIDATE_MS: u32 = 5000;
+
+/// RMC must come at no less than this share of [`FLEET_HZ`], percent.
+const RATE_SHARE: u32 = 80;
+
+/// UBX-CFG-NAV5: the navigation settings, the dynamic model among them.
+const NAVIGATION_MESSAGE: u8 = 0x24;
+
+/// The dynamic model the fleet sets (gnss::drivers): airborne below 4 g.
+const AIRBORNE: u8 = 8;
 
 /// What one listen heard.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -44,6 +63,18 @@ pub struct Heard {
     pub hardware: Option<Hardware>,
     /// The TXT sentences' texts (`SW=URANUS5,V5.3.0.0`, `ANTENNA OPEN`), each once.
     pub texts: Vec<String>,
+    /// The sentences by kind (`RMC`, `GGA`), in the order each first came.
+    pub kinds: Vec<(String, u32)>,
+    /// The UBX ACK and NAK answers.
+    pub answers: Vec<ubx::Answer>,
+    /// A CFG-NAV5's dynamic model (a u-blox's answer to [`navigation_poll`]).
+    pub model: Option<u8>,
+    /// Fixes the flight engine took (`gnss::Gnss`: an RMC with a valid fix), with an engine.
+    pub fixes: u32,
+    /// The engine's fix quality at the end (0 none, 1 GPS, 2 DGPS).
+    pub quality: i32,
+    /// The engine's satellites used at the end.
+    pub satellites: i32,
 }
 
 impl Heard {
@@ -56,6 +87,14 @@ impl Heard {
     fn text(&self, prefix: &str) -> Option<&str> {
         self.texts.iter().find_map(|text| text.strip_prefix(prefix))
     }
+
+    /// How many sentences of `kind` came.
+    pub fn count(&self, kind: &str) -> u32 {
+        self.kinds
+            .iter()
+            .find(|(known, _)| known == kind)
+            .map_or(0, |(_, count)| *count)
+    }
 }
 
 /// A listen in progress: bytes in, [`Heard`] out.
@@ -67,12 +106,30 @@ pub struct Listener {
     frames: Frames,
     /// The NMEA line so far.
     line: Vec<u8>,
+    /// The flight engine every sentence goes through, when validate reads.
+    engine: Option<Gnss>,
+    /// The time of the bytes being pushed, us (the engine's clock).
+    now_us: u64,
 }
 
 impl Listener {
     /// Nothing heard yet.
     pub fn new() -> Listener {
         Listener::default()
+    }
+
+    /// Nothing heard yet, every sentence to come fed to the flight engine as well.
+    pub fn with_engine() -> Listener {
+        Listener {
+            engine: Some(Gnss::new()),
+            ..Listener::default()
+        }
+    }
+
+    /// More bytes, received at `now_us` (the engine's clock).
+    pub fn push_at(&mut self, bytes: &[u8], now_us: u64) {
+        self.now_us = now_us;
+        self.push(bytes);
     }
 
     /// More bytes.
@@ -92,6 +149,12 @@ impl Listener {
                 match (message.class, message.id) {
                     (ubx::MONITOR_CLASS, ubx::VERSION) => self.heard.version = Version::decode(&message.payload),
                     (ubx::MONITOR_CLASS, ubx::HARDWARE) => self.heard.hardware = Hardware::decode(&message.payload),
+                    (ubx::ACKNOWLEDGEMENT_CLASS, id) => {
+                        self.heard.answers.extend(ubx::Answer::decode(id, &message.payload));
+                    }
+                    (ubx::CONFIGURATION_CLASS, NAVIGATION_MESSAGE) => {
+                        self.heard.model = message.payload.get(2).copied()
+                    }
                     _ => {}
                 }
             }
@@ -108,6 +171,17 @@ impl Listener {
             return;
         }
         self.heard.sentences += 1;
+        let kind = sentence.get(3..6).unwrap_or_default();
+        match self.heard.kinds.iter_mut().find(|(known, _)| known == kind) {
+            Some((_, count)) => *count += 1,
+            None => self.heard.kinds.push((kind.to_string(), 1)),
+        }
+        if let Some(engine) = self.engine.as_mut() {
+            let update = engine.line(sentence.as_bytes(), self.now_us);
+            self.heard.fixes += u32::from(update.position.is_some());
+            self.heard.quality = engine.fix_quality();
+            self.heard.satellites = engine.satellites();
+        }
         let talker = sentence.get(1..3).unwrap_or_default().to_string();
         if !self.heard.talkers.contains(&talker) {
             self.heard.talkers.push(talker);
@@ -137,6 +211,115 @@ pub fn polls() -> Vec<Vec<u8>> {
         gnss::nmea("PCAS06,0"),
         gnss::nmea("PCAS06,1"),
     ]
+}
+
+/// A module's flight setup at [`FLEET_HZ`], as its flight driver sends it (`gnss::drivers`): the frames and the gap
+/// between them, ms. None for a module validate does not set up here (the NEO-M8N's port raise to 38400 is its own
+/// step).
+pub fn flight_setup(module: &str) -> Option<(Vec<Vec<u8>>, u32)> {
+    match module {
+        "neo-6m" => Some((neo6mv2::commands(FLEET_HZ).to_vec(), neo6mv2::SEND_GAP_MS)),
+        "atgm336h" => Some((atgm336h::commands(FLEET_HZ).to_vec(), atgm336h::SEND_GAP_MS)),
+        _ => None,
+    }
+}
+
+/// The CFG-NAV5 poll: a u-blox's dynamic model read back (never a save: validate leaves the module's flash alone).
+pub fn navigation_poll() -> Vec<u8> {
+    ubx::frame(ubx::CONFIGURATION_CLASS, NAVIGATION_MESSAGE, &[])
+}
+
+/// The ids of the UBX configuration frames among `frames` (each owes an ACK).
+fn configuration_frames(frames: &[Vec<u8>]) -> Vec<u8> {
+    frames
+        .iter()
+        .filter(|frame| frame.starts_with(&ubx::SYNC) && frame.get(2) == Some(&ubx::CONFIGURATION_CLASS))
+        .filter_map(|frame| frame.get(3).copied())
+        .collect()
+}
+
+/// validate's verdict on a GNSS module (doc/specs/proper.md "validate"): `probe` the probe's report, `setup` the
+/// frames sent, `answered` what came back to them (and to the NAV5 poll on a u-blox), `read` [`VALIDATE_MS`] of its
+/// output through the flight engine. Reject: a safe boot, a configuration refused (a NAK, a CASIC `inv format`), a
+/// u-blox's dynamic model not airborne, no RMC at all. Marginal: an ACK missing, the model not read back, RMC under
+/// [`RATE_SHARE`] % of [`FLEET_HZ`], no GGA. A fix is not asked for (indoors).
+pub fn validation(module: &str, probe: &UartReport, setup: &[Vec<u8>], answered: &Heard, read: &Heard) -> Validation {
+    let mut rejects = Vec::new();
+    let mut marginals = Vec::new();
+    let mut lines = vec![format!("{module} {} baud", probe.rate.unwrap_or_default())];
+    if probe.polled.hardware.is_some_and(|hardware| hardware.safe_boot) {
+        rejects.push("safe boot".to_string());
+    }
+    if probe.polled.version.is_some() {
+        let owed = configuration_frames(setup);
+        let acknowledged = owed
+            .iter()
+            .filter(|id| {
+                answered
+                    .answers
+                    .contains(&ubx::Answer::Acknowledged(ubx::CONFIGURATION_CLASS, **id))
+            })
+            .count();
+        for answer in &answered.answers {
+            if let ubx::Answer::Refused(ubx::CONFIGURATION_CLASS, id) = answer {
+                rejects.push(format!("refused {}", ubx::configuration_name(*id).to_lowercase()));
+            }
+        }
+        lines.push(format!("setup acked {acknowledged} of {}", owed.len()));
+        if acknowledged < owed.len() {
+            marginals.push(format!("acked {acknowledged} of {}", owed.len()));
+        }
+        match answered.model {
+            Some(AIRBORNE) => lines.push("nav5 airborne <4g".into()),
+            Some(model) => rejects.push(format!("nav5 model {model}")),
+            None => marginals.push("nav5 not read back".into()),
+        }
+    } else if answered
+        .texts
+        .iter()
+        .any(|text| text.starts_with("PCAS") && text.ends_with("inv format"))
+    {
+        rejects.push("pcas refused".into());
+    } else {
+        lines.push("setup taken".into());
+    }
+    let seconds = VALIDATE_MS / 1000;
+    let (rmc, gga) = (read.count("RMC"), read.count("GGA"));
+    let wanted = FLEET_HZ as u32 * seconds;
+    lines.push(format!("rmc {rmc} gga {gga} in {seconds} s"));
+    if rmc == 0 {
+        rejects.push("no rmc".into());
+    } else if rmc * 100 < wanted * RATE_SHARE {
+        marginals.push(format!("rmc {rmc} < {FLEET_HZ} Hz"));
+    }
+    if gga == 0 {
+        marginals.push("no gga".into());
+    }
+    lines.push(if read.quality > 0 {
+        format!("fix {}, sats {}, {} fixes", read.quality, read.satellites, read.fixes)
+    } else {
+        format!("no fix, sats {}", read.satellites)
+    });
+    let verdict = if !rejects.is_empty() {
+        Verdict::Reject
+    } else if !marginals.is_empty() {
+        Verdict::Marginal
+    } else {
+        Verdict::Pass
+    };
+    let reasons: Vec<String> = rejects.into_iter().chain(marginals).collect();
+    let mut page = vec![verdict.word().to_string()];
+    page.extend(reasons.iter().cloned());
+    page.extend(lines);
+    Validation {
+        verdict,
+        detail: format!(
+            "rmc {rmc} gga {gga} in {seconds} s; {}",
+            if read.quality > 0 { "fix" } else { "no fix" }
+        ),
+        reasons,
+        lines: page,
+    }
 }
 
 /// The polls sent at 9600 to a module silent at every rate: MON-VER (does it hear proper at all) and MON-HW (its
@@ -526,5 +709,115 @@ mod tests {
             [(4, Ok("is tx".to_string())), (5, Ok("is rx".to_string()))]
         );
         assert!(crossed.lines().iter().all(|line| line.len() <= crate::screen::COLUMNS));
+    }
+
+    /// A NEO-6M as the probe found it: 9600, MON-VER with its hardware generation, MON-HW antenna ok.
+    fn neo6_probe() -> UartReport {
+        let mut answer = ubx::frame(
+            ubx::MONITOR_CLASS,
+            ubx::VERSION,
+            &version("7.03 (45969)", "00040007", &[]),
+        );
+        answer.extend(ubx::frame(ubx::MONITOR_CLASS, ubx::HARDWARE, &hardware(2, 0)));
+        UartReport {
+            rate: Some(9600),
+            listened: heard(&atgm_traffic()),
+            polled: heard(&answer),
+            crossed: false,
+        }
+    }
+
+    /// The answers to a NEO-6M's setup: an ACK (or a NAK) for CFG-RATE and CFG-NAV5, then the NAV5 read back.
+    fn neo6_answers(nav5: ubx::Answer, model: u8) -> Heard {
+        let answer = |answer: ubx::Answer| {
+            let (id, class, message) = match answer {
+                ubx::Answer::Acknowledged(class, message) => (ubx::ACK, class, message),
+                ubx::Answer::Refused(class, message) => (ubx::NAK, class, message),
+            };
+            ubx::frame(ubx::ACKNOWLEDGEMENT_CLASS, id, &[class, message])
+        };
+        let mut bytes = answer(ubx::Answer::Acknowledged(ubx::CONFIGURATION_CLASS, 0x08));
+        bytes.extend(answer(nav5));
+        let mut payload = vec![0_u8; 36];
+        payload[2] = model;
+        bytes.extend(ubx::frame(ubx::CONFIGURATION_CLASS, NAVIGATION_MESSAGE, &payload));
+        heard(&bytes)
+    }
+
+    /// `seconds` of a module's output at the fleet's 5 Hz with GGA at 1 Hz, no fix, read through the engine.
+    fn output(rmc_per_second: u32, seconds: u64) -> Heard {
+        let mut listener = Listener::with_engine();
+        for second in 0..seconds {
+            let now_us = second * 1_000_000;
+            for _ in 0..rmc_per_second {
+                listener.push_at(&gnss::nmea("GPRMC,,V,,,,,,,,,,N"), now_us);
+            }
+            listener.push_at(&gnss::nmea("GPGGA,,,,,,0,00,99.99,,,,,,"), now_us);
+        }
+        listener.finish()
+    }
+
+    #[test]
+    fn a_neo_6m_validates_on_its_flight_setup_and_the_engine_reads_its_output() {
+        let setup = flight_setup("neo-6m").unwrap().0;
+        // the setup owes two ACKs: CFG-RATE and CFG-NAV5 (the PUBX selections have none)
+        assert_eq!(configuration_frames(&setup), [0x08, NAVIGATION_MESSAGE]);
+        let answered = neo6_answers(
+            ubx::Answer::Acknowledged(ubx::CONFIGURATION_CLASS, NAVIGATION_MESSAGE),
+            8,
+        );
+        let read = output(5, 5);
+        assert_eq!((read.count("RMC"), read.count("GGA"), read.quality), (25, 5, 0));
+        let validated = validation("neo-6m", &neo6_probe(), &setup, &answered, &read);
+        assert_eq!(validated.verdict, Verdict::Pass, "{:?}", validated.lines);
+        assert_eq!(
+            validated.lines,
+            [
+                "pass",
+                "neo-6m 9600 baud",
+                "setup acked 2 of 2",
+                "nav5 airborne <4g",
+                "rmc 25 gga 5 in 5 s",
+                "no fix, sats 0"
+            ]
+        );
+        assert!(validated.lines.iter().all(|line| line.len() <= crate::screen::COLUMNS));
+    }
+
+    #[test]
+    fn a_refused_setup_a_wrong_model_and_a_slow_or_silent_output_are_named() {
+        let setup = flight_setup("neo-6m").unwrap().0;
+        // NEGATIVE: NAV5 refused, and the model left at portable (0)
+        let refused = neo6_answers(ubx::Answer::Refused(ubx::CONFIGURATION_CLASS, NAVIGATION_MESSAGE), 0);
+        let validated = validation("neo-6m", &neo6_probe(), &setup, &refused, &output(5, 5));
+        assert_eq!(validated.verdict, Verdict::Reject);
+        assert_eq!(validated.reasons, ["refused cfg-nav5", "nav5 model 0", "acked 1 of 2"]);
+        // NEGATIVE: the rate did not take (1 Hz), and a module that sends nothing
+        let ok = neo6_answers(
+            ubx::Answer::Acknowledged(ubx::CONFIGURATION_CLASS, NAVIGATION_MESSAGE),
+            8,
+        );
+        let slow = validation("neo-6m", &neo6_probe(), &setup, &ok, &output(1, 5));
+        assert_eq!(
+            (slow.verdict, slow.reasons.clone()),
+            (Verdict::Marginal, vec!["rmc 5 < 5 Hz".to_string()])
+        );
+        let silent = validation("neo-6m", &neo6_probe(), &setup, &ok, &Heard::default());
+        assert_eq!(silent.verdict, Verdict::Reject);
+        assert_eq!(silent.reasons, ["no rmc", "no gga"]);
+        // an ATGM336H: no ACKs, a PCAS it refuses is named
+        let atgm = UartReport {
+            polled: heard(&gnss::nmea("GPTXT,01,01,02,HW=ATGM336H,0005103556568")),
+            ..neo6_probe()
+        };
+        let atgm_setup = flight_setup("atgm336h").unwrap().0;
+        let taken = validation("atgm336h", &atgm, &atgm_setup, &Heard::default(), &output(5, 5));
+        assert_eq!(taken.verdict, Verdict::Pass);
+        assert!(taken.lines.contains(&"setup taken".to_string()));
+        let refusal = heard(&gnss::nmea("GPTXT,01,01,01,PCAS inv format"));
+        let refused = validation("atgm336h", &atgm, &atgm_setup, &refusal, &output(5, 5));
+        assert_eq!(refused.reasons, ["pcas refused"]);
+        // NEGATIVE: no setup here for a NEO-M8N (its port raise is its own step)
+        assert!(flight_setup("neo-m8n-0").is_none());
     }
 }

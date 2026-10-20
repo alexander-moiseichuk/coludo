@@ -24,6 +24,7 @@ use esp_idf_svc::sys;
 use proper_ui::probe::{Report, STEADY_READS, WANDER_TRIES, both, identify};
 use proper_ui::probe::{SpiReport, identify_spi};
 use proper_ui::uart::{self, Heard, Listener, UartReport};
+use proper_ui::validate::Validation as PartValidation;
 use proper_ui::validate::{self, Part, Runs, SpiPart, Step, Validation, Verdict, Wire9};
 
 use crate::pins::{Pull, drive_pad, float_pad};
@@ -441,6 +442,49 @@ impl TestBus {
         }
         self.armed()?;
         Ok((listener.finish(), kept))
+    }
+
+    /// `ms` of what UART1 receives at `baud`, every sentence through the flight GNSS engine as well (validate's read).
+    ///
+    /// Errors: as [`TestBus::uart`].
+    fn uart_read(&mut self, baud: u32, ms: u32) -> Result<Heard, String> {
+        let driver = self.uart(baud)?;
+        let mut listener = Listener::with_engine();
+        let mut buffer = [0u8; 256];
+        let wait = TickType::new_millis(UART_READ_MS).ticks();
+        let until = std::time::Instant::now() + std::time::Duration::from_millis(u64::from(ms));
+        while std::time::Instant::now() < until {
+            let count = driver.read(&mut buffer, wait).unwrap_or(0);
+            listener.push_at(&buffer[..count], now_us());
+        }
+        self.armed()?;
+        Ok(listener.finish())
+    }
+
+    /// validate on the UART (doc/specs/proper.md "validate"): the probe (the rate, the crossing, the module), then the
+    /// module's flight setup at the fleet's rate (its driver's frames with their gap; never a save), on a u-blox the
+    /// NAV5 poll, the answers heard, then [`uart::VALIDATE_MS`] of its output through the flight engine; the module's
+    /// name and the verdict.
+    ///
+    /// Errors: a release since the action began, the driver refused, nothing to set up (silent, unnamed, or a module
+    /// with no setup here).
+    pub fn uart_validate(&mut self) -> Result<(String, PartValidation), String> {
+        let probe = self.uart_probe()?;
+        let module = probe.module().ok_or("no module named: nothing to set up")?;
+        let rate = probe.rate.ok_or(format!("{module} sends nothing: nothing to read"))?;
+        let (setup, gap_ms) = uart::flight_setup(&module).ok_or(format!("no flight setup for {module} here"))?;
+        let _ = self.uart(rate)?.clear_rx();
+        for frame in &setup {
+            self.uart_send(rate, frame)?;
+            std::thread::sleep(std::time::Duration::from_millis(u64::from(gap_ms)));
+        }
+        if probe.polled.version.is_some() {
+            self.uart_send(rate, &uart::navigation_poll())?;
+        }
+        let answered = self.uart_listen(rate, uart::LISTEN_MS, false)?.0;
+        let read = self.uart_read(rate, uart::VALIDATE_MS)?;
+        let validation = uart::validation(&module, &probe, &setup, &answered, &read);
+        Ok((module, validation))
     }
 
     /// The UART rate the console's sends and listens run at.

@@ -607,9 +607,12 @@ fn validate(state: Shared, port: Arc<Mutex<TestBus>>) -> Command {
         TARGET,
         Box::new(move |arguments: &Arguments| {
             let (part, address) = target(arguments);
-            let outcome = if lock(&state).menu.bus() == Bus::Spi {
+            let bus = lock(&state).menu.bus();
+            let outcome = if bus == Bus::Spi {
                 crate::spi_commands::begin(&state, &port)
                     .and_then(|()| crate::spi_commands::validate_part(&state, &port, part.as_deref()))
+            } else if bus == Bus::Uart {
+                crate::uart_commands::begin(&state, &port).and_then(|()| crate::uart_commands::validate_part(&port))
             } else {
                 begin(&state, &port).and_then(|()| validate_parts(&state, &port, part.as_deref(), address))
             };
