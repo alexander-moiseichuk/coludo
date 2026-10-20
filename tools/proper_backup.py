@@ -137,10 +137,15 @@ def open_proper(port: str) -> tuple:
     answering = []
     for candidate, number in candidates():
         console = Console(candidate)
-        try:
-            reply, _ = console.ask('settings')
-        except TimeoutError:
-            reply = ''
+        reply = ''
+        # proper's first reply after a power-on boot can stall ~2 s in the C6's TX FIFO (proper/src/console.rs), so
+        # a second ask reads it
+        for _ in range(2):
+            try:
+                reply, _ = console.ask('settings')
+                break
+            except TimeoutError:
+                continue
         if reply.startswith('ok settings') and 'current_ppm=' in reply:
             answering.append((console, number))
         else:
