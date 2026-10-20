@@ -148,7 +148,7 @@ const SCL: u8 = 20;
 pub const PROBE_HZ: u32 = 100_000;
 
 /// The microsecond clock the drivers judge freshness by.
-fn now_us() -> u64 {
+pub(crate) fn now_us() -> u64 {
     // SAFETY: a plain read of IDF's microsecond timer.
     unsafe { sys::esp_timer_get_time() as u64 }
 }
@@ -228,6 +228,8 @@ pub struct TestBus {
     uart: Option<(UartDriver<'static>, u32, bool)>,
     /// Whether the UART runs crossed (RX on wire 4, TX on wire 5): the probe found the part's TX on wire 4.
     uart_crossed: bool,
+    /// The module the last UART probe named, and whether it is a u-blox (it answered MON-VER).
+    uart_module: Option<(String, bool)>,
     /// The UART rate (`uart speed`; the probe's found rate after a probe).
     uart_baud: u32,
     /// The plug-in an SD card answered in ([`proper_ui::power::Meter::plugged_at`]): the card stays in SPI mode
@@ -256,6 +258,7 @@ impl TestBus {
             uart: None,
             uart_baud: uart::RATES[0],
             uart_crossed: false,
+            uart_module: None,
             card_plug: None,
             clock_hz: PROBE_HZ,
             armed: wires::releases(),
@@ -501,6 +504,27 @@ impl TestBus {
         Ok((module, validation))
     }
 
+    /// `ms` of what UART1 receives at the rate the probe or validate left (`uart speed`'s), into `listener` (the sky
+    /// view's, its flight engine kept across reads).
+    ///
+    /// Errors: as [`TestBus::uart`].
+    pub fn uart_feed(&mut self, listener: &mut Listener, ms: u32) -> Result<(), String> {
+        let driver = self.uart(self.uart_baud)?;
+        let mut buffer = [0u8; 256];
+        let wait = TickType::new_millis(UART_READ_MS).ticks();
+        let until = std::time::Instant::now() + std::time::Duration::from_millis(u64::from(ms));
+        while std::time::Instant::now() < until {
+            let count = driver.read(&mut buffer, wait).unwrap_or(0);
+            listener.push_at(&buffer[..count], now_us());
+        }
+        self.armed()
+    }
+
+    /// The module the last UART probe named, and whether it is a u-blox.
+    pub fn uart_module(&self) -> Option<(String, bool)> {
+        self.uart_module.clone()
+    }
+
     /// The UART rate the console's sends and listens run at.
     pub fn uart_baud(&self) -> u32 {
         self.uart_baud
@@ -555,6 +579,7 @@ impl TestBus {
         }
         report.polled = self.uart_listen(at, uart::LISTEN_MS, false)?.0;
         self.uart_baud = at;
+        self.uart_module = report.module().map(|module| (module, report.polled.version.is_some()));
         Ok(report)
     }
 

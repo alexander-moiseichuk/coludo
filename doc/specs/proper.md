@@ -518,6 +518,25 @@ Each finished action also prints one result line, `;`-separated like every Colud
    acknowledged but never navigated); both answered with no flag is a module whose periodic output is off (kept in its
    backup RAM: marginal, the flight bring-up turns it on); MON-VER alone stays a safe-boot suspect (rejected).
 
+5. **The field page** (validate's live view on the uart bus; the menu alone runs it, proper on its battery under
+   open sky): the sky asked every second while it shows (RAM only: a NEO-6M's GSV and GSA every 5th fix, an ATGM's
+   every 10th as 9600 baud allows, a NEO-M8N's NAV-SAT every 5th solution), a u-blox's MON-HW polled every 2 s, and
+   the module read through the flight engine and `proper_ui::field`: the fix mode with the satellites used of in view,
+   the time to first fix from the page's start, the DOPs and a u-blox's accuracy estimates (shown with a fix only: a
+   module with none reports DOP 99.99, 4295 km and an altitude it never measured), the four strongest C/N0's mean and
+   the strongest (the >= ~40 dB-Hz yardstick), the satellites used and in view per constellation, the antenna (OK,
+   OPEN, SHORT; a u-blox's power, AGC, noise and jamming indicator), the solutions a second over the last 5 s, the
+   altitude and speed. A bar a satellite on top, its C/N0 over 50 dB-Hz, a used one wide, an unused one thin. No
+   position is shown or logged.
+6. **The field log**: the page's row every second on proper's own flash (a raw `log` partition, 1.9 MB, ~4 h at a row
+   a second; plain `;` text, so a cell dying mid-write cuts the last line and nothing else), each session opened with a
+   `#` line (the module, the rate, proper's uptime) and the header (`seconds;utc;mode;used;in_view;hdop;pdop;vdop;
+   h_acc_m;v_acc_m;cn0_top4;cn0_max;antenna;antenna_power;agc;noise;jam;rate_hz;altitude_m;speed_ms;ttff_s`; the
+   module's UTC beside the operator's notes). `log` (used of capacity), `log read from= bytes=` (lines as `log;...`,
+   `next=` to page on), `log clear`. The UART's interrupt runs from IRAM, so a sector erase's paused cache drops no
+   byte. On the operator's M8 indoors: no fix, antenna OK and powered, AGC 5148, noise ~100, jam ~48, 5 Hz, a row a
+   second.
+
 On the operator's ATGM336H (2026-10-19): 9600 baud, 16 sentences in 1.2 s from GN, GP and BD, `HW=ATGM336H` (it
 answered PCAS06,1, not PCAS06,0), antenna OPEN (no external antenna), TX and RX crossed and used as is: pass; PPS
 silent indoors (no fix). The operator's NEO-6M (GY-NEO6MV2): 9600, NMEA, named by MON-VER's hardware 00040007, antenna

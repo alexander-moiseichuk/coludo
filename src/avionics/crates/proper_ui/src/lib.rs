@@ -15,6 +15,7 @@
 //! - [`validate`]: validate and tune on the parts' flight drivers, their verdicts counted and judged;
 //! - [`menu`]: the pages (bus, part, wiring, action, power, ALERT) and what each screen line says.
 
+pub mod field;
 pub mod input;
 pub mod menu;
 pub mod pins;

@@ -198,6 +198,12 @@ pub fn register(shared: &Shared, bus: &Arc<Mutex<TestBus>>) {
                 Ok(heard) => heard,
                 Err(why) => return cc_protocol::build("err", &["refused", &why], &[]),
             };
+            let kinds: Vec<String> = heard
+                .kinds
+                .iter()
+                .map(|(kind, count)| format!("{kind}:{count}"))
+                .collect();
+            let kinds = kinds.join(" ");
             let text: String = bytes
                 .iter()
                 .take(600)
@@ -217,6 +223,7 @@ pub fn register(shared: &Shared, bus: &Arc<Mutex<TestBus>>) {
                     ("nmea", &heard.sentences.to_string()),
                     ("ubx", &heard.frames.to_string()),
                     ("talkers", &heard.talkers.join(" ")),
+                    ("kinds", &kinds),
                     ("text", &text),
                 ],
             )

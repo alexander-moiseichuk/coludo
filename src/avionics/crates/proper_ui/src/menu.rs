@@ -307,7 +307,7 @@ impl Menu {
             (Page::Actions, Event::Next | Event::Previous) => self.action = step(self.action, ACTIONS.len(), event),
             (Page::Actions, Event::Select) if self.action == POWER_ACTION => self.page = Page::Power,
             (Page::Actions, Event::Select)
-                if self.action == PROBE_ACTION && matches!(self.bus(), Bus::I2c | Bus::Spi) =>
+                if self.action == PROBE_ACTION && matches!(self.bus(), Bus::I2c | Bus::Spi | Bus::Uart) =>
             {
                 let title = format!("{} probe", self.bus().name());
                 self.run(Action::Probe, &title, "probing...");
@@ -316,7 +316,7 @@ impl Menu {
                 self.run(Action::Straps, "i2c straps", "driving sdo...");
             }
             (Page::Actions, Event::Select)
-                if self.action == VALIDATE_ACTION && matches!(self.bus(), Bus::I2c | Bus::Spi) =>
+                if self.action == VALIDATE_ACTION && matches!(self.bus(), Bus::I2c | Bus::Spi | Bus::Uart) =>
             {
                 let title = format!("{} validate", self.bus().name());
                 self.run(Action::Validate, &title, "validating...");
@@ -758,7 +758,7 @@ mod tests {
         assert_eq!(menu.body(&Colours::default(), &[]).1, ["0x63 icp10111"]);
         menu.handle(Event::Back);
         assert_eq!(menu.page(), Page::Actions);
-        // NEGATIVE: on a bus whose probe is not here yet, the note says when
+        // the uart probe is here (P7): asked of the firmware
         let mut uart = after(&[
             Event::Next,
             Event::Next,
@@ -768,8 +768,20 @@ mod tests {
             Event::Select,
             Event::Select,
         ]);
-        assert_eq!(uart.take_action(), None);
-        assert_eq!(uart.page(), Page::NotYet);
+        assert_eq!(uart.take_action(), Some(Action::Probe));
+        // NEGATIVE: on a bus whose probe is not here yet (the servos, P8), the note says when
+        let mut servo = after(&[
+            Event::Next,
+            Event::Next,
+            Event::Next,
+            Event::Next,
+            Event::Select,
+            Event::Select,
+            Event::Select,
+            Event::Select,
+        ]);
+        assert_eq!(servo.take_action(), None);
+        assert_eq!(servo.page(), Page::NotYet);
         // the spi probe is here: asked of the firmware under its own title
         let mut spi = after(&[Event::Next, Event::Next, Event::Select, Event::Select, Event::Select]);
         spi.handle(Event::Select);

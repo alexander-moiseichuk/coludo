@@ -20,6 +20,7 @@ mod calibration;
 mod commands;
 mod console;
 mod controls;
+mod field_log;
 mod i2c_commands;
 mod instrument;
 mod pin_commands;
@@ -234,7 +235,15 @@ fn main() -> anyhow::Result<()> {
     i2c_commands::register(&shared, &test_bus);
     spi_commands::register(&shared, &test_bus);
     uart_commands::register(&shared, &test_bus);
-    let runner = runner::spawn(shared.clone(), test_bus)?;
+    let log = std::sync::Arc::new(std::sync::Mutex::new(match field_log::FieldLog::open() {
+        Ok(log) => Some(log),
+        Err(why) => {
+            log::warn!("proper :: no field log: {why}");
+            None
+        }
+    }));
+    field_log::register(&log);
+    let runner = runner::spawn(shared.clone(), test_bus, log)?;
     console::spawn()?;
     log::info!(
         "proper :: up after a {} reset: display {}, zero {} uA, current trim x{:.4}",

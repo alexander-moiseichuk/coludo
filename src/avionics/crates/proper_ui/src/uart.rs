@@ -16,6 +16,7 @@ use gnss::Gnss;
 use gnss::drivers::{atgm336h, neo6mv2, neom8n};
 use gnss::ubx::{self, Frames, Hardware, Version};
 
+use crate::field::Field;
 use crate::validate::{Validation, Verdict};
 
 /// The rates the probe listens at, the likeliest first: the u-blox and ATGM power-on 9600, the NEO-M8N's raised
@@ -88,6 +89,11 @@ impl Heard {
         self.texts.iter().find_map(|text| text.strip_prefix(prefix))
     }
 
+    /// The solutions so far: RMC sentences and NAV-PVT frames.
+    pub fn solutions(&self) -> u32 {
+        self.count("RMC") + self.count("PVT")
+    }
+
     /// One more message of `kind` (an NMEA sentence's `RMC`, a UBX `PVT`).
     fn tally(&mut self, kind: &str) {
         match self.kinds.iter_mut().find(|(known, _)| known == kind) {
@@ -116,6 +122,8 @@ pub struct Listener {
     line: Vec<u8>,
     /// The flight engine every sentence goes through, when validate reads.
     engine: Option<Gnss>,
+    /// The field page every sentence and frame goes to as well, on the sky view.
+    field: Option<Field>,
     /// The time of the bytes being pushed, us (the engine's clock).
     now_us: u64,
 }
@@ -132,6 +140,21 @@ impl Listener {
             engine: Some(Gnss::new()),
             ..Listener::default()
         }
+    }
+
+    /// Nothing heard yet, every sentence and frame to come fed to the flight engine and the field page (started at
+    /// `now_us`).
+    pub fn for_field(now_us: u64) -> Listener {
+        Listener {
+            engine: Some(Gnss::new()),
+            field: Some(Field::new(now_us)),
+            ..Listener::default()
+        }
+    }
+
+    /// The field page, when this listener feeds one.
+    pub fn field(&self) -> Option<&Field> {
+        self.field.as_ref()
     }
 
     /// More bytes, received at `now_us` (the engine's clock).
@@ -154,13 +177,15 @@ impl Listener {
             }
             if let Some(message) = self.frames.push(byte) {
                 self.heard.frames += 1;
-                if message.class == ubx::NAVIGATION_CLASS {
-                    let kind = match message.id {
-                        ubx::PVT => "PVT",
-                        ubx::SAT => "SAT",
-                        _ => "NAV",
-                    };
-                    self.heard.tally(kind);
+                // every UBX message by kind: NAV-PVT and NAV-SAT by name, the rest by class and id
+                let kind = match (message.class, message.id) {
+                    (ubx::NAVIGATION_CLASS, ubx::PVT) => "PVT".to_string(),
+                    (ubx::NAVIGATION_CLASS, ubx::SAT) => "SAT".to_string(),
+                    (class, id) => format!("{class:02x}-{id:02x}"),
+                };
+                self.heard.tally(&kind);
+                if let Some(field) = self.field.as_mut() {
+                    field.message(&message, self.now_us);
                 }
                 if let Some(engine) = self.engine.as_mut() {
                     let (update, _) = engine.message(&message, self.now_us);
@@ -194,6 +219,9 @@ impl Listener {
         }
         self.heard.sentences += 1;
         self.heard.tally(sentence.get(3..6).unwrap_or_default());
+        if let Some(field) = self.field.as_mut() {
+            field.sentence(sentence, self.now_us);
+        }
         if let Some(engine) = self.engine.as_mut() {
             let update = engine.line(sentence.as_bytes(), self.now_us);
             self.heard.fixes += u32::from(update.position.is_some());
@@ -213,6 +241,16 @@ impl Listener {
         {
             self.heard.texts.push(text.to_string());
         }
+    }
+
+    /// What was heard so far.
+    pub fn heard(&self) -> &Heard {
+        &self.heard
+    }
+
+    /// The flight engine, when this listener feeds one.
+    pub fn engine(&self) -> Option<&Gnss> {
+        self.engine.as_ref()
     }
 
     /// What was heard.
@@ -267,6 +305,36 @@ pub fn flight_setup(module: &str) -> Option<Setup> {
         }),
         _ => None,
     }
+}
+
+/// The sky every second for the field page, as frames for `module` (the fleet's setup sends it every 10 s; RAM only,
+/// never saved): a NEO-6M's GSV and GSA every 5th fix, an ATGM's GSA, GSV and antenna text every 10th (2 s: 9600 baud
+/// holds no more beside its 5 Hz RMC), a NEO-M8N's NAV-SAT every 5th solution. None for another module.
+pub fn field_sky(module: &str) -> Vec<Vec<u8>> {
+    let every = FLEET_HZ;
+    match module {
+        "neo-6m" => ["GSV", "GSA"]
+            .iter()
+            .map(|message| gnss::nmea(&format!("PUBX,40,{message},0,{every},0,0,0,0")))
+            .collect(),
+        "atgm336h" => {
+            let slow = 2 * every;
+            vec![gnss::nmea(&format!(
+                "PCAS03,{every},0,{slow},{slow},1,0,0,{slow},0,0,,,0,0"
+            ))]
+        }
+        _ if module.starts_with("neo-m8") || module == "u-blox m8" => vec![ubx::frame(
+            ubx::CONFIGURATION_CLASS,
+            0x01,
+            &[ubx::NAVIGATION_CLASS, ubx::SAT, every as u8],
+        )],
+        _ => Vec::new(),
+    }
+}
+
+/// The MON-HW poll: a u-blox's antenna status and power, AGC, noise and jamming indicator, for the field page.
+pub fn hardware_poll() -> Vec<u8> {
+    ubx::frame(ubx::MONITOR_CLASS, ubx::HARDWARE, &[])
 }
 
 /// The CFG-NAV5 poll: a u-blox's dynamic model read back (never a save: validate leaves the module's flash alone).
@@ -927,5 +995,20 @@ mod tests {
         both.extend(answer(0x01));
         let validated = validation("neo-m8n-0", &probe, &setup, &heard(&both), &read);
         assert_eq!(validated.verdict, Verdict::Pass, "{:?}", validated.lines);
+    }
+
+    #[test]
+    fn the_field_sky_comes_every_second_on_each_module_and_never_for_an_unknown_one() {
+        let six = field_sky("neo-6m");
+        assert_eq!(six.len(), 2);
+        assert!(six[0].starts_with(b"$PUBX,40,GSV,0,5,"));
+        assert!(field_sky("atgm336h")[0].starts_with(b"$PCAS03,5,0,10,10,1,0,0,10,"));
+        let m8 = field_sky("neo-m8n-0");
+        assert_eq!(
+            &m8[0][2..9],
+            &[ubx::CONFIGURATION_CLASS, 0x01, 3, 0, ubx::NAVIGATION_CLASS, ubx::SAT, 5]
+        );
+        // NEGATIVE: nothing for a module with no setup here
+        assert!(field_sky("u-blox").is_empty());
     }
 }
