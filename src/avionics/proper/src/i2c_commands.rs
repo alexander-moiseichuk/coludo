@@ -331,18 +331,7 @@ pub fn tune_parts(
 /// The part `validate` and `tune` run on (`any`: the probe's).
 const PART: Parameter = Parameter {
     name: "part",
-    // proper_ui::validate::PARTS, and `any`
-    kind: Kind::Choice(&[
-        "any",
-        "bmi323",
-        "bmm350",
-        "bmp280",
-        "bmp581",
-        "bno055",
-        "icp10111",
-        "lsm6dso32",
-        "sdcard",
-    ]),
+    kind: Kind::Choice(&proper_ui::validate::PART_CHOICES),
     default: Some("any"),
     about: "the part: any runs every part the probe identifies; a name skips the identification",
 };

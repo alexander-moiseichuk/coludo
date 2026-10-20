@@ -49,6 +49,27 @@ pub const PARTS: [&str; 11] = [
     "vl53l4cx",
 ];
 
+/// What the console's `part=` takes: `any` (the probe's), every part validate runs on I2C or SPI, the SD card and the
+/// servo types (proper_ui::servo::SERVOS). A test keeps it whole: a part added to a list and missing here could not be
+/// named.
+pub const PART_CHOICES: [&str; 15] = [
+    "any",
+    "bmi323",
+    "bmm350",
+    "bmp280",
+    "bmp581",
+    "bno055",
+    "icp10111",
+    "ina226",
+    "ina3221",
+    "lsm6dso32",
+    "vl53l1x",
+    "vl53l4cx",
+    "sdcard",
+    "sg90",
+    "mg90s",
+];
+
 /// The parts validate and tune run on SPI.
 pub const SPI_PARTS: [&str; 1] = ["lsm6dso32"];
 
@@ -2318,5 +2339,19 @@ mod tests {
         mock.done();
         assert_eq!(validation.verdict, Verdict::Reject);
         assert_eq!(validation.reasons, ["self-test: no valid range (target?)"]);
+    }
+
+    #[test]
+    fn every_part_validate_runs_can_be_named_on_the_console() {
+        // NEGATIVE: a part on any list but not on the console's could not be named (the INA226, the INA3221, the
+        // lasers and the servos once were not)
+        for part in super::PARTS
+            .iter()
+            .chain(super::SPI_PARTS.iter())
+            .chain(crate::servo::SERVOS.iter())
+            .chain(["any", "sdcard"].iter())
+        {
+            assert!(super::PART_CHOICES.contains(part), "{part} missing from PART_CHOICES");
+        }
     }
 }
