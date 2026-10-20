@@ -569,9 +569,10 @@ lock through the probe, which locks it again.
    reported.
 2. **Scan twice** (0x08-0x77, at 100 kHz): only an address that answers both times counts. A sleeping SDP810 NAKs the
    first touch and wakes on it; a converting ICP-10111 NAKs; a new bus shows ghost addresses. A scan that stops (`bus busy`: the
-   controller lost its own line) gets the **bridge check**: each wire driven low in turn and the other read, so SDA and
-   SCL touching (a tight header's sleeves) is told as such: MEASURED on the operator's SDP810, both lines idling high
-   while every scan stopped and every transfer NAKed.
+   controller lost its own line), or two that find nothing (with no part on the cable, touching wires NAK every
+   address instead), get the **bridge check**: each wire driven low in turn and the other read, so SDA and SCL
+   touching is told as such. MEASURED with the operator's SDP810 cable: both lines idling high while every scan
+   stopped and every transfer NAKed, its plug in J1 pressing wires 4 and 5 together (out of J1 it measured clean).
 3. **Identify each address** with read-only id reads. Only one address collides in our set, 0x29, so its order is
    fixed:
 

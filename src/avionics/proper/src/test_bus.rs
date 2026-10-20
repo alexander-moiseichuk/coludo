@@ -1036,7 +1036,7 @@ impl TestBus {
 
     /// The probe: the lines, two scans, each address that answered both identified; when nothing answered, two scans
     /// with SDA and SCL crossed.
-    /// A scan that stops gets the bridge check ([`TestBus::bridged`]).
+    /// A scan that stops, or two that find nothing, get the bridge check ([`TestBus::bridged`]).
     ///
     /// Errors: the port could not be made, or a scan stopped.
     pub fn probe(&mut self) -> Result<Report, String> {
@@ -1070,8 +1070,14 @@ impl TestBus {
             .collect();
         report.ghosts.sort_unstable();
         report.ghosts.dedup();
-        // a part that answers at all on the straight wires is not crossed (a wandering address answers by turns)
+        // a part that answers at all on the straight wires is not crossed (a wandering address answers by turns); nothing
+        // answering may be a bridge too: with no part on the cable, bridged wires NAK every address rather than stop
+        // the scan (MEASURED with the SDP810's cable alone)
         if report.found.is_empty() && report.ghosts.is_empty() {
+            if self.bridged()? {
+                report.bridged = true;
+                return Ok(report);
+            }
             report.crossed = self.scan_crossed()?;
         }
         let mut bus = self.guarded()?;
