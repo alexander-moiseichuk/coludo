@@ -10,6 +10,7 @@ authors.workspace = true
 drivers.workspace = true  # the parts' id constants and the Sensirion CRC the probe checks ids with
 gnss.workspace = true  # the UART probe: the flight code's NMEA checksum, UBX frames, MON-VER/MON-HW decoders
 embedded-hal.workspace = true
+serde_json.workspace = true  # the servo drivers' settings come from a config block
 # the 5 x 8 font and the drawing the screen implements; no_std, so the host tests run it as the board does
 embedded-graphics = "0.8"
 

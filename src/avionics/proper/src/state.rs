@@ -23,6 +23,15 @@ const SERVO_LIMIT_MA: i64 = 1000;
 /// The ALERT's limit on everything else, mA.
 const PART_LIMIT_MA: i64 = 150;
 
+/// The top of the INA226's reading on proper's 0.1 Ohm shunt, in its own mA: +81.92 mV, where the shunt voltage
+/// saturates (and the signed ALERT limit's top: drivers::ina226::alert_limit). A servo's 1 A cannot be set; the
+/// limit is capped at [`SHUNT_TOP_SHARE`] of it (~684 true mA with the module's trim): a saturated reading (~712 mA,
+/// MEASURED on a servo's start spike) must still exceed it, or the servo bus's software trip could never fire.
+const SHUNT_TOP_MA: i64 = 819;
+
+/// The share of [`SHUNT_TOP_MA`] a limit may reach, percent.
+const SHUNT_TOP_SHARE: i64 = 95;
+
 /// What the power thread measures, as it measured it, and the corrections the console keeps.
 pub struct Power {
     /// The INA226's zero and current trim.
@@ -103,13 +112,14 @@ impl Power {
         self.rail_mv(bus).map(|rail| part_mv(rail, self.raw_ua.unwrap_or(0)))
     }
 
-    /// The ALERT's limit on `bus`, mA: `power limit`'s, or the bus's own.
+    /// The ALERT's limit on `bus`, mA: `power limit`'s, or the bus's own, capped at what the shunt can trip at.
     pub fn limit_ma(&self, bus: Bus) -> i64 {
-        self.limit_ma.unwrap_or(if bus == Bus::Servo {
+        let asked = self.limit_ma.unwrap_or(if bus == Bus::Servo {
             SERVO_LIMIT_MA
         } else {
             PART_LIMIT_MA
-        })
+        });
+        asked.min(SHUNT_TOP_MA * self.calibration.current_ppm / PPM * SHUNT_TOP_SHARE / 100)
     }
 
     /// The mean of the recent readings, uA; None before any.

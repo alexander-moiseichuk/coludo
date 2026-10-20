@@ -186,6 +186,14 @@ What the simplicity costs, and how proper works around it:
 - **A part already powered when proper boots** sees the C6's pins settle: the CS wire (GPIO17) has its 45 kOhm pull-up
   through the reset, and the 47 kOhm keeps CS high anyway.
 
+**The servo bus trips in software** (2026-10-19): the INA226 reads at most +81.92 mV on proper's 0.1 Ohm shunt (~720
+true mA), and its ALERT limit is signed, so a 1 A trip cannot be set (written as 45480 it reads negative and holds the
+ALERT for good: fixed in `drivers::ina226::alert_limit`). Capped at its top, it cut every move at the start spike
+(three moves, three ALERTs, the servo never moved). On the servo bus the hardware ALERT is disarmed
+(`Ina226::disarm`) and the power thread trips instead: the current over the limit for 5 readings in a row (~45 ms) is
+a stall or a short, a start spike (a few ms) is not. The limit is capped at 95 % of the shunt's top (~684 mA), so a
+saturated reading still exceeds it. The other buses keep the hardware ALERT.
+
 ### Power reporting
 
 The part's current is measured all the time, and shown everywhere:
@@ -441,8 +449,7 @@ The raw transactions, on the selected bus at its current settings:
 | `uart speed baud=<n>` | the rate |
 | `uart send bytes=<hex>` or `text=<text>` | send |
 | `uart listen ms=<ms>` | everything received in that time, with its NMEA / UBX / CASIC frames counted |
-| `servo move us=<pulse>` | one pulse width on wire 9 at 50 Hz, its current through the move answered |
-| `servo sweep from_us=<us> to_us=<us> step_us=<us>` | a stepped sweep, the current per step (the fleet's probe sweep) |
+| `servo move us=<pulse>` | one pulse width on wire 9 at 50 Hz (its duty changed in place, no stray pulse), the current 300 ms after |
 | `servo off` | the pulses stop (the servo goes limp) |
 
 Every read takes `expect=<hex>` (`.` is any nibble: `expect=..6c`): a mismatch answers `err mismatch`. That makes a
@@ -632,7 +639,7 @@ probe first, then for the identified part:
 | VL53L1X / L4CX | as TMS-8 flies it (`laser_agl`: 50 ms a read, a 100 ms timing budget, i2c:1's 100 kHz), its XSHUT on wire 9 and GPIO1 on wire 8: XSHUT driven low silences it (`Vl53::xshut_test`, the bring-up again after); GPIO1 at its data-ready level while a measurement waits and back once released (`Vl53::interrupt_test`); one valid range (status 0) within ~2 s, so a target in its reach (~0.6 m in room light on the ULD block). On the I2C bus wire 9 is driven high while the port lives, as the fleet drives XSHUT: the operator's VL53L4CX module has no pull-up that holds a floating XSHUT (proper's 45 kOhm pull-down wins), and a floating one shut the part down at a touch mid-run (8 bus faults, 28 ranges of ~100). Held high: xshut and gpio1 ok, 102 fresh of 200 reads (its 10 Hz), 135-140 mm off a target, 14 mA ranging, tune clean to 1 MHz (833 kHz measured) |
 | GNSS (u-blox, ATGM336H) | the probe first (the rate by listening, the crossing, the module named, no safe boot, the antenna); then the module's flight setup at TMS-8's 5 Hz, its own driver's frames with their gap (`gnss::drivers`, never a save): a u-blox's CFG frames each ACKed (a NAK rejects) and CFG-NAV5 read back airborne <4g (another model rejects), an ATGM's PCAS taken (an `inv format` rejects); then 5 s of its output through the flight engine (`gnss::Gnss`): RMC at >= 80 % of 5 Hz, GGA present (none, marginal; no RMC rejects); a fix told, not asked for (indoors). A NEO-M8N's setup raises its port first, as the flight bring-up does (CFG-PRT to 38400 with UBX out at the rate it talks at, 100 ms to re-open, then the UART at 38400), and its solutions are NAV-PVT. On the operator's M8 (hardware 00080000, no MOD= line): raised, acked 4 of 4, airborne, 25-26 NAV-PVT in 5 s, no fix: pass; a second validate finds it at 38400 and skips the raise. On the operator's NEO-6M: acked 2 of 2, airborne, 25 RMC and 5 GGA in 5 s, no fix: pass (twice) |
 | SD card | mount, write, read back, CRC, the sustained write rate |
-| SG90 / MG90S | the flight drivers' probe sweep judged by the power the INA226 reads (its current times the measured 5 V) (`drivers::sg90`, `drivers::mg90s`: SG90 500-3500 mW, MG90S 600-5000 mW); current at rest (a stalled or stripped gear holds current), the energy per 90 degrees against the type's reference (MG90S ~295 mJ), no hunting at a held position (periodic spikes: a worn pot) |
+| SG90 / MG90S | the flight drivers' probe sweep (`drivers::sg90`: `probe_targets` within TMS-8's `fins.mixer.limit_deg` 45, so 1000, 2000 and 1500 us on an SG90; the full range drives into the end stops: ~3.6 W at 500 and 2500 us, MEASURED), timed as fins.rs times it (neutral, 300 ms, the baseline; each stop 24 samples 20 ms apart), on proper's power (the true current times the measured 5 V), judged by `probe_verdict` (SG90 500-3500 mW, MG90S 600-5000 mW): no draw rejects, a rise past the ceiling passes with its flag as in flight; beside it the current at rest (no pulses) and holding neutral, each stop's energy over the baseline, hunting at the held neutral (its draw swinging > 400 mW: marginal). Every move's start spike clips at the 0.1 Ohm shunt's top (~712 mA, ~3.7 W): a peak there is told as a floor. On the operator's servo (as an SG90): rest and hold 2.7 mA, 120-220 mJ a stop, pass |
 
 3. **The current**: at rest and while measuring, against the reference for that part type (learned from known-good
    units, P11); the inrush peak.

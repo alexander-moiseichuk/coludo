@@ -316,7 +316,8 @@ impl Menu {
                 self.run(Action::Straps, "i2c straps", "driving sdo...");
             }
             (Page::Actions, Event::Select)
-                if self.action == VALIDATE_ACTION && matches!(self.bus(), Bus::I2c | Bus::Spi | Bus::Uart) =>
+                if self.action == VALIDATE_ACTION
+                    && matches!(self.bus(), Bus::I2c | Bus::Spi | Bus::Uart | Bus::Servo) =>
             {
                 let title = format!("{} validate", self.bus().name());
                 self.run(Action::Validate, &title, "validating...");

@@ -613,6 +613,8 @@ fn validate(state: Shared, port: Arc<Mutex<TestBus>>) -> Command {
                     .and_then(|()| crate::spi_commands::validate_part(&state, &port, part.as_deref()))
             } else if bus == Bus::Uart {
                 crate::uart_commands::begin(&state, &port).and_then(|()| crate::uart_commands::validate_part(&port))
+            } else if bus == Bus::Servo {
+                crate::servo_commands::validate_part(&state, part.as_deref())
             } else {
                 begin(&state, &port).and_then(|()| validate_parts(&state, &port, part.as_deref(), address))
             };

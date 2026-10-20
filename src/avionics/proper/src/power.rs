@@ -31,6 +31,9 @@ use crate::{alert, now_ms, wires};
 /// The thread's period: one INA226 conversion.
 const PERIOD: Duration = Duration::from_millis(9);
 
+/// The servo bus's software trip: this many readings in a row over the limit (~45 ms at [`PERIOD`]).
+const SUSTAINED: u32 = 5;
+
 /// The 3.3 V is read every this many periods (~100 ms).
 const SUPPLY_EVERY: u32 = 11;
 
@@ -62,8 +65,8 @@ struct Monitor {
     device: Device,
     /// Whether it answered its set-up.
     ready: bool,
-    /// The ALERT limit written, in the INA226's own mA.
-    armed_ma: Option<i64>,
+    /// The ALERT as written: Some(the limit, in the INA226's own mA), or Some(None) disarmed; None before a write.
+    armed_ma: Option<Option<i64>>,
 }
 
 impl Monitor {
@@ -82,14 +85,19 @@ impl Monitor {
         }
     }
 
-    /// The ALERT armed at `raw_ma` (the INA226's own scale) if it is not already.
-    fn arm(&mut self, raw_ma: i64) {
+    /// The ALERT armed at `raw_ma` (the INA226's own scale), or disarmed for None (the servo bus trips in software),
+    /// if it is not so already.
+    fn arm(&mut self, raw_ma: Option<i64>) {
         if !self.ready || self.armed_ma == Some(raw_ma) {
             return;
         }
-        match self.power.arm(&mut self.device, raw_ma) {
+        let written = match raw_ma {
+            Some(raw_ma) => self.power.arm(&mut self.device, raw_ma),
+            None => self.power.disarm(&mut self.device),
+        };
+        match written {
             Ok(()) => self.armed_ma = Some(raw_ma),
-            Err(error) => log::warn!("ina226 :: the ALERT not armed at {raw_ma} mA: {error:?}"),
+            Err(error) => log::warn!("ina226 :: the ALERT not set to {raw_ma:?} mA: {error:?}"),
         }
     }
 }
@@ -124,6 +132,8 @@ fn run(monitor: &mut Monitor, senses: &Mutex<Senses>, shared: &Shared) -> ! {
     let mut tick: u32 = 0;
     let mut falls = alert::falls();
     let mut last_bus: Option<Bus> = None;
+    // the servo bus's software trip: readings over the limit in a row
+    let mut over = 0;
     loop {
         tick = tick.wrapping_add(1);
         if tick.is_multiple_of(SLOW_EVERY) {
@@ -170,6 +180,17 @@ fn run(monitor: &mut Monitor, senses: &Mutex<Senses>, shared: &Shared) -> ! {
                 state.power.cell_untrimmed_mv = cell;
             }
             state.power.raw_ua = raw;
+            // the servo bus trips in software: a start spike (a few ms) passes, a stall or a short over SUSTAINED
+            // readings does not (the hardware ALERT, at the cap the shunt can express, cut every move at its start)
+            let limit_ua = state.power.limit_ma(bus) * 1000;
+            over = match state.power.part_ua() {
+                Some(current) if bus == Bus::Servo && i64::from(current) > limit_ua => over + 1,
+                _ => 0,
+            };
+            let tripped = over >= SUSTAINED;
+            if tripped {
+                over = 0;
+            }
             if let Some(raw) = raw {
                 if state.power.recent.len() == RECENT {
                     state.power.recent.pop_front();
@@ -182,7 +203,7 @@ fn run(monitor: &mut Monitor, senses: &Mutex<Senses>, shared: &Shared) -> ! {
                     state.menu.checklist_mut().observe(current, rail);
                 }
             }
-            if now_falls != falls {
+            if now_falls != falls || tripped {
                 falls = now_falls;
                 state.power.alerts += 1;
                 wires::release_all();
@@ -190,7 +211,7 @@ fn run(monitor: &mut Monitor, senses: &Mutex<Senses>, shared: &Shared) -> ! {
                 state.menu.alert(limit);
                 log::warn!("alert :: the part passed {limit} mA: every wire floats");
             }
-            state.power.calibration.raw_ma(state.power.limit_ma(bus))
+            (bus != Bus::Servo).then(|| state.power.calibration.raw_ma(state.power.limit_ma(bus)))
         };
         monitor.arm(raw_limit);
         std::thread::sleep(PERIOD);

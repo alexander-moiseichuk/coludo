@@ -172,7 +172,8 @@ fn run(shared: &Shared, test_bus: &Mutex<TestBus>, log: &field_log::Shared, acti
     let bus = lock(shared).menu.bus();
     let fits = bus == Bus::I2c
         || (bus == Bus::Spi && matches!(action, Action::Probe | Action::Validate | Action::Tune))
-        || (bus == Bus::Uart && matches!(action, Action::Probe | Action::Validate | Action::Live));
+        || (bus == Bus::Uart && matches!(action, Action::Probe | Action::Validate | Action::Live))
+        || (bus == Bus::Servo && matches!(action, Action::Validate));
     if !fits {
         let lines = vec![format!("not on {}:", bus.name()), "nothing ran".into()];
         return lock(shared).menu.result(bus.name().into(), lines);
@@ -207,6 +208,13 @@ fn run(shared: &Shared, test_bus: &Mutex<TestBus>, log: &field_log::Shared, acti
             }
         }
         Action::Live if bus == Bus::Uart => uart_live(shared, test_bus, log),
+        Action::Validate if bus == Bus::Servo => {
+            let lines = match crate::servo_commands::validate_part(shared, None) {
+                Ok((page, _)) => page,
+                Err(why) => vec!["validate failed:".into(), why],
+            };
+            lock(shared).menu.result("servo validate".into(), lines);
+        }
         Action::Probe if bus == Bus::Uart => {
             let probed = locked(test_bus).uart_probe();
             let lines = match probed {

@@ -23,6 +23,7 @@ pub mod power;
 pub mod probe;
 pub mod screen;
 pub mod sd;
+pub mod servo;
 pub mod settings;
 pub mod uart;
 pub mod validate;

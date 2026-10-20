@@ -29,6 +29,7 @@ mod power;
 mod runner;
 mod sd_card;
 mod senses;
+mod servo_commands;
 mod settings;
 mod spi_commands;
 mod state;
@@ -230,7 +231,9 @@ fn main() -> anyhow::Result<()> {
     )?;
     let settings = Arc::new(Mutex::new(settings));
     commands::register(&shared, &settings);
-    pin_commands::register(&shared, &Arc::new(Mutex::new(Pins::new())), &senses);
+    let pins = Arc::new(Mutex::new(Pins::new()));
+    pin_commands::register(&shared, &pins, &senses);
+    servo_commands::register(&shared, &pins);
     let test_bus = Arc::new(Mutex::new(TestBus::new()));
     i2c_commands::register(&shared, &test_bus);
     spi_commands::register(&shared, &test_bus);

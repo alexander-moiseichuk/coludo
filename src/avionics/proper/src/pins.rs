@@ -62,6 +62,9 @@ unsafe extern "C" {
     fn esp_gpio_revoke(gpio_mask: u64) -> u64;
 }
 
+/// A servo's frame rate, Hz (drivers::sg90::PERIOD_US).
+const SERVO_HZ: u32 = 50;
+
 /// The release the power thread asked for (the bus left `pins`, or an ALERT).
 static RELEASE: AtomicBool = AtomicBool::new(false);
 
@@ -272,6 +275,32 @@ impl Pins {
         self.timers[timer] = Some(index);
         self.modes[index] = Mode::Pwm(timer);
         Ok(())
+    }
+
+    /// A servo's pulse: `high_us` at 50 Hz on `wire`, its duty changed in place when the wire already runs the 50 Hz
+    /// PWM (no restart, so no stray pulse between two widths), else the PWM started.
+    ///
+    /// Errors: the width does not fit the period, no timer is free, or IDF refused.
+    pub fn servo(&mut self, wire: u8, high_us: u32) -> Result<(), String> {
+        let plan = proper_ui::pins::pwm_plan(SERVO_HZ, None, Some(high_us))?;
+        self.settle();
+        let (_, index) = wire_pin(wire)?;
+        if matches!(self.modes[index], Mode::Pwm(_)) {
+            let mode = sys::ledc_mode_t_LEDC_LOW_SPEED_MODE;
+            // SAFETY: the channel this layer configured for the wire's PWM.
+            unsafe {
+                check(
+                    sys::ledc_set_duty(mode, index as sys::ledc_channel_t, plan.duty),
+                    "ledc_set_duty",
+                )?;
+                check(
+                    sys::ledc_update_duty(mode, index as sys::ledc_channel_t),
+                    "ledc_update_duty",
+                )?;
+            }
+            return Ok(());
+        }
+        self.pwm(wire, plan)
     }
 
     /// `pin pwm off`: the PWM stopped, the wire floating.
