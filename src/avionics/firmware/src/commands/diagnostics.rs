@@ -136,6 +136,8 @@ pub fn probe(message: &Message, context: &mut Context) -> Reply {
     if deep && let Some(refusal) = super::diagnostic_refused() {
         return Err(Fault::new(Code::Unsafe, refusal));
     }
+    // the self-tests hold the control thread and starve the watched channels on purpose: kept out of the flight figures
+    let _paused = deep.then(crate::control::pause_figures);
     let target = message.args.get(usize::from(deep)).map_or("all", String::as_str);
     let json = |value: serde_json::Value| value.to_string();
     if target == "all" {
