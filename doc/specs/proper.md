@@ -430,6 +430,13 @@ unplug and a replug, sees both in the current, identifies again).
 | `settings` | the calibration as the settings page shows it, each value with its bounds |
 | `settings set key=zero_ua\|current_ppm\|vbus_ppm\|cell_ppm\|limit_ma value=<n>` | one value, as the page's knob sets it: held to its bounds, kept in NVS (the limit only until the bus changes) |
 
+**Backup and restore** (a XIAO swap): `tools/proper_backup.py backup [--raw]` reads `settings`, `cable` and the field
+log (`log read`) into `settings.json` and `field_log.txt`, with `--raw` also the nvs and log partitions' images
+(esptool; it resets proper), under `~/src/repos/coludo-shared/backups/proper/<time>/`, outside git;
+`tools/proper_backup.py restore <dir>` writes the four kept values and the colours back through `settings set` and
+`cable colour` and reads them back (exit 1 on any difference). The INA226 and its shunt stay on the perfboard, so its
+zero and current trim carry over; the divider trims include the C6's ADC: after a swap, a meter check with `power trim`.
+
 ### Buses
 
 The raw transactions, on the selected bus at its current settings:
