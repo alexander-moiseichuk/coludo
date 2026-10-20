@@ -51,12 +51,23 @@ fn the_calibration_register() {
 
 #[test]
 fn the_alert_limit() {
+    let mut divergences = 0;
     check_cases(&part("alert"), "alert", |input| {
-        json!(ina226::alert_limit(
-            integer(input, "alert_ma"),
-            integer(input, "shunt_mohms")
-        ))
+        let (alert_ma, shunt_mohms) = (integer(input, "alert_ma"), integer(input, "shunt_mohms"));
+        let ported = ina226::alert_limit(alert_ma, shunt_mohms);
+        // the one divergence: plan B wrote a limit past 0x7FFF, which the INA226 reads as negative (the ALERT held for
+        // good); the port refuses it
+        let plan_b = (i128::from(alert_ma) * i128::from(shunt_mohms) * 2).div_euclid(5);
+        if ported.is_none() && (0x8000..=0xFFFF).contains(&plan_b) {
+            divergences += 1;
+            return json!(plan_b);
+        }
+        json!(ported)
     });
+    assert!(
+        divergences > 0,
+        "the signed limit diverges from plan B on the fixture's large trips"
+    );
 }
 
 #[test]

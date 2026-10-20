@@ -136,10 +136,15 @@ pub fn calibration(max_current_ma: i64, shunt_mohms: i64) -> Option<u16> {
 
 /// The ALERT LIMIT register value for an over-current trip: mA x mOhm -> shunt-voltage LSBs of 2.5 uV, that is
 /// `alert_ma x shunt_mohms x 2 // 5` (floored, in i128 for the reason [`calibration`] gives). None when it does
-/// not fit the register, a negative trip included (plan B then fell back to polling only).
+/// not fit the register's positive half, a negative trip included (plan B then fell back to polling only).
+///
+/// THE LIMIT IS SIGNED (a divergence from plan B): the INA226 compares it in the shunt voltage register's format, two's
+/// complement, so a value past 0x7FFF (+81.92 mV) reads negative, every reading exceeds it and the ALERT holds for
+/// good. Plan B wrote any 16-bit value; found on proper, whose 1 A servo trip on its 0.1 Ohm shunt is 45480.
 pub fn alert_limit(alert_ma: i64, shunt_mohms: i64) -> Option<u16> {
     let product = i128::from(alert_ma) * i128::from(shunt_mohms) * 2;
-    u16::try_from(product.div_euclid(5)).ok()
+    let limit = product.div_euclid(5);
+    (0..=i128::from(i16::MAX)).contains(&limit).then_some(limit as u16)
 }
 
 /// One reading, in the integer milli-units the channels and the telemetry row carry.
@@ -477,6 +482,20 @@ impl Ina226 {
         self.arm_alert(bus, limit).map_err(Fault::Bus)?;
         self.alert_ma = Some(alert_ma);
         self.alert_limit = Some(limit);
+        Ok(())
+    }
+
+    /// Disarms the hardware alert: MASK/ENABLE cleared, then the limit; the trip forgotten, so a re-arm leaves it off.
+    /// proper's servo bus, whose start spikes pass a trip the 0.1 Ohm shunt can still express (it trips in software,
+    /// on a sustained over-current, instead).
+    ///
+    /// Errors: [`Fault::Bus`] when a write failed.
+    pub fn disarm<Bus: I2c>(&mut self, bus: &mut Bus) -> Result<(), Fault<Bus::Error>> {
+        self.write_register(bus, REGISTER_MASK_ENABLE, 0)
+            .and_then(|()| self.write_register(bus, REGISTER_ALERT_LIMIT, 0))
+            .map_err(Fault::Bus)?;
+        self.alert_ma = None;
+        self.alert_limit = None;
         Ok(())
     }
 

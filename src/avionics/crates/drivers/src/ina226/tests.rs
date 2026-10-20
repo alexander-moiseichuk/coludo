@@ -50,6 +50,10 @@ fn the_calibration_and_the_alert_limit_at_their_edges() {
     );
     assert_eq!(alert_limit(3000, 10), Some(12000));
     assert_eq!(alert_limit(16384, 10), None);
+    // NEGATIVE: the limit is signed: past +81.92 mV (0x7FFF) it would read negative and hold the ALERT for good
+    assert_eq!(alert_limit(8191, 10), Some(32764));
+    assert_eq!(alert_limit(8192, 10), None);
+    assert_eq!(alert_limit(1137, 100), None, "proper's 1 A servo trip on 0.1 Ohm");
     assert_eq!(alert_limit(-1, 10), None);
 }
 
@@ -421,4 +425,25 @@ fn a_dead_or_unwired_alert_line_is_named_and_an_unarmed_alert_is_left_off() {
         .unwrap();
     mock.done();
     assert_eq!(tested.failures(), ["alert never low (wired?)"]);
+}
+
+#[test]
+fn a_disarmed_alert_stays_off_through_a_rearm() {
+    let mock = MockBus::new();
+    let mut power = fleet_monitor(&mock);
+    mock.expect_write(ADDRESS, &[0x06, 0x00, 0x00])
+        .expect_write(ADDRESS, &[0x07, 0x00, 0x00]);
+    power.disarm(&mut mock.clone()).unwrap();
+    assert_eq!(power.alert_ma(), 0);
+    // the re-arm writes the configuration and the calibration, and no alert
+    mock.expect_write(ADDRESS, &[0x00, 0x43, 0x27])
+        .expect_write(ADDRESS, &[0x05, 0x0D, 0x1B]);
+    power.rearm(&mut mock.clone(), &mut mock.delay()).unwrap();
+    mock.done();
+    // NEGATIVE: a refused write is a bus fault
+    let mock = MockBus::new();
+    let mut power = fleet_monitor(&mock);
+    mock.expect_write(ADDRESS, &[0x06, 0x00, 0x00]).then_fail();
+    assert!(matches!(power.disarm(&mut mock.clone()), Err(Fault::Bus(_))));
+    mock.done();
 }
