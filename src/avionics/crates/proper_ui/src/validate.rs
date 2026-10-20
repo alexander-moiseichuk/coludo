@@ -27,6 +27,7 @@ use drivers::icp10111::{self, Icp10111};
 use drivers::ina226::{self, Ina226};
 use drivers::ina3221::{self, Ina3221};
 use drivers::lsm6dso32::{self, Interface, Lsm6dso32, OverI2c, OverSpi};
+use drivers::sdp810::{self, Sdp810};
 use drivers::vl53l1x::{self, Ranging, VL53L1X, Vl53};
 use drivers::vl53l4cx::VL53L4CX;
 use embedded_hal::delay::DelayNs;
@@ -35,7 +36,7 @@ use embedded_hal::i2c::I2c;
 use embedded_hal::spi::SpiDevice;
 
 /// The parts validate and tune run on I2C, by the probe's names.
-pub const PARTS: [&str; 11] = [
+pub const PARTS: [&str; 12] = [
     "bmi323",
     "bmm350",
     "bmp280",
@@ -45,6 +46,7 @@ pub const PARTS: [&str; 11] = [
     "ina226",
     "ina3221",
     "lsm6dso32",
+    "sdp810",
     "vl53l1x",
     "vl53l4cx",
 ];
@@ -52,7 +54,7 @@ pub const PARTS: [&str; 11] = [
 /// What the console's `part=` takes: `any` (the probe's), every part validate runs on I2C or SPI, the SD card and the
 /// servo types (proper_ui::servo::SERVOS). A test keeps it whole: a part added to a list and missing here could not be
 /// named.
-pub const PART_CHOICES: [&str; 15] = [
+pub const PART_CHOICES: [&str; 16] = [
     "any",
     "bmi323",
     "bmm350",
@@ -63,6 +65,7 @@ pub const PART_CHOICES: [&str; 15] = [
     "ina226",
     "ina3221",
     "lsm6dso32",
+    "sdp810",
     "vl53l1x",
     "vl53l4cx",
     "sdcard",
@@ -603,6 +606,9 @@ enum Driver {
     Ina3221(Ina3221),
     /// A VL53L4CX or VL53L1X laser as TMS-8 flies it, its XSHUT on wire 9 once given ([`Part::with_xshut`]).
     Vl53(Vl53<Wire9>),
+    /// The pitot's SDP810 (any SDP8xx) as TMS-8 flies it: the 1.18 kg/m^3 span, untared (a validate never writes a
+    /// tare).
+    Sdp810(Sdp810),
 }
 
 /// A part on its flight driver, and its last good reading.
@@ -636,6 +642,12 @@ impl Part {
             })),
             "ina3221" => Driver::Ina3221(Ina3221::new(address, ina3221::DEFAULT_SHUNT_MOHMS)),
             "vl53l4cx" | "vl53l1x" => Driver::Vl53(Vl53::new(silicon(name), &vl53_settings(address), None)),
+            "sdp810" => Driver::Sdp810(Sdp810::new(&sdp810::Settings {
+                address,
+                period_ms: sdp810::DEFAULT_PERIOD_MS,
+                air_density: sdp810::AIR_DENSITY,
+                zero_offset: 0,
+            })),
             _ => return None,
         };
         Some(Part {
@@ -658,6 +670,7 @@ impl Part {
             "ina226" => Some(ina226::ADDRESS),
             "ina3221" => Some(ina3221::ADDRESS),
             "vl53l4cx" | "vl53l1x" => Some(vl53l1x::ADDRESS),
+            "sdp810" => Some(sdp810::ADDRESS),
             _ => None,
         }
     }
@@ -675,6 +688,7 @@ impl Part {
             Driver::Ina226(_) => "ina226",
             Driver::Ina3221(_) => "ina3221",
             Driver::Vl53(ref part) => part.silicon().name,
+            Driver::Sdp810(_) => "sdp810",
         }
     }
 
@@ -683,12 +697,12 @@ impl Part {
         self.address
     }
 
-    /// The clock the fleet runs the part at, Hz: i2c:1's 100 kHz for the ICP-10111 (its bus on the v1.x boards and
-    /// TMS-8), i2c:0's 400 kHz for the rest (the LSM6DSO32 flies on SPI; 400 kHz is its I2C fleet clock should a
-    /// config name i2c).
+    /// The clock the fleet runs the part at, Hz: i2c:1's 100 kHz for the ICP-10111, the laser and the pitot (their
+    /// bus on the v1.x boards and TMS-8), i2c:0's 400 kHz for the rest (the LSM6DSO32 flies on SPI; 400 kHz is its I2C
+    /// fleet clock should a config name i2c).
     pub fn fleet_hz(&self) -> u32 {
         match self.driver {
-            Driver::Icp10111(_) | Driver::Vl53(_) => 100_000,
+            Driver::Icp10111(_) | Driver::Vl53(_) | Driver::Sdp810(_) => 100_000,
             _ => 400_000,
         }
     }
@@ -705,6 +719,7 @@ impl Part {
             // the INA3221 has no firmware glue yet: the power monitor's period
             Driver::Ina226(_) | Driver::Ina3221(_) => ina226::DEFAULT_PERIOD_MS,
             Driver::Vl53(_) => VL53_SETTINGS.period_ms,
+            Driver::Sdp810(_) => sdp810::DEFAULT_PERIOD_MS,
         }
     }
 
@@ -723,6 +738,7 @@ impl Part {
             Driver::Ina226(part) => part.setup(bus, delay),
             Driver::Ina3221(part) => part.setup(bus, delay),
             Driver::Vl53(part) => part.setup(bus, delay),
+            Driver::Sdp810(part) => part.setup(bus, delay),
         };
         outcome.map_err(|fault| fault.to_string())
     }
@@ -815,6 +831,21 @@ impl Part {
             Driver::Ina226(part) => ina226_self_test(part, bus, delay, bench),
             Driver::Ina3221(part) => ina3221_self_test(part, bus, delay, bench),
             Driver::Vl53(part) => vl53_self_test(part, bus, delay, bench),
+            Driver::Sdp810(part) => {
+                let tested = part.self_test(bus, delay).map_err(|fault| fault.to_string())?;
+                let failed = tested.failures();
+                if failed.is_empty() {
+                    Ok(format!(
+                        "{} {:08x}\nserial {:016x}\nscale {}, crcs ok",
+                        tested.known().map_or("sdp8xx", |(name, _)| name),
+                        tested.product,
+                        tested.serial,
+                        tested.scale
+                    ))
+                } else {
+                    Err(failed.join(", "))
+                }
+            }
         }
     }
 
@@ -852,6 +883,17 @@ impl Part {
                 return match part.identify(bus) {
                     Ok(()) => "id",
                     Err(Fault::Identity { .. }) => "identity",
+                    Err(_) => "bus",
+                };
+            }
+            // no id register: the stream's frame, all three CRCs right and the scale setup latched
+            Driver::Sdp810(part) => {
+                let mut frame = [0u8; sdp810::FRAME_LENGTH];
+                return match bus.read(self.address, &mut frame) {
+                    Ok(()) if sdp810::frame_ok(&frame) && u16::from_be_bytes([frame[6], frame[7]]) == part.scale() => {
+                        "id"
+                    }
+                    Ok(()) => "identity",
                     Err(_) => "bus",
                 };
             }
@@ -977,6 +1019,25 @@ impl Part {
                         }));
                     "ok"
                 }
+                Err(_) => "bus",
+            },
+            Driver::Sdp810(part) => match part.read(bus, delay) {
+                Ok(sample) => {
+                    let sdp810::Sample {
+                        dynamic_pressure,
+                        airspeed,
+                        temperature,
+                        ..
+                    } = sample;
+                    self.seen.last = Some(format!("q {dynamic_pressure:.2} Pa {temperature:.1} C"));
+                    self.seen.view = vec![
+                        format!("q {dynamic_pressure:.2} Pa"),
+                        format!("airspeed {airspeed:.1} m/s"),
+                        format!("{temperature:.1} C"),
+                    ];
+                    "fresh"
+                }
+                Err(failure) if matches!(failure.fault, Fault::Checksum) => "crc",
                 Err(_) => "bus",
             },
             Driver::Vl53(part) => match part.range(bus) {
@@ -2339,6 +2400,121 @@ mod tests {
         mock.done();
         assert_eq!(validation.verdict, Verdict::Reject);
         assert_eq!(validation.reasons, ["self-test: no valid range (target?)"]);
+    }
+
+    /// An SDP810 word triple: the word and its CRC.
+    fn sdp_word(word: u16) -> [u8; 3] {
+        let [high, low] = word.to_be_bytes();
+        [high, low, drivers::commons::sensirion_crc8(high, low)]
+    }
+
+    /// An SDP810 stream frame: `pressure` counts, 25 C, `scale`.
+    fn sdp_frame(pressure: i16, scale: u16) -> Vec<u8> {
+        [pressure as u16, 5000, scale].into_iter().flat_map(sdp_word).collect()
+    }
+
+    /// The SDP810's setup and self-test on the mock: the stream started (`scale`), the product id `product` read
+    /// with the stream stopped, the stream started again.
+    fn sdp_setup_and_self_test(mock: &MockBus, product: u32, scale: u16) {
+        use drivers::sdp810::{COMMAND_PRODUCT, COMMAND_START, COMMAND_STOP, FIRST_RESULT_MS, STOP_SETTLE_MS};
+        let start = |mock: &MockBus| {
+            mock.expect_write(0x25, &COMMAND_STOP)
+                .expect_delay_ms(STOP_SETTLE_MS)
+                .expect_write(0x25, &COMMAND_START)
+                .expect_delay_ms(FIRST_RESULT_MS)
+                .expect_read(0x25, &sdp_frame(3, scale));
+        };
+        start(mock);
+        let answer: Vec<u8> = [(product >> 16) as u16, product as u16, 0x00AB, 0xCDEF, 0x0123, 0x4567]
+            .into_iter()
+            .flat_map(sdp_word)
+            .collect();
+        mock.expect_write(0x25, &COMMAND_STOP)
+            .expect_delay_ms(STOP_SETTLE_MS)
+            .expect_write(0x25, &COMMAND_PRODUCT[0])
+            .expect_write(0x25, &COMMAND_PRODUCT[1])
+            .expect_read(0x25, &answer);
+        start(mock);
+    }
+
+    #[test]
+    fn an_sdp810_passes_on_its_product_id_its_scale_and_its_reads() {
+        let mock = MockBus::new();
+        sdp_setup_and_self_test(&mock, 0x0302_0A01, 60);
+        // two reads 20 ms apart, the pressure 0.10 Pa (6 counts at 60 a Pa)
+        mock.expect_read(0x25, &sdp_frame(6, 60))
+            .expect_delay_ms(20)
+            .expect_read(0x25, &sdp_frame(6, 60));
+        let mut part = Part::new("sdp810", 0x25).unwrap();
+        assert_eq!(
+            (part.fleet_hz(), part.period_ms()),
+            (100_000, 20),
+            "TMS-8's i2c:1 and its period"
+        );
+        let validation = validate(
+            &mut part,
+            &mut mock.clone(),
+            &mut mock.delay(),
+            &mut clock(),
+            &mut NoBench,
+            2,
+        );
+        mock.done();
+        assert_eq!(validation.verdict, Verdict::Pass, "{:?}", validation.lines);
+        for line in ["sdp810-500pa 03020a01", "serial 00abcdef01234567", "scale 60, crcs ok"] {
+            assert!(
+                validation.lines.contains(&line.to_string()),
+                "{line}: {:?}",
+                validation.lines
+            );
+        }
+        assert_eq!(validation.detail, "fresh 2; q 0.10 Pa 25.0 C");
+        assert!(validation.lines.iter().all(|line| line.len() <= crate::screen::COLUMNS));
+    }
+
+    #[test]
+    fn an_sdp810_scaled_for_the_other_range_or_failing_its_crcs_is_rejected() {
+        // NEGATIVE: a -500 Pa part streaming the -125 Pa scale (every pressure off 4x): the self-test rejects
+        let mock = MockBus::new();
+        sdp_setup_and_self_test(&mock, 0x0302_0A01, 240);
+        mock.expect_read(0x25, &sdp_frame(6, 240));
+        let mut part = Part::new("sdp810", 0x25).unwrap();
+        let validation = validate(
+            &mut part,
+            &mut mock.clone(),
+            &mut mock.delay(),
+            &mut clock(),
+            &mut NoBench,
+            1,
+        );
+        mock.done();
+        assert_eq!(validation.verdict, Verdict::Reject);
+        assert_eq!(validation.reasons, ["self-test: scale 240 for an sdp810-500pa"]);
+        // NEGATIVE: every read's frame corrupt: no good read rejects, the CRCs counted
+        let mock = MockBus::new();
+        sdp_setup_and_self_test(&mock, 0x0302_0A01, 60);
+        let mut corrupt = sdp_frame(6, 60);
+        corrupt[2] ^= 0x01;
+        mock.expect_read(0x25, &corrupt)
+            .expect_delay_ms(20)
+            .expect_read(0x25, &corrupt);
+        let mut part = Part::new("sdp810", 0x25).unwrap();
+        let validation = validate(
+            &mut part,
+            &mut mock.clone(),
+            &mut mock.delay(),
+            &mut clock(),
+            &mut NoBench,
+            2,
+        );
+        mock.done();
+        assert_eq!(validation.verdict, Verdict::Reject);
+        assert_eq!(validation.reasons, ["no good read in 2"]);
+        assert!(
+            validation.lines.contains(&"  crc 2".to_string()),
+            "{:?}",
+            validation.lines
+        );
     }
 
     #[test]

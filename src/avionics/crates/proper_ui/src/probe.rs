@@ -165,11 +165,12 @@ fn crcs_ok(frame: &[u8]) -> bool {
         .all(|word| word.len() == 3 && sensirion_crc8(word[0], word[1]) == word[2])
 }
 
-/// The SDP8xx: a CRC-valid frame if it streams; else the stop, then the product id (36 7C, E1 02) with its six CRCs.
+/// The SDP8xx, named for its flight driver (`sdp810`, which runs every SDP8xx): a CRC-valid frame if it streams;
+/// else the stop, then the product id (36 7C, E1 02) with its six CRCs, its variant from the driver's table.
 fn sdp8xx<B: I2c>(bus: &mut B, delay: &mut impl DelayNs, address: u8) -> Identity {
     let mut frame = [0u8; 9];
     if bus.read(address, &mut frame).is_ok() && frame != [0xFF; 9] && crcs_ok(&frame) {
-        return Identity::known(address, "sdp8xx", "streaming, crcs ok".into());
+        return Identity::known(address, "sdp810", "streaming, crcs ok".into());
     }
     let _ = bus.write(address, &drivers::sdp810::COMMAND_STOP);
     delay.delay_ms(1);
@@ -184,7 +185,11 @@ fn sdp8xx<B: I2c>(bus: &mut B, delay: &mut impl DelayNs, address: u8) -> Identit
         return Identity::unknown(address, "product id with a bad crc".into());
     }
     let number = u32::from_be_bytes([product[0], product[1], product[3], product[4]]);
-    Identity::known(address, "sdp8xx", format!("product {number:08x}, crcs ok"))
+    let variant = drivers::sdp810::PRODUCTS
+        .iter()
+        .find(|(known, ..)| *known == number)
+        .map_or(String::new(), |(_, name, _)| format!(" {name}"));
+    Identity::known(address, "sdp810", format!("product {number:08x}{variant}, crcs ok"))
 }
 
 /// The id reads at each address a wandering part answered at ([`Report::wandering`]), until one names it: its address
@@ -704,6 +709,23 @@ mod tests {
             .expect_write(0x25, &[0xE1, 0x02])
             .expect_read(0x25, &product);
         assert_eq!(identified(&mock, 0x25).detail, "product 03020a00, crcs ok");
+        // the operator's part: its variant named from the driver's table, the part the flight driver's
+        let mut product = Vec::new();
+        for (high, low) in [(0x03, 0x02), (0x0A, 0x01), (0, 1), (0, 2), (0, 3), (0, 4)] {
+            product.extend([high, low, sensirion_crc8(high, low)]);
+        }
+        let mock = MockBus::new();
+        mock.expect_read(0x25, &[0xFF; 9])
+            .expect_write(0x25, &[0x3F, 0xF9])
+            .expect_delay_ms(1)
+            .expect_write(0x25, &[0x36, 0x7C])
+            .expect_write(0x25, &[0xE1, 0x02])
+            .expect_read(0x25, &product);
+        let identity = identified(&mock, 0x25);
+        assert_eq!(
+            (identity.part, identity.detail.as_str()),
+            (Some("sdp810"), "product 03020a01 sdp810-500pa, crcs ok")
+        );
     }
 
     #[test]

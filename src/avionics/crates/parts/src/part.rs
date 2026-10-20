@@ -272,14 +272,14 @@ impl<Pin: OutputPin> Part<Pin> {
     /// The deep probe's datasheet self-test (`probe deep`), run after a passing [`Part::probe`], whose own conversion
     /// drained the ICP-10111's in flight: the BMI323's feature-engine self-test, the BMM350's TMR self-test, the
     /// BMP280's calibration sanity, the BMP581's NVM integrity, the BNO055's power-on result and built-in test, the
-    /// ICP-10111's OTP CRCs, the LSM6DSO32's ST procedure; the INA226's registers and, with its ALERT on `line`, the
+    /// ICP-10111's OTP CRCs, the LSM6DSO32's ST procedure, the SDP810's product id and scale (its stream stopped and
+    /// started again); the INA226's registers and, with its ALERT on `line`, the
     /// line forced and released (the edges that made taken back off the trip count); a laser's XSHUT silencing it and,
     /// with its GPIO1 on `line`, the line following a measurement. On an assembled board the lines are the point: the
     /// silicon passed proper before it was soldered, the joints did not. Each part is left in its flight configuration
     /// (the drivers' rule), but the BNO055's fusion is off ~0.5 s and the bring-ups take their time, so the run's
     /// channels lapse meanwhile: SETTING only, disarmed. Logged as the probe is (`<name> :: self-test: <step> ...`,
-    /// then `ok <evidence>` or `self-test FAILED: <step>: <why>`); the SDP810 has none. None when it passed, else the
-    /// failure.
+    /// then `ok <evidence>` or `self-test FAILED: <step>: <why>`). None when it passed, else the failure.
     pub fn self_test<Bus: I2c>(
         &mut self,
         name: &str,
@@ -307,10 +307,7 @@ impl<Pin: OutputPin> Part<Pin> {
                     return None;
                 }
             },
-            Part::Sdp810(_) => {
-                log::info!("{name} :: self-test: none (the probe's read is all)");
-                return None;
-            }
+            Part::Sdp810(_) => "product id + scale",
         };
         log::info!("{name} :: self-test: {step} ...");
         let outcome = match self {
@@ -379,7 +376,21 @@ impl<Pin: OutputPin> Part<Pin> {
                 .map_err(|fault| fault.to_string())
                 .and_then(|tested| lsm6_judged(&tested)),
             Part::Vl53(driver) => vl53_self_test(driver, port, delay, line, platform),
-            Part::Sdp810(_) => return None,
+            Part::Sdp810(driver) => driver
+                .self_test(port, delay)
+                .map_err(|fault| fault.to_string())
+                .and_then(|tested| {
+                    judged(
+                        tested.failures(),
+                        format!(
+                            "{} {:08x} serial {:016x} scale {}",
+                            tested.known().map_or("sdp8xx", |(name, _)| name),
+                            tested.product,
+                            tested.serial,
+                            tested.scale
+                        ),
+                    )
+                }),
         };
         match outcome {
             Ok(evidence) => {

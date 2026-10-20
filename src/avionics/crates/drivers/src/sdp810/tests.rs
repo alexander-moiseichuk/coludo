@@ -4,8 +4,8 @@
 //! did not have, the read's sample, the settings, and the refusals.
 
 use super::{
-    ADDRESS, AIR_DENSITY, COMMAND_START, COMMAND_STOP, FIRST_RESULT_MS, Refusal, STOP_SETTLE_MS, Sdp810, Settings,
-    airspeed_cms,
+    ADDRESS, AIR_DENSITY, COMMAND_PRODUCT, COMMAND_START, COMMAND_STOP, FIRST_RESULT_MS, Refusal, STOP_SETTLE_MS,
+    Sdp810, SelfTest, Settings, airspeed_cms,
 };
 use crate::commons::sensirion_crc8;
 use crate::device::{Device, Fault};
@@ -258,4 +258,104 @@ fn setup_latches_the_scale_and_stop_makes_no_answer() {
     assert_eq!(pitot.scale(), 240);
     pitot.stop(&mut mock.clone()); // a dead bus on teardown is swallowed
     mock.done();
+}
+
+/// The product id's answer: `product`, a fixed serial, each word with its CRC (the first word's CRC broken when
+/// `corrupt`).
+fn product_answer(product: u32, corrupt: bool) -> Vec<u8> {
+    let words = [(product >> 16) as u16, product as u16, 0x0011, 0x2233, 0x4455, 0x6677];
+    let mut answer = Vec::new();
+    for word in words {
+        let [high, low] = word.to_be_bytes();
+        answer.extend([high, low, sensirion_crc8(high, low)]);
+    }
+    if corrupt {
+        answer[2] ^= 0x01;
+    }
+    answer
+}
+
+/// The self-test on the mock: the stop, the product id's two commands and its answer, then setup's restart and its
+/// frame at `scale`.
+fn self_test_script(mock: &MockBus, answer: &[u8], scale: u16) {
+    mock.expect_write(ADDRESS, &COMMAND_STOP)
+        .expect_delay_ms(STOP_SETTLE_MS)
+        .expect_write(ADDRESS, &COMMAND_PRODUCT[0])
+        .expect_write(ADDRESS, &COMMAND_PRODUCT[1])
+        .expect_read(ADDRESS, answer)
+        .expect_write(ADDRESS, &COMMAND_STOP)
+        .expect_delay_ms(STOP_SETTLE_MS)
+        .expect_write(ADDRESS, &COMMAND_START)
+        .expect_delay_ms(FIRST_RESULT_MS)
+        .expect_read(ADDRESS, &frame(3, 5000, scale));
+}
+
+#[test]
+fn the_self_test_reads_the_product_id_and_restarts_the_stream() {
+    // the operator's part: an SDP810-500Pa, streaming 60 again after
+    let mock = MockBus::new();
+    self_test_script(&mock, &product_answer(0x0302_0A01, false), 60);
+    let tested = pitot()
+        .self_test(&mut mock.clone(), &mut mock.delay())
+        .expect("self-test");
+    mock.done();
+    assert_eq!(
+        tested,
+        SelfTest {
+            product: 0x0302_0A01,
+            serial: 0x0011_2233_4455_6677,
+            crcs_ok: true,
+            scale: 60
+        }
+    );
+    assert_eq!(tested.known(), Some(("sdp810-500pa", 60)));
+    assert!(tested.failures().is_empty());
+}
+
+#[test]
+fn a_corrupt_id_a_stranger_or_the_other_range_s_scale_fails_the_self_test() {
+    // NEGATIVE: a word's CRC broken
+    let mock = MockBus::new();
+    self_test_script(&mock, &product_answer(0x0302_0A01, true), 60);
+    let tested = pitot()
+        .self_test(&mut mock.clone(), &mut mock.delay())
+        .expect("self-test");
+    mock.done();
+    assert_eq!(tested.failures(), ["product id crc"]);
+    // NEGATIVE: a number no SDP8xx has
+    let mock = MockBus::new();
+    self_test_script(&mock, &product_answer(0x0102_0304, false), 60);
+    let tested = pitot()
+        .self_test(&mut mock.clone(), &mut mock.delay())
+        .expect("self-test");
+    mock.done();
+    assert_eq!(tested.failures(), ["product 01020304: no sdp8xx"]);
+    // NEGATIVE: a -500 Pa part streaming the -125 Pa scale: every pressure off 4x
+    let mock = MockBus::new();
+    self_test_script(&mock, &product_answer(0x0302_0A01, false), 240);
+    let tested = pitot()
+        .self_test(&mut mock.clone(), &mut mock.delay())
+        .expect("self-test");
+    mock.done();
+    assert_eq!(tested.failures(), ["scale 240 for an sdp810-500pa"]);
+}
+
+#[test]
+fn a_failed_product_read_still_restarts_the_stream() {
+    // NEGATIVE: the answer NAKs; the stream is started again all the same, and the read's fault is the answer
+    let mock = MockBus::new();
+    mock.expect_write(ADDRESS, &COMMAND_STOP)
+        .expect_delay_ms(STOP_SETTLE_MS)
+        .expect_write(ADDRESS, &COMMAND_PRODUCT[0])
+        .expect_write(ADDRESS, &COMMAND_PRODUCT[1])
+        .expect_read(ADDRESS, &[0; 18])
+        .then_fail()
+        .expect_write(ADDRESS, &COMMAND_STOP)
+        .expect_delay_ms(STOP_SETTLE_MS)
+        .expect_write(ADDRESS, &COMMAND_START)
+        .expect_delay_ms(FIRST_RESULT_MS)
+        .expect_read(ADDRESS, &frame(3, 5000, 60));
+    let outcome = pitot().self_test(&mut mock.clone(), &mut mock.delay());
+    mock.done();
+    assert!(matches!(outcome, Err(Fault::Bus(_))), "{outcome:?}");
 }
