@@ -13,7 +13,7 @@
 //!   suspect (the M8N #1 of 2026-10-15 answered and acknowledged, and never navigated).
 
 use gnss::Gnss;
-use gnss::drivers::{atgm336h, neo6mv2};
+use gnss::drivers::{atgm336h, neo6mv2, neom8n};
 use gnss::ubx::{self, Frames, Hardware, Version};
 
 use crate::validate::{Validation, Verdict};
@@ -63,7 +63,7 @@ pub struct Heard {
     pub hardware: Option<Hardware>,
     /// The TXT sentences' texts (`SW=URANUS5,V5.3.0.0`, `ANTENNA OPEN`), each once.
     pub texts: Vec<String>,
-    /// The sentences by kind (`RMC`, `GGA`), in the order each first came.
+    /// The messages by kind (NMEA `RMC`, `GGA`; UBX `PVT`, `SAT`), in the order each first came.
     pub kinds: Vec<(String, u32)>,
     /// The UBX ACK and NAK answers.
     pub answers: Vec<ubx::Answer>,
@@ -88,7 +88,15 @@ impl Heard {
         self.texts.iter().find_map(|text| text.strip_prefix(prefix))
     }
 
-    /// How many sentences of `kind` came.
+    /// One more message of `kind` (an NMEA sentence's `RMC`, a UBX `PVT`).
+    fn tally(&mut self, kind: &str) {
+        match self.kinds.iter_mut().find(|(known, _)| known == kind) {
+            Some((_, count)) => *count += 1,
+            None => self.kinds.push((kind.to_string(), 1)),
+        }
+    }
+
+    /// How many messages of `kind` came.
     pub fn count(&self, kind: &str) -> u32 {
         self.kinds
             .iter()
@@ -146,6 +154,20 @@ impl Listener {
             }
             if let Some(message) = self.frames.push(byte) {
                 self.heard.frames += 1;
+                if message.class == ubx::NAVIGATION_CLASS {
+                    let kind = match message.id {
+                        ubx::PVT => "PVT",
+                        ubx::SAT => "SAT",
+                        _ => "NAV",
+                    };
+                    self.heard.tally(kind);
+                }
+                if let Some(engine) = self.engine.as_mut() {
+                    let (update, _) = engine.message(&message, self.now_us);
+                    self.heard.fixes += u32::from(update.position.is_some());
+                    self.heard.quality = engine.fix_quality();
+                    self.heard.satellites = engine.satellites();
+                }
                 match (message.class, message.id) {
                     (ubx::MONITOR_CLASS, ubx::VERSION) => self.heard.version = Version::decode(&message.payload),
                     (ubx::MONITOR_CLASS, ubx::HARDWARE) => self.heard.hardware = Hardware::decode(&message.payload),
@@ -171,11 +193,7 @@ impl Listener {
             return;
         }
         self.heard.sentences += 1;
-        let kind = sentence.get(3..6).unwrap_or_default();
-        match self.heard.kinds.iter_mut().find(|(known, _)| known == kind) {
-            Some((_, count)) => *count += 1,
-            None => self.heard.kinds.push((kind.to_string(), 1)),
-        }
+        self.heard.tally(sentence.get(3..6).unwrap_or_default());
         if let Some(engine) = self.engine.as_mut() {
             let update = engine.line(sentence.as_bytes(), self.now_us);
             self.heard.fixes += u32::from(update.position.is_some());
@@ -213,13 +231,40 @@ pub fn polls() -> Vec<Vec<u8>> {
     ]
 }
 
-/// A module's flight setup at [`FLEET_HZ`], as its flight driver sends it (`gnss::drivers`): the frames and the gap
-/// between them, ms. None for a module validate does not set up here (the NEO-M8N's port raise to 38400 is its own
-/// step).
-pub fn flight_setup(module: &str) -> Option<(Vec<Vec<u8>>, u32)> {
+/// A module's flight setup at [`FLEET_HZ`], as its flight driver sends it (`gnss::drivers`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Setup {
+    /// The port frame sent first at the rate the module talks at, and the rate it moves the port to: a NEO-M8N's
+    /// CFG-PRT (38400, UBX out), as the flight bring-up raises it. None to stay.
+    pub port: Option<(Vec<u8>, u32)>,
+    /// The frames, in order.
+    pub frames: Vec<Vec<u8>>,
+    /// The gap between them, ms.
+    pub gap_ms: u32,
+}
+
+impl Setup {
+    /// Whether the module delivers UBX after it (NAV-PVT, not RMC).
+    fn binary(&self) -> bool {
+        self.port.is_some()
+    }
+}
+
+/// The flight setup of the module named `module`; None for one validate has no setup for.
+pub fn flight_setup(module: &str) -> Option<Setup> {
+    let stay = |frames: Vec<Vec<u8>>, gap_ms| Setup {
+        port: None,
+        frames,
+        gap_ms,
+    };
     match module {
-        "neo-6m" => Some((neo6mv2::commands(FLEET_HZ).to_vec(), neo6mv2::SEND_GAP_MS)),
-        "atgm336h" => Some((atgm336h::commands(FLEET_HZ).to_vec(), atgm336h::SEND_GAP_MS)),
+        "neo-6m" => Some(stay(neo6mv2::commands(FLEET_HZ).to_vec(), neo6mv2::SEND_GAP_MS)),
+        "atgm336h" => Some(stay(atgm336h::commands(FLEET_HZ).to_vec(), atgm336h::SEND_GAP_MS)),
+        _ if module.starts_with("neo-m8") || module == "u-blox m8" => Some(Setup {
+            port: Some((neom8n::port(neom8n::BAUD), neom8n::BAUD)),
+            frames: neom8n::commands(FLEET_HZ).to_vec(),
+            gap_ms: neom8n::SEND_GAP_MS,
+        }),
         _ => None,
     }
 }
@@ -239,25 +284,34 @@ fn configuration_frames(frames: &[Vec<u8>]) -> Vec<u8> {
 }
 
 /// validate's verdict on a GNSS module (doc/specs/proper.md "validate"): `probe` the probe's report, `setup` the
-/// frames sent, `answered` what came back to them (and to the NAV5 poll on a u-blox), `read` [`VALIDATE_MS`] of its
+/// setup sent, `answered` what came back to it (and to the NAV5 poll on a u-blox), `read` [`VALIDATE_MS`] of its
 /// output through the flight engine. Reject: a safe boot, a configuration refused (a NAK, a CASIC `inv format`), a
-/// u-blox's dynamic model not airborne, no RMC at all. Marginal: an ACK missing, the model not read back, RMC under
-/// [`RATE_SHARE`] % of [`FLEET_HZ`], no GGA. A fix is not asked for (indoors).
-pub fn validation(module: &str, probe: &UartReport, setup: &[Vec<u8>], answered: &Heard, read: &Heard) -> Validation {
+/// u-blox's dynamic model not airborne, no solution at all (RMC, or a NEO-M8N's NAV-PVT). Marginal: an ACK missing,
+/// the model not read back, solutions under [`RATE_SHARE`] % of [`FLEET_HZ`], no GGA (NMEA). A fix is not asked
+/// for (indoors).
+pub fn validation(module: &str, probe: &UartReport, setup: &Setup, answered: &Heard, read: &Heard) -> Validation {
     let mut rejects = Vec::new();
     let mut marginals = Vec::new();
-    let mut lines = vec![format!("{module} {} baud", probe.rate.unwrap_or_default())];
+    let rate = setup
+        .port
+        .as_ref()
+        .map_or(probe.rate.unwrap_or_default(), |(_, baud)| *baud);
+    let mut lines = vec![format!("{module} {rate} baud")];
     if probe.polled.hardware.is_some_and(|hardware| hardware.safe_boot) {
         rejects.push("safe boot".to_string());
     }
     if probe.polled.version.is_some() {
-        let owed = configuration_frames(setup);
+        let owed = configuration_frames(&setup.frames);
+        // each owed frame takes its own ACK (two CFG-MSG frames owe two)
+        let mut acks = answered.answers.clone();
         let acknowledged = owed
             .iter()
             .filter(|id| {
-                answered
-                    .answers
-                    .contains(&ubx::Answer::Acknowledged(ubx::CONFIGURATION_CLASS, **id))
+                let ack = ubx::Answer::Acknowledged(ubx::CONFIGURATION_CLASS, **id);
+                acks.iter()
+                    .position(|answer| *answer == ack)
+                    .map(|at| acks.remove(at))
+                    .is_some()
             })
             .count();
         for answer in &answered.answers {
@@ -284,15 +338,20 @@ pub fn validation(module: &str, probe: &UartReport, setup: &[Vec<u8>], answered:
         lines.push("setup taken".into());
     }
     let seconds = VALIDATE_MS / 1000;
-    let (rmc, gga) = (read.count("RMC"), read.count("GGA"));
     let wanted = FLEET_HZ as u32 * seconds;
-    lines.push(format!("rmc {rmc} gga {gga} in {seconds} s"));
-    if rmc == 0 {
-        rejects.push("no rmc".into());
-    } else if rmc * 100 < wanted * RATE_SHARE {
-        marginals.push(format!("rmc {rmc} < {FLEET_HZ} Hz"));
+    // the solutions: a NEO-M8N's NAV-PVT after its UBX setup, else RMC
+    let (solution, solutions, beside, besides) = if setup.binary() {
+        ("pvt", read.count("PVT"), "sat", read.count("SAT"))
+    } else {
+        ("rmc", read.count("RMC"), "gga", read.count("GGA"))
+    };
+    lines.push(format!("{solution} {solutions} {beside} {besides} in {seconds} s"));
+    if solutions == 0 {
+        rejects.push(format!("no {solution}"));
+    } else if solutions * 100 < wanted * RATE_SHARE {
+        marginals.push(format!("{solution} {solutions} < {FLEET_HZ} Hz"));
     }
-    if gga == 0 {
+    if !setup.binary() && besides == 0 {
         marginals.push("no gga".into());
     }
     lines.push(if read.quality > 0 {
@@ -314,7 +373,7 @@ pub fn validation(module: &str, probe: &UartReport, setup: &[Vec<u8>], answered:
     Validation {
         verdict,
         detail: format!(
-            "rmc {rmc} gga {gga} in {seconds} s; {}",
+            "{solution} {solutions} {beside} {besides} in {seconds} s; {}",
             if read.quality > 0 { "fix" } else { "no fix" }
         ),
         reasons,
@@ -759,9 +818,9 @@ mod tests {
 
     #[test]
     fn a_neo_6m_validates_on_its_flight_setup_and_the_engine_reads_its_output() {
-        let setup = flight_setup("neo-6m").unwrap().0;
+        let setup = flight_setup("neo-6m").unwrap();
         // the setup owes two ACKs: CFG-RATE and CFG-NAV5 (the PUBX selections have none)
-        assert_eq!(configuration_frames(&setup), [0x08, NAVIGATION_MESSAGE]);
+        assert_eq!(configuration_frames(&setup.frames), [0x08, NAVIGATION_MESSAGE]);
         let answered = neo6_answers(
             ubx::Answer::Acknowledged(ubx::CONFIGURATION_CLASS, NAVIGATION_MESSAGE),
             8,
@@ -786,7 +845,7 @@ mod tests {
 
     #[test]
     fn a_refused_setup_a_wrong_model_and_a_slow_or_silent_output_are_named() {
-        let setup = flight_setup("neo-6m").unwrap().0;
+        let setup = flight_setup("neo-6m").unwrap();
         // NEGATIVE: NAV5 refused, and the model left at portable (0)
         let refused = neo6_answers(ubx::Answer::Refused(ubx::CONFIGURATION_CLASS, NAVIGATION_MESSAGE), 0);
         let validated = validation("neo-6m", &neo6_probe(), &setup, &refused, &output(5, 5));
@@ -810,14 +869,63 @@ mod tests {
             polled: heard(&gnss::nmea("GPTXT,01,01,02,HW=ATGM336H,0005103556568")),
             ..neo6_probe()
         };
-        let atgm_setup = flight_setup("atgm336h").unwrap().0;
+        let atgm_setup = flight_setup("atgm336h").unwrap();
         let taken = validation("atgm336h", &atgm, &atgm_setup, &Heard::default(), &output(5, 5));
         assert_eq!(taken.verdict, Verdict::Pass);
         assert!(taken.lines.contains(&"setup taken".to_string()));
         let refusal = heard(&gnss::nmea("GPTXT,01,01,01,PCAS inv format"));
         let refused = validation("atgm336h", &atgm, &atgm_setup, &refusal, &output(5, 5));
         assert_eq!(refused.reasons, ["pcas refused"]);
-        // NEGATIVE: no setup here for a NEO-M8N (its port raise is its own step)
-        assert!(flight_setup("neo-m8n-0").is_none());
+        // NEGATIVE: no setup for a module validate does not know
+        assert!(flight_setup("u-blox").is_none());
+    }
+
+    #[test]
+    fn a_neo_m8n_is_raised_to_38400_and_ubx_and_counted_by_its_nav_pvt() {
+        let setup = flight_setup("neo-m8n-0").unwrap();
+        let (port, baud) = setup.port.clone().unwrap();
+        assert_eq!((baud, port[3]), (38_400, 0x00), "CFG-PRT to 38400");
+        // the rate, the model and two CFG-MSG: four ACKs owed, the two CFG-MSG each its own
+        assert_eq!(
+            configuration_frames(&setup.frames),
+            [0x08, NAVIGATION_MESSAGE, 0x01, 0x01]
+        );
+        let answer = |id| ubx::frame(ubx::ACKNOWLEDGEMENT_CLASS, ubx::ACK, &[ubx::CONFIGURATION_CLASS, id]);
+        let mut bytes = [0x08, NAVIGATION_MESSAGE, 0x01]
+            .iter()
+            .flat_map(|id| answer(*id))
+            .collect::<Vec<u8>>();
+        let mut payload = vec![0_u8; 36];
+        payload[2] = AIRBORNE;
+        bytes.extend(ubx::frame(ubx::CONFIGURATION_CLASS, NAVIGATION_MESSAGE, &payload));
+        let one_msg_ack = heard(&bytes);
+        // 5 s of NAV-PVT at 5 Hz through the engine, no fix
+        let mut listener = Listener::with_engine();
+        for index in 0..25_u64 {
+            listener.push_at(&ubx::frame(ubx::NAVIGATION_CLASS, ubx::PVT, &[0; 92]), index * 200_000);
+        }
+        let read = listener.finish();
+        assert_eq!(read.count("PVT"), 25);
+        let mut answer_probe = ubx::frame(
+            ubx::MONITOR_CLASS,
+            ubx::VERSION,
+            &version("ROM CORE 3.01 (107888)", "00080000", &["MOD=NEO-M8N-0"]),
+        );
+        answer_probe.extend(ubx::frame(ubx::MONITOR_CLASS, ubx::HARDWARE, &hardware(2, 0)));
+        let probe = UartReport {
+            rate: Some(9600),
+            listened: heard(&atgm_traffic()),
+            polled: heard(&answer_probe),
+            crossed: false,
+        };
+        // NEGATIVE: one CFG-MSG ACK for two owed: marginal
+        let validated = validation("neo-m8n-0", &probe, &setup, &one_msg_ack, &read);
+        assert_eq!(validated.reasons, ["acked 3 of 4"]);
+        assert!(validated.lines.contains(&"neo-m8n-0 38400 baud".to_string()));
+        assert!(validated.lines.contains(&"pvt 25 sat 0 in 5 s".to_string()));
+        let mut both = bytes.clone();
+        both.extend(answer(0x01));
+        let validated = validation("neo-m8n-0", &probe, &setup, &heard(&both), &read);
+        assert_eq!(validated.verdict, Verdict::Pass, "{:?}", validated.lines);
     }
 }

@@ -132,10 +132,12 @@ pub fn validate_part(bus: &Mutex<TestBus>) -> Result<crate::i2c_commands::Ran, S
         validation.reasons.join(", ")
     };
     crate::console::say(&format!("result;validate;uart;{module};;{verdict};{why}"));
+    // a figure's key is one word: "u-blox m8" has a space
+    let key = module.replace(' ', "_");
     let figures = vec![
-        (module.clone(), verdict.to_string()),
-        (format!("{module}_reads"), validation.detail),
-        (format!("{module}_page"), validation.lines.join(" / ")),
+        (key.clone(), verdict.to_string()),
+        (format!("{key}_reads"), validation.detail),
+        (format!("{key}_page"), validation.lines.join(" / ")),
     ];
     Ok((validation.lines, figures))
 }

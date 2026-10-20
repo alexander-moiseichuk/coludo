@@ -48,6 +48,9 @@ const UART_READ_MS: u64 = 50;
 /// The pause between two polls, ms (the drivers' send gap: the module parses one before the next).
 const POLL_GAP: std::time::Duration = std::time::Duration::from_millis(80);
 
+/// How long a module takes to re-open its port after a port frame (the flight bring-up's PORT_SETTLE_MS).
+const PORT_SETTLE: std::time::Duration = std::time::Duration::from_millis(100);
+
 /// Wire 8's GPIO (INT, ALERT).
 const LINE: i32 = wires::GPIOS[4];
 
@@ -472,17 +475,28 @@ impl TestBus {
         let probe = self.uart_probe()?;
         let module = probe.module().ok_or("no module named: nothing to set up")?;
         let rate = probe.rate.ok_or(format!("{module} sends nothing: nothing to read"))?;
-        let (setup, gap_ms) = uart::flight_setup(&module).ok_or(format!("no flight setup for {module} here"))?;
-        let _ = self.uart(rate)?.clear_rx();
-        for frame in &setup {
-            self.uart_send(rate, frame)?;
-            std::thread::sleep(std::time::Duration::from_millis(u64::from(gap_ms)));
+        let setup = uart::flight_setup(&module).ok_or(format!("no flight setup for {module} here"))?;
+        let mut at = rate;
+        if let Some((frame, baud)) = &setup.port
+            && *baud != at
+        {
+            // the port raised as the flight bring-up raises it: the frame at the module's rate, drained, the module
+            // given time to re-open its port, then the UART at the new rate
+            self.uart_send(at, frame)?;
+            std::thread::sleep(PORT_SETTLE);
+            at = *baud;
+        }
+        self.uart_baud = at;
+        let _ = self.uart(at)?.clear_rx();
+        for frame in &setup.frames {
+            self.uart_send(at, frame)?;
+            std::thread::sleep(std::time::Duration::from_millis(u64::from(setup.gap_ms)));
         }
         if probe.polled.version.is_some() {
-            self.uart_send(rate, &uart::navigation_poll())?;
+            self.uart_send(at, &uart::navigation_poll())?;
         }
-        let answered = self.uart_listen(rate, uart::LISTEN_MS, false)?.0;
-        let read = self.uart_read(rate, uart::VALIDATE_MS)?;
+        let answered = self.uart_listen(at, uart::LISTEN_MS, false)?.0;
+        let read = self.uart_read(at, uart::VALIDATE_MS)?;
         let validation = uart::validation(&module, &probe, &setup, &answered, &read);
         Ok((module, validation))
     }
