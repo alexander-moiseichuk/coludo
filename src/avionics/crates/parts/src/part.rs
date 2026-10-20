@@ -269,6 +269,131 @@ impl<Pin: OutputPin> Part<Pin> {
         }
     }
 
+    /// The deep probe's datasheet self-test (`probe deep`), run after a passing [`Part::probe`], whose own conversion
+    /// drained the ICP-10111's in flight: the BMI323's feature-engine self-test, the BMM350's TMR self-test, the
+    /// BMP280's calibration sanity, the BMP581's NVM integrity, the BNO055's power-on result and built-in test, the
+    /// ICP-10111's OTP CRCs, the LSM6DSO32's ST procedure; the INA226's registers and, with its ALERT on `line`, the
+    /// line forced and released (the edges that made taken back off the trip count); a laser's XSHUT silencing it and,
+    /// with its GPIO1 on `line`, the line following a measurement. On an assembled board the lines are the point: the
+    /// silicon passed proper before it was soldered, the joints did not. Each part is left in its flight configuration
+    /// (the drivers' rule), but the BNO055's fusion is off ~0.5 s and the bring-ups take their time, so the run's
+    /// channels lapse meanwhile: SETTING only, disarmed. Logged as the probe is (`<name> :: self-test: <step> ...`,
+    /// then `ok <evidence>` or `self-test FAILED: <step>: <why>`); the SDP810 has none. None when it passed, else the
+    /// failure.
+    pub fn self_test<Bus: I2c>(
+        &mut self,
+        name: &str,
+        port: &mut Bus,
+        delay: &mut dyn DelayNs,
+        line: Option<u8>,
+        platform: &dyn Platform,
+    ) -> Option<String> {
+        let step = match self {
+            Part::Bmi323(_) => "feature engine",
+            Part::Bmm350(_) => "tmr x/y",
+            Part::Bmp280(_) => "calibration",
+            Part::Bmp581(_) => "nvm integrity",
+            Part::Bno055(_) => "post + bist",
+            Part::Icp10111(_) => "otp crc",
+            Part::Ina226(_) if line.is_some() => "registers + alert line",
+            Part::Ina226(_) => "registers",
+            Part::Lsm6dso32(_) => "st + gravity",
+            Part::Vl53(driver) => match (driver.has_xshut(), line.is_some()) {
+                (true, true) => "xshut + gpio1",
+                (true, false) => "xshut",
+                (false, true) => "gpio1",
+                (false, false) => {
+                    log::info!("{name} :: self-test: none (no XSHUT, no GPIO1 wired)");
+                    return None;
+                }
+            },
+            Part::Sdp810(_) => {
+                log::info!("{name} :: self-test: none (the probe's read is all)");
+                return None;
+            }
+        };
+        log::info!("{name} :: self-test: {step} ...");
+        let outcome = match self {
+            Part::Bmi323(driver) => driver
+                .self_test(port, delay)
+                .map_err(|fault| fault.to_string())
+                .and_then(|tested| match tested.status {
+                    Some(status) if tested.failures().is_empty() => {
+                        Ok(format!("io1 {status:04x} result {:02x}", tested.result))
+                    }
+                    _ => Err(tested.failures().join(", ")),
+                }),
+            Part::Bmm350(driver) => driver
+                .self_test(port, delay)
+                .map_err(|fault| fault.to_string())
+                .and_then(|tested| {
+                    judged(
+                        tested.failures(),
+                        format!(
+                            "x {} y {} uT",
+                            drivers::bmm350::SelfTest::microtesla(tested.x_counts()),
+                            drivers::bmm350::SelfTest::microtesla(tested.y_counts())
+                        ),
+                    )
+                }),
+            Part::Bmp280(driver) => {
+                if driver.calibration().sane() {
+                    Ok("sane".to_string())
+                } else {
+                    Err("blank".to_string())
+                }
+            }
+            Part::Bmp581(driver) => driver
+                .integrity(port, delay)
+                .map_err(|fault| fault.to_string())
+                .and_then(|checked| {
+                    judged(
+                        checked.failures(),
+                        format!(
+                            "status {:02x} trim id {} row {:04x}",
+                            checked.status,
+                            checked.trim_id(),
+                            checked.words[0]
+                        ),
+                    )
+                }),
+            // the power-on result first: the built-in test overwrites ST_RESULT
+            Part::Bno055(driver) => match driver.self_test(port) {
+                Err(fault) => Err(fault.to_string()),
+                Ok(bits) if !drivers::bno055::self_test_failures(bits).is_empty() => Err(format!(
+                    "post {bits:02x}: {}",
+                    drivers::bno055::self_test_failures(bits).join(" ")
+                )),
+                Ok(bits) => driver
+                    .built_in_test(port, delay)
+                    .map_err(|fault| format!("bist: {fault}"))
+                    .and_then(|tested| judged(tested.failures(), format!("post {bits:02x} bist {:02x}", tested.bits))),
+            },
+            Part::Icp10111(driver) => driver
+                .self_test(port)
+                .map_err(|fault| fault.to_string())
+                .and_then(|tested| judged(tested.failures(), format!("id {:04x}, otp words", tested.identity))),
+            Part::Ina226(driver) => ina226_self_test(driver, port, delay, line, platform),
+            Part::Lsm6dso32(driver) => driver
+                .self_test(port, delay)
+                .map_err(|fault| fault.to_string())
+                .and_then(|tested| lsm6_judged(&tested)),
+            Part::Vl53(driver) => vl53_self_test(driver, port, delay, line, platform),
+            Part::Sdp810(_) => return None,
+        };
+        match outcome {
+            Ok(evidence) => {
+                log::info!("{name} :: self-test: {step} ok {evidence}");
+                None
+            }
+            Err(why) => {
+                let message = format!("self-test {step}: {why}");
+                log::warn!("{name} :: self-test FAILED: {step}: {why}");
+                Some(message)
+            }
+        }
+    }
+
     /// One owner tick for the part named `name` (M6: the ICP-10111's two-phase measurement, plan B's run loop),
     /// publishing through `run`. Returns [`Event::Rearm`] when the part's recovery asks the owner to re-arm the port's
     /// other parts.
@@ -351,6 +476,114 @@ impl<Pin> Part<Pin> {
             _ => false,
         }
     }
+}
+
+/// A self-test's verdict: `evidence` when nothing failed, else the failures joined.
+fn judged(failures: Vec<String>, evidence: String) -> Result<String, String> {
+    if failures.is_empty() {
+        Ok(evidence)
+    } else {
+        Err(failures.join(", "))
+    }
+}
+
+/// The LSM6DSO32's self-test verdict (ST's procedure and the gravity scale) as the deep probe logs it, on either
+/// transport: the I2C [`Part`] and the control thread's SPI IMU.
+///
+/// Errors: what failed.
+pub fn lsm6_judged(tested: &drivers::lsm6dso32::SelfTest) -> Result<String, String> {
+    let [x, y, z] = tested.accel_mg;
+    let [roll, pitch, yaw] = tested.gyro_dps;
+    judged(
+        tested.failures(),
+        format!(
+            "st a ({x:.0},{y:.0},{z:.0}) mg g ({roll:.0},{pitch:.0},{yaw:.0}) dps, gravity {:.2} g",
+            tested.gravity_g
+        ),
+    )
+}
+
+/// A GPIO line read through the platform, as the drivers' line tests take one.
+struct Line<'a> {
+    /// The board.
+    platform: &'a dyn Platform,
+    /// The line's GPIO.
+    gpio: u8,
+}
+
+impl embedded_hal::digital::ErrorType for Line<'_> {
+    type Error = embedded_hal::digital::ErrorKind;
+}
+
+impl embedded_hal::digital::InputPin for Line<'_> {
+    /// The line's level; a pin that would not read is logged (the driver's fault only says `pin`).
+    fn is_high(&mut self) -> Result<bool, Self::Error> {
+        self.platform.line(self.gpio).map_err(|why| {
+            log::warn!("self-test :: GPIO{} would not read: {why}", self.gpio);
+            embedded_hal::digital::ErrorKind::Other
+        })
+    }
+
+    /// The line's level, inverted.
+    fn is_low(&mut self) -> Result<bool, Self::Error> {
+        self.is_high().map(|high| !high)
+    }
+}
+
+/// The INA226's deep probe: its registers, then, with its ALERT on `line`, the line forced and released; the edges the
+/// test made on the trip counter taken back off it, and told (none while the interrupt service is not up yet).
+fn ina226_self_test<Bus: I2c>(
+    driver: &mut Ina226,
+    port: &mut Bus,
+    delay: &mut dyn DelayNs,
+    line: Option<u8>,
+    platform: &dyn Platform,
+) -> Result<String, String> {
+    let registers = driver.self_test(port).map_err(|fault| fault.to_string())?;
+    let mut failures = registers.failures();
+    let mut evidence = format!("die {:04x}, config and cal read back", registers.die);
+    if let Some(gpio) = line {
+        let before = platform.alert_edges();
+        let tested = driver.alert_test(port, delay, &mut Line { platform, gpio });
+        let edges = platform.alert_edges().wrapping_sub(before);
+        platform.forget_alert_edges(edges);
+        let tested = tested.map_err(|fault| format!("alert: {fault}"))?;
+        failures.extend(tested.failures());
+        evidence.push_str(&format!(", alert line ok ({edges} edge counted)"));
+    }
+    judged(failures, evidence)
+}
+
+/// A laser's deep probe: its XSHUT, when wired, silences it (the bring-up runs again after); its GPIO1 on `line`
+/// follows a measurement and its release.
+fn vl53_self_test<Bus: I2c, Pin: OutputPin>(
+    driver: &mut Vl53<Pin>,
+    port: &mut Bus,
+    delay: &mut dyn DelayNs,
+    line: Option<u8>,
+    platform: &dyn Platform,
+) -> Result<String, String> {
+    let mut failures = Vec::new();
+    let mut evidence = Vec::new();
+    if driver.has_xshut() {
+        let tested = driver
+            .xshut_test(port, delay)
+            .map_err(|fault| format!("xshut: {fault}"))?;
+        if tested.failures().is_empty() {
+            evidence.push("xshut silences it");
+        }
+        failures.extend(tested.failures());
+    }
+    if let Some(gpio) = line {
+        let tested = driver
+            .interrupt_test(port, delay, &mut Line { platform, gpio })
+            .map_err(|fault| format!("gpio1: {fault}"))?;
+        if tested.failures().is_empty() {
+            evidence.push("gpio1 line ok");
+        }
+        failures.extend(tested.failures());
+    }
+    judged(failures, evidence.join(", "))
 }
 
 /// What a part does on its owner's tick beyond its bus work: where its readings go (M6: the ICP-10111; M9: the

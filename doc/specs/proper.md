@@ -622,7 +622,8 @@ probe first, then for the identified part:
    reserved-bit and all-zero rejects, the BMI323's invalid samples, the BMM350's not-measuring frames, the VL53's
    boot gate.
 2. **The datasheet self-tests the flight drivers do not run yet** (new code in `crates/drivers`, each with its host
-   test: proper calls them, and the flight firmware's `probe` can):
+   test: proper calls them, and the flight firmware's `probe deep` runs them on the assembled board,
+   `parts::Part::self_test`, with the INA226's ALERT and a laser's XSHUT and GPIO1 read through the board's GPIOs):
 
 | part | check |
 |---|---|

@@ -20,8 +20,11 @@ pub(super) const REQUEST_POLL: Duration = Duration::from_millis(1);
 /// What the control thread's mailbox asks between its tick's work (§4.3, step 4), each answer going back through its
 /// sender: the outcome, or the stage's refusal outside SETTING (a value: the executor makes its text).
 pub(super) enum Request {
-    /// Probe the IMU: None healthy, else why.
-    ProbeImu(SyncSender<Result<Option<String>, ChangeRefused>>),
+    /// Probe the IMU, `deep` its self-test too: None healthy, else why.
+    ProbeImu {
+        deep: bool,
+        reply: SyncSender<Result<Option<String>, ChangeRefused>>,
+    },
     /// Run the IMU's SPI handle at `clock_hz` and probe it (a bustune rung): the verdict and the clock it runs at.
     BustuneSpi {
         clock_hz: u32,
@@ -64,6 +67,9 @@ pub(super) const REQUESTS_PER_TICK: usize = 2;
 /// How long a probe waits for the control thread's answer: a tick and a frame, with a wide margin.
 pub(super) const PROBE_DEADLINE: Duration = Duration::from_secs(2);
 
+/// How long a deep probe waits for it: the IMU's self-test and its bring-up after take about a second more.
+pub(super) const DEEP_PROBE_DEADLINE: Duration = Duration::from_secs(5);
+
 /// The refusal of a fin request during the boot centring.
 pub(super) const CENTRING: &str = "the fins are still centring after the boot";
 
@@ -85,10 +91,11 @@ pub(super) fn serve(
         };
         let refusal = stage.change_refused(false);
         match request {
-            Request::ProbeImu(reply) => {
-                let answer = match refusal {
-                    Some(refusal) => Err(refusal),
-                    None => Ok(imu.as_deref_mut().and_then(Imu::probe)),
+            Request::ProbeImu { deep, reply } => {
+                let answer = match (refusal, imu.as_deref_mut()) {
+                    (Some(refusal), _) => Err(refusal),
+                    (None, Some(imu)) => Ok(imu.probe().or_else(|| if deep { imu.self_test() } else { None })),
+                    (None, None) => Ok(None),
                 };
                 let _ = reply.send(answer);
             }

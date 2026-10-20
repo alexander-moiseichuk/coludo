@@ -90,8 +90,9 @@ pub enum Request {
     },
     /// List what acknowledges on the port (the `detect` command's scan).
     Scan,
-    /// Probe the port's parts (plan B's device `probe`): the one named, or every one.
-    Probe { name: Option<String> },
+    /// Probe the port's parts (plan B's device `probe`): the one named, or every one; `deep` adds each passing
+    /// part's datasheet self-test and line tests (`probe deep`).
+    Probe { name: Option<String>, deep: bool },
     /// Run the port at `clock_hz` (a bustune rung, never saved), then probe every part.
     Bustune { clock_hz: u32 },
     /// Send the general call's software reset, let the parts settle, re-arm them unless `rearm` is false, then probe
@@ -385,7 +386,7 @@ pub fn task(id: u8) -> Option<sys::TaskHandle_t> {
 fn probe(port: &mut I2cPort, members: &mut [Member], delay: &mut Delay) -> Vec<Verdict> {
     members
         .iter_mut()
-        .map(|member| (member.name, probe_member(member, port, delay)))
+        .map(|member| (member.name, probe_member(member, port, delay, false)))
         .collect()
 }
 
@@ -393,11 +394,23 @@ fn probe(port: &mut I2cPort, members: &mut [Member], delay: &mut Delay) -> Vec<V
 /// sweep takes up to ~30 ms per port (a failing part a 50 ms transfer timeout), so a launch detected meanwhile stops
 /// the rest of the sweep here rather than holding the port off its parts into the boost (as the fin sweep's "not
 /// swept").
-fn probe_member(member: &mut Member, port: &mut I2cPort, delay: &mut Delay) -> Option<String> {
+///
+/// `deep`: a passing probe goes on to the part's self-test ([`parts::Part::self_test`]), its interrupt line (an
+/// INA226's ALERT, a laser's GPIO1) read through the platform; a BMI323's INT1 is counted evidence already.
+fn probe_member(member: &mut Member, port: &mut I2cPort, delay: &mut Delay, deep: bool) -> Option<String> {
     if crate::status::FLIGHT.load().stage != sequencer::Stage::Setting {
         return Some("not probed: the board left SETTING".to_string());
     }
-    member.part.probe(member.name, port, delay)
+    let probed = member.part.probe(member.name, port, delay);
+    if probed.is_some() || !deep {
+        return probed;
+    }
+    let line = member
+        .interrupt
+        .filter(|_| !matches!(member.part, parts::Part::Bmi323(_)));
+    member
+        .part
+        .self_test(member.name, port, delay, line, &crate::sensors::PLATFORM)
 }
 
 /// Why the owner must not serve `request` in the flight word's stage now, None when it may: every request is a
@@ -429,13 +442,13 @@ fn serve(port: &mut I2cPort, members: &mut [Member], delay: &mut Delay, request:
             times,
         } => read(port, address, register, length, times),
         Request::Scan => Answer::Scan(port.scan()),
-        Request::Probe { name } => {
+        Request::Probe { name, deep } => {
             let named = |member: &&mut Member| name.as_deref().is_none_or(|name| member.name == name);
             Answer::Probed(
                 members
                     .iter_mut()
                     .filter(named)
-                    .map(|member| (member.name, probe_member(member, port, delay)))
+                    .map(|member| (member.name, probe_member(member, port, delay, deep)))
                     .collect(),
             )
         }
@@ -636,12 +649,13 @@ pub fn scan(port: u8) -> Result<Addresses, String> {
 /// is not started (no such port in the config) has no parts: an empty list.
 ///
 /// Errors: the owner did not answer in time, or is gone.
-pub fn probe_port(port: u8, name: Option<&str>) -> Result<Vec<Verdict>, String> {
+pub fn probe_port(port: u8, name: Option<&str>, deep: bool) -> Result<Vec<Verdict>, String> {
     if MAILBOXES.get(usize::from(port)).and_then(OnceLock::get).is_none() {
         return Ok(Vec::new());
     }
     let request = Request::Probe {
         name: name.map(str::to_string),
+        deep,
     };
     match ask(port, request, ANSWER_DEADLINE)? {
         Answer::Probed(verdicts) => Ok(verdicts),

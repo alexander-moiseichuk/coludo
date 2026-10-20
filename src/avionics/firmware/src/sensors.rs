@@ -50,6 +50,14 @@ impl Platform for Board {
         crate::control::alert_edges()
     }
 
+    fn forget_alert_edges(&self, edges: u32) {
+        crate::control::forget_alert_edges(edges);
+    }
+
+    fn line(&self, gpio: u8) -> Result<bool, String> {
+        crate::control::line_level(gpio).map_err(|error| error.to_string())
+    }
+
     fn lapses(&self, name: &str) -> Vec<(String, u32)> {
         crate::control::lapses_of(name)
     }
