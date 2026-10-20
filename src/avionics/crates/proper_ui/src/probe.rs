@@ -220,6 +220,9 @@ pub struct Report {
     pub crossed: Vec<u8>,
     /// The found addresses whose part named itself in only some of its [`STEADY_READS`] id reads, with how many.
     pub unsteady: Vec<(u8, usize)>,
+    /// A scan failed and SDA and SCL followed each other when each was driven low: the wires touch (a tight header's
+    /// sleeves; MEASURED on the operator's SDP810, whose scans stopped "bus busy" while both lines idled high).
+    pub bridged: bool,
 }
 
 impl Report {
@@ -251,6 +254,11 @@ impl Report {
             });
         } else {
             lines.extend(low.iter().map(|(wire, name)| format!("{name} low: wire {wire}?")));
+            return lines;
+        }
+        if self.bridged {
+            lines.push("sda and scl bridged:".into());
+            lines.push("wires 4 and 5 touch".into());
             return lines;
         }
         if self.found.is_empty() {
@@ -290,6 +298,9 @@ impl Report {
                 .map(|(wire, name)| format!("{name} low (wire {wire})"))
                 .collect();
             return vec![format!("result;probe;i2c;;;reject;{}", why.join(", "))];
+        }
+        if self.bridged {
+            return vec!["result;probe;i2c;;;reject;sda and scl bridged: wires 4 and 5 touch".into()];
         }
         if let Some(seen) = self.wandering() {
             let seen: Vec<String> = seen.iter().map(|address| format!("0x{address:02x}")).collect();
@@ -345,6 +356,9 @@ impl Report {
         }
         if !self.crossed.is_empty() {
             return vec![(4, Err("on scl".into())), (5, Err("on sda".into()))];
+        }
+        if self.bridged {
+            return vec![(4, Err("bridged to scl".into())), (5, Err("bridged to sda".into()))];
         }
         let Some(known) = self.identities.iter().find(|identity| identity.part.is_some()) else {
             return Vec::new();
@@ -750,6 +764,7 @@ mod tests {
             identities: vec![Identity::known(0x63, "icp10111", "id 0048, crc ok".into())],
             crossed: Vec::new(),
             unsteady: Vec::new(),
+            bridged: false,
         }
     }
 
@@ -813,6 +828,25 @@ mod tests {
             ["result;probe;i2c;;;reject;sda and scl swapped: 0x40 answers with wires 4 and 5 crossed"]
         );
         assert_eq!(crossed.proofs(), [(4, Err("on scl".into())), (5, Err("on sda".into()))]);
+        // NEGATIVE: SDA and SCL bridged (both idle high, a scan stops): the wires named, nothing else claimed
+        let bridged = Report {
+            sda_high: true,
+            scl_high: true,
+            bridged: true,
+            ..Report::default()
+        };
+        assert_eq!(
+            bridged.lines(),
+            ["lines high", "sda and scl bridged:", "wires 4 and 5 touch"]
+        );
+        assert_eq!(
+            bridged.result_lines(),
+            ["result;probe;i2c;;;reject;sda and scl bridged: wires 4 and 5 touch"]
+        );
+        assert_eq!(
+            bridged.proofs(),
+            [(4, Err("bridged to scl".into())), (5, Err("bridged to sda".into()))]
+        );
         // an INA3221 whose A0 floats answers at 0x40 and 0x43 by turns, never twice at one
         let wandering = Report {
             ghosts: vec![0x40, 0x43],

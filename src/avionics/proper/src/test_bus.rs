@@ -62,6 +62,10 @@ const XSHUT: i32 = wires::GPIOS[5];
 /// A VL53's boot after XSHUT goes high, with margin (the datasheet's 1.2 ms).
 const XSHUT_BOOT: std::time::Duration = std::time::Duration::from_millis(3);
 
+/// How long a wire driven low settles before the other is read for a bridge: the 2.2 kOhm pull-up into a cable's
+/// ~100 pF takes well under a microsecond.
+const BRIDGE_SETTLE: std::time::Duration = std::time::Duration::from_micros(100);
+
 /// Wire 8 and proper's own 3.3 V reading, as a part's self-test sees them ([`validate::Bench`]): wire 8 is read with
 /// the C6's pull-up on (an open-drain ALERT idles high), and floats with no pull again after.
 struct Wire8 {
@@ -1008,8 +1012,31 @@ impl TestBus {
         Ok(both(&first, &second))
     }
 
+    /// Whether SDA and SCL are bridged: the port deleted (the next use makes it again), each wire driven low in turn
+    /// and the other read, then both floating on their 2.2 kOhm pull-ups. A bridge reads the other wire low too.
+    ///
+    /// Errors: IDF refused a pad.
+    fn bridged(&mut self) -> Result<bool, String> {
+        if let Some((port, _)) = self.port.take() {
+            port.delete();
+        }
+        let (sda, scl) = (i32::from(SDA), i32::from(SCL));
+        float_pad(sda, Pull::None)?;
+        float_pad(scl, Pull::None)?;
+        let mut bridged = false;
+        for (driven, read) in [(scl, sda), (sda, scl)] {
+            drive_pad(driven, false)?;
+            std::thread::sleep(BRIDGE_SETTLE);
+            // SAFETY: a level read of a test wire's pad, its input on (float_pad).
+            bridged |= unsafe { sys::gpio_get_level(read) } == 0;
+            float_pad(driven, Pull::None)?;
+        }
+        Ok(bridged)
+    }
+
     /// The probe: the lines, two scans, each address that answered both identified; when nothing answered, two scans
     /// with SDA and SCL crossed.
+    /// A scan that stops gets the bridge check ([`TestBus::bridged`]).
     ///
     /// Errors: the port could not be made, or a scan stopped.
     pub fn probe(&mut self) -> Result<Report, String> {
@@ -1024,8 +1051,16 @@ impl TestBus {
         if !(report.sda_high && report.scl_high) {
             return Ok(report);
         }
-        let first = self.scan()?;
-        let second = self.scan()?;
+        let (first, second) = match (self.scan(), self.scan()) {
+            (Ok(first), Ok(second)) => (first, second),
+            (Err(why), _) | (_, Err(why)) => {
+                if self.bridged()? {
+                    report.bridged = true;
+                    return Ok(report);
+                }
+                return Err(why);
+            }
+        };
         report.found = both(&first, &second);
         report.ghosts = first
             .iter()
