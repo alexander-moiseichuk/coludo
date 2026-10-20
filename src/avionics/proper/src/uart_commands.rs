@@ -104,6 +104,25 @@ pub fn probe(state: &Shared, port: &Mutex<TestBus>) -> String {
     let rate = found.rate.map_or("none".to_string(), |rate| rate.to_string());
     let module = found.module().unwrap_or_else(|| "none".into());
     let (verdict, _) = found.verdict();
+    // a u-blox's MON-VER and MON-HW as read, to tell one module from another
+    let version = found.polled.version.as_ref().map_or(Default::default(), |version| {
+        (
+            version.software.clone(),
+            version.hardware.clone(),
+            version.extensions.join("|"),
+        )
+    });
+    let hardware = found.polled.hardware.map_or(String::new(), |hardware| {
+        format!(
+            "antenna {} power {} safe_boot {} agc {} noise {} jam {}",
+            hardware.antenna_name(),
+            hardware.antenna_power,
+            hardware.safe_boot,
+            hardware.agc_count,
+            hardware.noise_per_ms,
+            hardware.jam_indicator.map_or("-".to_string(), |jam| jam.to_string())
+        )
+    });
     cc_protocol::build(
         "ok",
         &["probe"],
@@ -115,6 +134,11 @@ pub fn probe(state: &Shared, port: &Mutex<TestBus>) -> String {
             ("nmea", &found.listened.sentences.to_string()),
             ("ubx", &found.listened.frames.to_string()),
             ("texts", &found.polled.texts.join("|")),
+            ("software", &version.0),
+            ("hardware", &version.1),
+            ("extensions", &version.2),
+            ("hw", &hardware),
+            ("id", found.polled.unique_id.as_deref().unwrap_or("none")),
         ],
     )
 }

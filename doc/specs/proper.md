@@ -511,7 +511,8 @@ Each finished action also prints one result line, `;`-separated like every Colud
    part's pin each wire goes to (`its rx`, `its tx`), and the drawing `part RX` / `part TX`: `tx>rx` and a bare `TX`
    read as "to its TX".
 3. **Ask at that rate**: u-blox MON-VER (software, hardware, the `MOD=` extension; a NEO-6M has none: hardware
-   00040007 names it) and MON-HW (safe boot, antenna OK / OPEN / SHORT, jamming); CASIC `$PCAS06,0` and `,1`, answered
+   00040007 names it), MON-HW (safe boot, antenna OK / OPEN / SHORT, jamming) and SEC-UNIQID (the chip's unique id:
+   it tells apart two modules of one firmware, which MON-VER cannot); CASIC `$PCAS06,0` and `,1`, answered
    as `$GPTXT` texts (`SW=`, `HW=ATGM336H,...`). Each family ignores the other's polls. An answer proves the part's RX
    (our wire 4); traffic alone is marginal ("no poll answered, wire 4 to its rx?").
 4. **Silent at every rate**: MON-VER and MON-HW at 9600. MON-HW's safe-boot flag rejects (M8N #1 answered and
@@ -536,6 +537,11 @@ Each finished action also prints one result line, `;`-separated like every Colud
    `next=` to page on), `log clear`. The UART's interrupt runs from IRAM, so a sector erase's paused cache drops no
    byte. On the operator's M8 indoors: no fix, antenna OK and powered, AGC 5148, noise ~100, jam ~48, 5 Hz, a row a
    second.
+
+The operator's M8 that the board firmware saw in safe boot on 2026-10-15 (id c315fe0042) boots its flash firmware
+on proper (EXT CORE 3.01, ADR 4.11, protocol 19.10, safe boot off, antenna OK) and passes probe and validate
+(raised to 38400 UBX, acked 4 of 4, 25 NAV-PVT in 5 s): indoors it cannot show it navigates; the outdoor field page
+can.
 
 On the operator's ATGM336H (2026-10-19): 9600 baud, 16 sentences in 1.2 s from GN, GP and BD, `HW=ATGM336H` (it
 answered PCAS06,1, not PCAS06,0), antenna OPEN (no external antenna), TX and RX crossed and used as is: pass; PPS

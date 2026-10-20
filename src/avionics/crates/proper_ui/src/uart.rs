@@ -47,6 +47,10 @@ const NAVIGATION_MESSAGE: u8 = 0x24;
 /// The dynamic model the fleet sets (gnss::drivers): airborne below 4 g.
 const AIRBORNE: u8 = 8;
 
+/// UBX-SEC, the security class; UBX-SEC-UNIQID, the chip's unique id (5 bytes after a version and 3 reserved).
+const SECURITY_CLASS: u8 = 0x27;
+const UNIQUE_ID: u8 = 0x03;
+
 /// What one listen heard.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Heard {
@@ -76,6 +80,8 @@ pub struct Heard {
     pub quality: i32,
     /// The engine's satellites used at the end.
     pub satellites: i32,
+    /// A u-blox chip's unique id (UBX-SEC-UNIQID), hex: tells one module from another of the same firmware.
+    pub unique_id: Option<String>,
 }
 
 impl Heard {
@@ -202,6 +208,12 @@ impl Listener {
                     (ubx::CONFIGURATION_CLASS, NAVIGATION_MESSAGE) => {
                         self.heard.model = message.payload.get(2).copied()
                     }
+                    (SECURITY_CLASS, UNIQUE_ID) => {
+                        self.heard.unique_id = message
+                            .payload
+                            .get(4..9)
+                            .map(|id| id.iter().map(|byte| format!("{byte:02x}")).collect());
+                    }
                     _ => {}
                 }
             }
@@ -264,6 +276,7 @@ pub fn polls() -> Vec<Vec<u8>> {
     vec![
         ubx::frame(ubx::MONITOR_CLASS, ubx::VERSION, &[]),
         ubx::frame(ubx::MONITOR_CLASS, ubx::HARDWARE, &[]),
+        ubx::frame(SECURITY_CLASS, UNIQUE_ID, &[]),
         gnss::nmea("PCAS06,0"),
         gnss::nmea("PCAS06,1"),
     ]
@@ -455,6 +468,7 @@ pub fn silent_polls() -> Vec<Vec<u8>> {
     vec![
         ubx::frame(ubx::MONITOR_CLASS, ubx::VERSION, &[]),
         ubx::frame(ubx::MONITOR_CLASS, ubx::HARDWARE, &[]),
+        ubx::frame(SECURITY_CLASS, UNIQUE_ID, &[]),
     ]
 }
 
@@ -567,6 +581,9 @@ impl UartReport {
         }
         if let Some(antenna) = self.antenna() {
             lines.push(format!("antenna {antenna}"));
+        }
+        if let Some(id) = &self.polled.unique_id {
+            lines.push(format!("id {id}"));
         }
         if self.crossed && verdict == "pass" {
             lines.push("tx/rx crossed, used as is".into());
@@ -1010,5 +1027,17 @@ mod tests {
         );
         // NEGATIVE: nothing for a module with no setup here
         assert!(field_sky("u-blox").is_empty());
+    }
+
+    #[test]
+    fn a_u_blox_chip_s_unique_id_is_read() {
+        // UBX-SEC-UNIQID: version 1, three reserved, the five id bytes
+        let answer = ubx::frame(SECURITY_CLASS, UNIQUE_ID, &[1, 0, 0, 0, 0x12, 0x34, 0x56, 0x78, 0x9a]);
+        assert_eq!(heard(&answer).unique_id.as_deref(), Some("123456789a"));
+        // NEGATIVE: a short payload carries none
+        assert_eq!(
+            heard(&ubx::frame(SECURITY_CLASS, UNIQUE_ID, &[1, 0, 0])).unique_id,
+            None
+        );
     }
 }
