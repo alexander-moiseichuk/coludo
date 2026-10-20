@@ -255,6 +255,8 @@ pub struct Pvt {
     pub altitude_mm: i32,
     /// The horizontal accuracy estimate, mm.
     pub horizontal_accuracy_mm: u32,
+    /// The vertical accuracy estimate, mm.
+    pub vertical_accuracy_mm: u32,
     /// The ground speed, mm/s.
     pub ground_speed_mm_s: i32,
     /// The heading of motion, 1e-5 degree.
@@ -277,6 +279,7 @@ impl Pvt {
             },
             altitude_mm: i32_at(payload, 36),
             horizontal_accuracy_mm: u32_at(payload, 40),
+            vertical_accuracy_mm: u32_at(payload, 44),
             ground_speed_mm_s: i32_at(payload, 60),
             heading_e5: i32_at(payload, 64),
             position_dop_centi: u16_at(payload, 76),
@@ -410,12 +413,27 @@ pub struct Hardware {
     pub safe_boot: bool,
     /// The jamming monitor (`flags` bits 2-3): 0 unknown or off, 1 ok, 2 warning, 3 critical.
     pub jamming: u8,
+    /// The noise level the front end measures (`noisePerMS`).
+    pub noise_per_ms: u16,
+    /// The AGC monitor (`agcCnt`, 0..8191): the front end's gain, the antenna's signal level as the receiver sees it.
+    pub agc_count: u16,
+    /// The antenna power (`aPower`): 0 off, 1 on, 2 unknown.
+    pub antenna_power: u8,
+    /// The CW jamming indicator (`jamInd`, 0 none .. 255 strong), 15 bytes before the end on both layouts (the M8's
+    /// 60, the u-blox 6's 68); None for a payload of neither length.
+    pub jam_indicator: Option<u8>,
 }
 
 impl Hardware {
-    /// The offset of `aStatus`; `aPower` and `flags` follow it.
+    /// The offsets of `noisePerMS` and `agcCnt`, then `aStatus`; `aPower` and `flags` follow it.
+    const NOISE_OFFSET: usize = 16;
+    const AGC_OFFSET: usize = 18;
     const ANTENNA_OFFSET: usize = 20;
+    const POWER_OFFSET: usize = 21;
     const FLAGS_OFFSET: usize = 22;
+
+    /// `jamInd`'s distance from the payload's end, on both layouts.
+    const JAM_FROM_END: usize = 15;
 
     /// The payload of a MON-HW (60 bytes on an M8), None when it is too short to hold the status bytes.
     pub fn decode(payload: &[u8]) -> Option<Hardware> {
@@ -424,6 +442,10 @@ impl Hardware {
             antenna: payload[Self::ANTENNA_OFFSET],
             safe_boot: flags & 0b10 != 0,
             jamming: (flags >> 2) & 0b11,
+            noise_per_ms: u16_at(payload, Self::NOISE_OFFSET),
+            agc_count: u16_at(payload, Self::AGC_OFFSET),
+            antenna_power: payload[Self::POWER_OFFSET],
+            jam_indicator: matches!(payload.len(), 60 | 68).then(|| payload[payload.len() - Self::JAM_FROM_END]),
         })
     }
 
@@ -689,5 +711,30 @@ mod tests {
         assert_eq!((hardware.antenna_name(), hardware.jamming_name()), ("open", "ok"));
         // NEGATIVE: a payload too short for the flags
         assert_eq!(Hardware::decode(&[0; 22]), None);
+    }
+
+    #[test]
+    fn mon_hw_carries_the_front_end_s_noise_agc_power_and_jamming_on_both_layouts() {
+        let mut payload = vec![0_u8; 60];
+        payload[16..18].copy_from_slice(&87_u16.to_le_bytes());
+        payload[18..20].copy_from_slice(&2911_u16.to_le_bytes());
+        payload[21] = 1; // antenna power on
+        payload[45] = 12; // jamInd on an M8
+        let hardware = Hardware::decode(&payload).unwrap();
+        assert_eq!(
+            (
+                hardware.noise_per_ms,
+                hardware.agc_count,
+                hardware.antenna_power,
+                hardware.jam_indicator
+            ),
+            (87, 2911, 1, Some(12))
+        );
+        // the u-blox 6's 68 bytes: jamInd at 53
+        let mut six = vec![0_u8; 68];
+        six[53] = 30;
+        assert_eq!(Hardware::decode(&six).unwrap().jam_indicator, Some(30));
+        // NEGATIVE: another length carries no jamming indicator
+        assert_eq!(Hardware::decode(&[0; 23]).unwrap().jam_indicator, None);
     }
 }
