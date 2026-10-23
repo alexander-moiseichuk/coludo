@@ -148,6 +148,13 @@ Required hardware and the phased development roadmap. Architecture lives in
   v3 build becomes due when the v1.3 boards run short: after the four gliders of 2026-12-05 (two of them on spare v1.3
   boards) pessimistically three v1.3 boards remain, enough for January; from February the Coludo 2.0 boards carry the
   WaveShare P4 of v3.2 (the operator, 2026-10-17: staying on WaveShare is easier than the FireBeetle 2).
+  Espressif's v3.x note ([ESP32_P4_v3.x_Upgrade](https://www.espressif.com/en/news/ESP32_P4_v3.x_Upgrade),
+  2026-05-08) lists what v3 adds: 400 MHz, the ISP's black level, dead pixel, white balance and crop stages, the PPA's
+  32x32 blocks and YUV422/YUV420, a 160 MHz I2S clock, a dedicated RNG, Zb, AES DPA resistance and ECC P-384. For
+  Coludo that is ~11 % more CPU (mostly the video's; the control tick uses at most ~1.5 of its 10 ms) and a better
+  camera image. The video path has no v1.x workaround to drop: the ISP already hands the H.264 encoder its
+  O_UYY_E_VYY layout (`coludo_video.c`). The board-level changes of v3 (the VDD pin, the USB_DP pull-down, the DCDC
+  parts) are WaveShare's: we fly their boards and never place the chip.
 - **DFRobot DFR1237 (FireBeetle 2 ESP32-P4 kit) -- a CI test board, and the fallback**: on-device tests and benches
   that need no Wi-Fi (the C6 and its link left out), and a test board if neither the v1.3 nor the v3.2 WaveShare
   boards work. For CI it needs only the 16 MB partition table and the console on its USB-Serial/JTAG. Further out,
