@@ -18,7 +18,7 @@ idf_build=$(find "$build/build" -path '*esp-idf-sys*/out/build/bootloader/bootlo
     sort -n | tail -1 | cut -d' ' -f2 | xargs -r dirname | xargs -r dirname)
 [ -n "$idf_build" ] || { echo "no bootloader.bin under $build/build -- build first" >&2; exit 1; }
 idf_path=$(grep -m1 '^IDF_PATH:' "$idf_build/CMakeCache.txt" 2>/dev/null | cut -d= -f2 || true)
-idf_path=${idf_path:-$HOME/.espressif/esp-idf/v5.5.6}
+idf_path=${idf_path:-$HOME/.espressif/esp-idf/v5.5.5}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 esptool --chip esp32c6 elf2image --flash-size 4MB -o "$work/app.bin" "$elf" >/dev/null

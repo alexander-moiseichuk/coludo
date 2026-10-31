@@ -21,7 +21,7 @@ MCU = "esp32p4"
 # components, bindings.h) esp-idf-sys must read -- without it they are silently skipped.
 ESP_IDF_SYS_ROOT_CRATE = "firmware"
 # Pinned on purpose: 6.0.0-6.0.2 broke SD + esp_hosted together, and the esp-idf crates track 5.5.
-ESP_IDF_VERSION = "tag:v5.5.6"
+ESP_IDF_VERSION = "tag:v5.5.5"
 # One ESP-IDF + toolchain install under ~/.espressif, shared by every checkout.
 ESP_IDF_TOOLS_INSTALL_DIR = "global"
 ESP_IDF_SDKCONFIG_DEFAULTS = { value = "sdkconfig.defaults", relative = true }

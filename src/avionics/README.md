@@ -23,7 +23,7 @@ after `cd firmware` lands in `firmware/target/`, and panda's `target/` names pan
     (cd firmware && cargo +nightly-2026-10-05 build --release)      # the P4 firmware
     (cd recorder && cargo +nightly-2026-10-05 build --release)      # the C6 recorder
 
-`firmware/` and `recorder/` carry their own target, build-std and ESP-IDF pin (v5.5.6) in `.cargo/config.toml`.
+`firmware/` and `recorder/` carry their own target, build-std and ESP-IDF pin (v5.5.5) in `.cargo/config.toml`.
 
 ## Flash
 
