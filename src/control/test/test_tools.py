@@ -1952,7 +1952,10 @@ def test_hitl_host_flies_the_boards_loop_with_plan_b_s_test_gains():
                               inject_hz=0)
     saved = {'components': [{'name': 'flight', 'activity': 'flight', 'enabled': False, 'bank_limit': 33,
                              'gains': {'roll': {}, 'pitch': {}, 'yaw': {}}},
-                            {'name': 'watchdog', 'activity': 'watchdog', 'enabled': True}],
+                            {'name': 'watchdog', 'activity': 'watchdog', 'enabled': True},
+                            {'name': 'servo_eleron_left', 'driver': 'sg90'},
+                            {'name': 'servo_eleron_right', 'driver': 'sg90'},
+                            {'name': 'servo_yaw', 'driver': 'sg90'}],
              'sensors': [{'name': 'baro_bmp280', 'driver': 'bmp280'}]}
     hitl = hitl_host.hitl_config(saved, {'baro_bmp280'}, args)
     flight = hitl['components'][0]
@@ -1984,7 +1987,10 @@ def test_hitl_host_sets_boostings_law_over_the_boards_config():
                               wind_dir=0.0, boost_axis='z', gnss_drift=0.0, gnss_drift_dir=0.0, pad_dwell_s=0.0,
                               inject_hz=0)
     saved = {'components': [{'name': 'flight', 'activity': 'flight', 'boost_law': 'lean',
-                             'stages': {'boosting': {}, 'gliding': {'pitch': -6}}}]}
+                             'stages': {'boosting': {}, 'gliding': {'pitch': -6}}},
+                            {'name': 'servo_eleron_left', 'driver': 'sg90'},
+                            {'name': 'servo_eleron_right', 'driver': 'sg90'},
+                            {'name': 'servo_yaw', 'driver': 'sg90'}]}
     def flown(law):
         """The flight entry hitl_config installs under `law` (None: no --boost-law attribute at all)."""
         namespace = args if law is None else argparse.Namespace(**dict(vars(args), boost_law=law))
@@ -1999,7 +2005,7 @@ def test_hitl_host_sets_boostings_law_over_the_boards_config():
                                                                             boost_limit=10)))
     assert ceiled['components'][0]['boost_limit_deg'] == 10, '--boost-limit: the boost ceiling'
     assert 'boost_limit_deg' not in lean, 'no --boost-limit: the config has none and gets none'
-    bare = {'components': [{'name': 'flight', 'activity': 'flight'}]}
+    bare = {'components': [{'name': 'flight', 'activity': 'flight'}] + saved['components'][1:]}
     held = hitl_host.hitl_config(bare, set(), argparse.Namespace(**dict(vars(args), boost_law='hold')))
     assert held['components'][0]['stages'] == {'boosting': {}}, 'a config with no stages gets BOOSTING'
     assert saved['components'][0]['stages'] == {'boosting': {}, 'gliding': {'pitch': -6}}, 'the saved one untouched'
@@ -2254,15 +2260,34 @@ def test_board_clean_keeps_the_running_session_videos_and_the_index():
     """
     root = [['000374/', None], ['sessions.csv', 79468], ['videos/', None], ['COLUDO/', None], ['000693/', None],
             ['Videos/', None], ['flight-a/', None]]
-    assert board_clean.doomed(root, '000693') == ['000374', 'COLUDO', 'flight-a'], board_clean.doomed(root, '000693')
+    assert board_clean.doomed(root, {'000693'}) == ['000374', 'COLUDO', 'flight-a'], board_clean.doomed(root, {'000693'})
     videos = [['000408/', None], ['000693/', None]]
-    assert board_clean.doomed(videos, '000693', 'videos') == ['videos/000408']
+    assert board_clean.doomed(videos, {'000693'}, 'videos') == ['videos/000408']
     # negative: an empty card and a card holding only the running session leave nothing to remove
-    assert board_clean.doomed([], '000693') == []
-    assert board_clean.doomed([['000693/', None], ['sessions.csv', 1], ['videos/', None]], '000693') == []
+    assert board_clean.doomed([], {'000693'}) == []
+    assert board_clean.doomed([['000693/', None], ['sessions.csv', 1], ['videos/', None]], {'000693'}) == []
 
 
 test_board_clean_keeps_the_running_session_videos_and_the_index()
+
+
+def test_board_clean_keep_leaves_the_newest_sessions_and_every_named_entry():
+    """
+    A pruned card (tools/session_rotate.py) loses only the old sessions: the newest `keep` by number stay, and what is
+    not named as a session is never touched; a session listed after a newer one sorts by its number.
+    """
+    root = [['000010/', None], ['000009/', None], ['sessions.csv', 5], ['videos/', None], ['flight-a/', None],
+            ['000012/', None], ['000011/', None]]
+    kept = board_clean.kept_sessions(root, '000012', 2)
+    assert kept == {'000012', '000011', '000010', 'sessions.csv', 'videos', 'flight-a'}, kept
+    assert board_clean.doomed(root, kept) == ['000009'], board_clean.doomed(root, kept)
+    assert board_clean.doomed([['000009/', None], ['000011/', None]], kept, 'videos') == ['videos/000009']
+    # negative: more kept than the card holds removes nothing; no keep is the full clean, named entries included
+    assert board_clean.doomed(root, board_clean.kept_sessions(root, '000012', 20)) == []
+    assert board_clean.kept_sessions(root, '000012', 0) == {'000012'}
+
+
+test_board_clean_keep_leaves_the_newest_sessions_and_every_named_entry()
 
 
 def test_partition_ab_reads_a_run_and_its_backlog_over_the_flight_only():
