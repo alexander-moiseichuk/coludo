@@ -234,6 +234,28 @@ worst tick stays 484 us, the lateness 12 us, the lapses unchanged.
   config wires it, only proper ran it); real sensors armed beside the camera and video writes; the I2C wedge cure,
   general call and bustune on the moved bus layer; real u-blox frames through the GNSS decoder's new fields.
 
+## The cycle after the dependency refresh (2026-10-31, `3077449`)
+
+What changed: 29 Cargo crates and `esp_h264` 1.5.0, on the same ESP-IDF v5.5.5 (v5.5.6 was tried and reverted: it, 6.0.3
+and 6.1 refuse the CSI colour conversion below P4 v3.0, so the camera dies on our v1.x boards). No flight code changed.
+Both boards on the final image, configs unchanged (taster `8d6d8c7a2a17`, 7F `ce1ae8e6a156`).
+
+- **Host**: 104 suites, 1880 tests, clippy clean, golden 42/42.
+- **SITL A/B** against `2acf913` (`sitl_1031_ab.csv`): 48 of 48 cells identical, 96 rows, no failures.
+- **Five board HITL runs** (`hitl_runs_1031.csv`, same flags as the 10-19 cycle but without `--clean`): 0 overruns, late
+  at most 71 us, work at most 1.31 ms, nothing lost on the ring or the logs, video 0 dropped and 0 errors. Flight-core
+  allocations 142..251 against 142..923. The boards' own runs were not repeated on the old image, so this is a
+  comparison with the 10-19 table, not an A/B; the misses move as far as single scenarios always do (see the preflight
+  note: one scenario is good to ~30 m at best). The taster's 6-DoF landed 119.5 m off on this run, and 58.9 m on the
+  v5.5.6 image earlier the same night, with the same seed. The 7F's vertical took the apogee path this time (2.8 m), against the
+  burnout timeout on 10-19.
+- **Real-sensor soak**, ten minutes on both boards (`soak_1031_rates.csv`): every stream's rate within 0.04 Hz of the
+  10-20 table, apart from the taster's BMP280 (54.4 against 53.8, its usual uneven grid). Worst gaps unchanged in kind,
+  no stream ran backwards.
+- **The taster's i2c0 background**: 10 NACKs in ten minutes, against 12 and 8 before. The one
+  `baro_bmp581 :: no new conversion -- stale` line came 11 ms after an `imu_bmi323` NACK on that bus, so it is that
+  same background and not a new fault.
+
 ## Caveats
 
 - The sim's separation jumps the attitude (sim_model begin_glide); `--no-attitude` hands the filter the truth for
@@ -262,5 +284,6 @@ worst tick stays 484 us, the lateness 12 us, the lapses unchanged.
 - `hitl_runs_review.csv`: the board runs on `2675b39`, and the taster's vertical again on the pad-fed harness.
 - `sitl_cycle_ab.csv`: the closing matrix flown by `2675b39` and `2acf913`, both with the overflow traps (10-19).
 - `hitl_runs_cycle.csv`: the board runs on `2acf913` (10-19).
+- `sitl_1031_ab.csv`, `hitl_runs_1031.csv`, `soak_1031_rates.csv`: the cycle after the dependency refresh (10-31).
 - `soak_cycle_rates.csv`: the real-sensor soak, each part's stream on both boards and both firmwares: rows, span,
   rate, median and longest gap, gaps over three periods, backward steps (10-19).
