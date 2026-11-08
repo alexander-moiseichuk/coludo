@@ -26,10 +26,17 @@ refuse() {
     echo "$port: $*; nothing written" >&2
     exit 1
 }
-# esptool's flasher stub, unless the variant has the chip's ROM loader do it all (stub=no)
-loader=()
-[ "${stub:-yes}" = no ] && loader=(--no-stub)
-answer=$(esptool --chip "$mcu" --port "$port" --baud 115200 "${loader[@]}" flash-id 2>&1 |
+# esptool's flasher stub, unless the variant has the chip's ROM loader do it all (stub=no). A ROM-only chip also stays
+# in its ROM loader from the first session to the last (no reset into the app between them): the XIAO C5's
+# USB-Serial/JTAG wedged, stub or none, when the second session reset it while the first one's reset had the app
+# booting. `held` keeps the ROM loader up after a session, `kept` joins the one up.
+loader=() held=() kept=()
+if [ "${stub:-yes}" = no ]; then
+    loader=(--no-stub)
+    held=(--after no-reset)
+    kept=(--before no-reset)
+fi
+answer=$(esptool --chip "$mcu" --port "$port" --baud 115200 "${loader[@]}" "${held[@]}" flash-id 2>&1 |
     sed 's/\x1b\[[0-9;]*[A-Za-z]//g' || true)
 found=$(sed -n 's/.*(revision v\([0-9]*\.[0-9]*\)).*/\1/p' <<< "$answer" | head -1)
 size=$(sed -n 's/.*Detected flash size: *\([0-9]*\)MB.*/\1/p' <<< "$answer" | head -1)
@@ -55,8 +62,8 @@ esptool --chip "$mcu" elf2image "${image[@]}" -o "$work/app.bin" "$elf" >/dev/nu
 table=$here/$partitions
 python3 "$idf_path/components/partition_table/gen_esp32part.py" -q "$table" "$work/partitions.bin"
 # the board's own table: the variant's, byte for byte, or none (all erased); anything else only with OVERWRITE=yes
-esptool --chip "$mcu" --port "$port" --baud 115200 "${loader[@]}" read-flash 0x8000 0xc00 "$work/board.bin" \
-    > /dev/null 2>&1 || refuse "its partition table could not be read"
+esptool --chip "$mcu" --port "$port" --baud 115200 "${loader[@]}" "${kept[@]}" "${held[@]}" read-flash 0x8000 0xc00 \
+    "$work/board.bin" > /dev/null 2>&1 || refuse "its partition table could not be read"
 if ! cmp -s "$work/board.bin" "$work/partitions.bin" && [ "$(tr -d '\377' < "$work/board.bin" | wc -c)" -gt 0 ]; then
     echo "$port holds another partition table:" >&2
     python3 "$idf_path/components/partition_table/gen_esp32part.py" -q "$work/board.bin" >&2 2> /dev/null ||
@@ -76,4 +83,4 @@ if [ -n "$otadata" ]; then
     writes+=("$otadata" "$work/otadata.bin")
 fi
 writes+=("$app" "$work/app.bin")
-esptool --chip "$mcu" --port "$port" --baud "${BAUD:-921600}" "${loader[@]}" write-flash "${writes[@]}"
+esptool --chip "$mcu" --port "$port" --baud "${BAUD:-921600}" "${loader[@]}" "${kept[@]}" write-flash "${writes[@]}"
