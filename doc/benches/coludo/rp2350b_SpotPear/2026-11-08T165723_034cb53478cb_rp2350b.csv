@@ -1,0 +1,109 @@
+group;name;value;unit
+meta;board;spotpear_32a729db853e4661;
+meta;suite;3;
+meta;platform;rp2350b;
+meta;mcu;rp2350;
+meta;commit;034cb53478cb;
+meta;rustc;rustc 1.101.0-nightly (282215592 2026-10-04);
+meta;target_features;acquire-release,dsp,fpregs,mclass,thumb-mode,thumb2,v5te,v6,v6k,v6m,v6t2,v7,v8m,v8m.main,vfp2sp;
+meta;cores;2;
+meta;cpu_mhz_configured;150;
+probe;chip_id;0x30004927;part 0x0004, revision 3
+probe;package;QFN80;PACKAGE_SEL 0 (QFN80: RP2350B, 48 GPIO)
+probe;cpuid;0x411fd210;part 0xd21 (0xd21 = Cortex-M33), r1p0
+probe;cores;2;Cortex-M33 (and 2 Hazard3 RISC-V, not this build)
+probe;arm_dsp_simd;pass;ID_ISAR3.SIMD 3
+probe;fpu_single;pass;MVFR0.SP 2
+probe;fpu_double;fail;MVFR0.DP 0 (the DCP coprocessor is apart)
+probe;fpu_divide;pass;MVFR0.Divide 1
+probe;fpu_sqrt;pass;MVFR0.Sqrt 1
+probe;fpu_fma;pass;MVFR1.FMAC 1
+probe;dcp_f64_in_code;fail;dcp-fast-f64 (f64 add/mul via the DCP)
+probe;internal_ram;520;KB SRAM (512 striped + 2 x 4 direct)
+probe;flash_xip_read;ebh;clkdiv 3, M0_TIMING 0x60007203
+probe;flash_id;0x204018;JEDEC
+probe;flash;pass;16 MB from the JEDEC capacity 0x18
+probe;psram;pass;8 MB on GPIO19 (id 0x5d 0x46)
+probe;temperature_sensor;pass;ADC input, on-die
+probe;cycle_counter;pass;150.0 MHz
+meta;cpu_clock_measured;149.999;MHz
+thermal;die_start;33.692;C
+cpu;i32_add_xor_shift;151.077;MOPS
+cpu;i32_mul_add;118.698;MOPS
+cpu;i32_div;93.373;ns
+cpu;i64_mul;106.727;ns
+cpu;i64_div;220.221;ns
+cpu;f32_add;46.682;ns
+cpu;f32_mul;46.682;ns
+cpu;f32_div;146.744;ns
+cpu;f32_mul_add;142.906;MFLOPS
+cpu;f32_sqrt_libm;520.217;ns
+cpu;f32_sin_libm;11797.321;ns
+cpu;f32_atan2_libm;593.762;ns
+cpu;f64_add;1041.016;ns
+cpu;f64_mul;920.506;ns
+cpu;f64_div;1274.498;ns
+cpu;f64_sqrt_libm;1687.515;ns
+cpu;f64_sin_libm;15574.222;ns
+cpu;crc32_16k;19.299;MB/s
+memory;internal_offered;256.000;KB
+memory;internal_read_4k;524.106;MB/s
+memory;internal_write_4k;537.353;MB/s
+memory;internal_copy_4k;167.714;MB/s
+memory;internal_read_64k;532.725;MB/s
+memory;internal_write_64k;547.820;MB/s
+memory;internal_copy_64k;171.175;MB/s
+memory;internal_latency_16k;13.476;ns
+memory;internal_latency_256k;13.472;ns
+memory;psram_offered;8192.000;KB
+memory;psram_read_4k;430.020;MB/s
+memory;psram_write_4k;385.146;MB/s
+memory;psram_copy_4k;112.660;MB/s
+memory;psram_read_64k;30.383;MB/s
+memory;psram_write_64k;9.737;MB/s
+memory;psram_copy_64k;4.636;MB/s
+memory;psram_read_512k;30.331;MB/s
+memory;psram_write_512k;9.669;MB/s
+memory;psram_copy_512k;4.636;MB/s
+memory;psram_read_4m;30.357;MB/s
+memory;psram_write_4m;9.675;MB/s
+memory;psram_copy_4m;4.635;MB/s
+memory;psram_latency_16k;18.450;ns
+memory;psram_latency_256k;463.219;ns
+memory;psram_latency_4m;463.042;ns
+codec;row_13_cells;35571.598;ns
+codec;wrap_row;8226.749;ns
+codec;classify_wrapped_row;12332.897;ns
+codec;chunk_200b;13009.673;ns
+codec;chunk_200b_decode;10342.701;ns
+codec;block_header_encode;4404.601;ns
+codec;block_header_decode;7933.466;ns
+codec;cc_build_reply;80913.889;ns
+codec;cc_parse_command;121433.959;ns
+storage;scratch;refused;0x200000 holds data that is not this bench's (the WeAct guide's MicroPython keeps its filesystem from 2 MB): COLUDO_BENCH_FLASH_OVERWRITE=1 builds one that erases it
+timing;isr_entry_p50;0.133;us
+timing;isr_entry_p99;0.133;us
+timing;isr_entry_p999;0.880;us
+timing;isr_entry_max;2.667;us
+timing;isr_entry_mean;0.137;us
+timing;timer_1khz_lateness_p50;0.000;us
+timing;timer_1khz_lateness_p99;0.000;us
+timing;timer_1khz_lateness_p999;0.000;us
+timing;timer_1khz_lateness_max;6.000;us
+timing;timer_1khz_lateness_mean;0.001;us
+timing;timer_isr_to_loop_p50;0.307;us
+timing;timer_isr_to_loop_p99;0.307;us
+timing;timer_isr_to_loop_p999;0.307;us
+timing;timer_isr_to_loop_max;3.467;us
+timing;timer_isr_to_loop_mean;0.307;us
+timing;timer_1khz_missed;0.000;wakes
+timing;fifo_round_trip_cross_core_p50;0.267;us
+timing;fifo_round_trip_cross_core_p99;0.267;us
+timing;fifo_round_trip_cross_core_p999;0.267;us
+timing;fifo_round_trip_cross_core_max;10.880;us
+timing;fifo_round_trip_cross_core_mean;0.269;us
+timing;atomic_fetch_add;51.717;ns
+timing;critical_section;187.003;ns
+timing;timer_read;40.022;ns
+timing;cycle_read;26.672;ns
+thermal;die_end;35.565;C

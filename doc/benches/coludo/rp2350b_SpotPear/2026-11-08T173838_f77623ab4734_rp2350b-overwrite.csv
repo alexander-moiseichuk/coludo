@@ -1,0 +1,139 @@
+group;name;value;unit
+meta;board;spotpear_32a729db853e4661;
+meta;suite;3;
+meta;platform;rp2350b-overwrite;
+meta;mcu;rp2350;
+meta;commit;f77623ab4734;
+meta;rustc;rustc 1.101.0-nightly (282215592 2026-10-04);
+meta;target_features;acquire-release,dsp,fpregs,mclass,thumb-mode,thumb2,v5te,v6,v6k,v6m,v6t2,v7,v8m,v8m.main,vfp2sp;
+meta;cores;2;
+meta;cpu_mhz_configured;150;
+probe;chip_id;0x30004927;part 0x0004, revision 3
+probe;package;QFN80;PACKAGE_SEL 0 (QFN80: RP2350B, 48 GPIO)
+probe;cpuid;0x411fd210;part 0xd21 (0xd21 = Cortex-M33), r1p0
+probe;cores;2;Cortex-M33 (and 2 Hazard3 RISC-V, not this build)
+probe;arm_dsp_simd;pass;ID_ISAR3.SIMD 3
+probe;fpu_single;pass;MVFR0.SP 2
+probe;fpu_double;fail;MVFR0.DP 0 (the DCP coprocessor is apart)
+probe;fpu_divide;pass;MVFR0.Divide 1
+probe;fpu_sqrt;pass;MVFR0.Sqrt 1
+probe;fpu_fma;pass;MVFR1.FMAC 1
+probe;dcp_f64_in_code;fail;dcp-fast-f64 (f64 add/mul via the DCP)
+probe;internal_ram;520;KB SRAM (512 striped + 2 x 4 direct)
+probe;flash_xip_read;ebh;clkdiv 3, M0_TIMING 0x60007203
+probe;flash_id;0x204018;JEDEC
+probe;flash;pass;16 MB from the JEDEC capacity 0x18
+probe;psram;pass;8 MB on GPIO19 (id 0x5d 0x46)
+probe;temperature_sensor;pass;ADC input, on-die
+probe;cycle_counter;pass;150.0 MHz
+meta;cpu_clock_measured;150.000;MHz
+thermal;die_start;32.756;C
+cpu;i32_add_xor_shift;151.078;MOPS
+cpu;i32_mul_add;118.699;MOPS
+cpu;i32_div;93.373;ns
+cpu;i64_mul;106.726;ns
+cpu;i64_div;220.220;ns
+cpu;f32_add;46.682;ns
+cpu;f32_mul;46.682;ns
+cpu;f32_div;146.743;ns
+cpu;f32_mul_add;142.907;MFLOPS
+cpu;f32_sqrt_libm;520.213;ns
+cpu;f32_sin_libm;11797.228;ns
+cpu;f32_atan2_libm;593.758;ns
+cpu;f64_add;1041.008;ns
+cpu;f64_mul;920.499;ns
+cpu;f64_div;1274.488;ns
+cpu;f64_sqrt_libm;1687.502;ns
+cpu;f64_sin_libm;15573.422;ns
+cpu;crc32_16k;19.297;MB/s
+memory;internal_offered;256.000;KB
+memory;internal_read_4k;524.110;MB/s
+memory;internal_write_4k;537.357;MB/s
+memory;internal_copy_4k;167.716;MB/s
+memory;internal_read_64k;532.743;MB/s
+memory;internal_write_64k;547.818;MB/s
+memory;internal_copy_64k;171.189;MB/s
+memory;internal_latency_16k;13.476;ns
+memory;internal_latency_256k;13.473;ns
+memory;psram_offered;8192.000;KB
+memory;psram_read_4k;429.938;MB/s
+memory;psram_write_4k;385.251;MB/s
+memory;psram_copy_4k;131.081;MB/s
+memory;psram_read_64k;30.411;MB/s
+memory;psram_write_64k;9.739;MB/s
+memory;psram_copy_64k;4.676;MB/s
+memory;psram_read_512k;30.321;MB/s
+memory;psram_write_512k;9.671;MB/s
+memory;psram_copy_512k;4.679;MB/s
+memory;psram_read_4m;30.355;MB/s
+memory;psram_write_4m;9.675;MB/s
+memory;psram_copy_4m;4.676;MB/s
+memory;psram_latency_16k;18.462;ns
+memory;psram_latency_256k;463.006;ns
+memory;psram_latency_4m;462.795;ns
+codec;row_13_cells;35563.506;ns
+codec;wrap_row;8227.961;ns
+codec;classify_wrapped_row;12326.759;ns
+codec;chunk_200b;13003.242;ns
+codec;chunk_200b_decode;10340.797;ns
+codec;block_header_encode;4399.566;ns
+codec;block_header_decode;7933.430;ns
+codec;cc_build_reply;80928.252;ns
+codec;cc_parse_command;116754.050;ns
+storage;scratch;0x200000;256 KB
+storage;flash_read_xip_cold;22.272;MB/s
+storage;flash_read_xip_warm_4k;196.923;MB/s
+storage;flash_read_uncached;21.761;MB/s
+storage;flash_erase_64k_p50;74919.000;us
+storage;flash_erase_64k_p99;75787.000;us
+storage;flash_erase_64k_p999;75787.000;us
+storage;flash_erase_64k_max;77818.000;us
+storage;flash_erase_64k_mean;75425.000;us
+storage;flash_erase_4k_p50;11744.000;us
+storage;flash_erase_4k_p99;13084.000;us
+storage;flash_erase_4k_p999;13084.000;us
+storage;flash_erase_4k_max;13795.000;us
+storage;flash_erase_4k_mean;11890.312;us
+storage;flash_erase_4k_blank_p50;2030.000;us
+storage;flash_erase_4k_blank_p99;2093.000;us
+storage;flash_erase_4k_blank_p999;2093.000;us
+storage;flash_erase_4k_blank_max;2097.000;us
+storage;flash_erase_4k_blank_mean;2038.312;us
+storage;flash_program_256_p50;415.000;us
+storage;flash_program_256_p99;426.000;us
+storage;flash_program_256_p999;427.000;us
+storage;flash_program_256_max;517.000;us
+storage;flash_program_256_mean;414.656;us
+storage;flash_program_rate;0.902;MB/s
+storage;flash_append_frame_p50;386.000;us
+storage;flash_append_frame_p99;585.000;us
+storage;flash_append_frame_p999;595.000;us
+storage;flash_append_frame_max;664.000;us
+storage;flash_append_frame_mean;450.327;us
+storage;flash_frames_intact;1.000;bool
+timing;isr_entry_p50;0.133;us
+timing;isr_entry_p99;0.133;us
+timing;isr_entry_p999;0.133;us
+timing;isr_entry_max;2.333;us
+timing;isr_entry_mean;0.136;us
+timing;timer_1khz_lateness_p50;0.000;us
+timing;timer_1khz_lateness_p99;0.000;us
+timing;timer_1khz_lateness_p999;0.000;us
+timing;timer_1khz_lateness_max;6.000;us
+timing;timer_1khz_lateness_mean;0.001;us
+timing;timer_isr_to_loop_p50;0.307;us
+timing;timer_isr_to_loop_p99;0.307;us
+timing;timer_isr_to_loop_p999;0.307;us
+timing;timer_isr_to_loop_max;3.447;us
+timing;timer_isr_to_loop_mean;0.307;us
+timing;timer_1khz_missed;0.000;wakes
+timing;fifo_round_trip_cross_core_p50;0.267;us
+timing;fifo_round_trip_cross_core_p99;0.267;us
+timing;fifo_round_trip_cross_core_p999;0.267;us
+timing;fifo_round_trip_cross_core_max;5.787;us
+timing;fifo_round_trip_cross_core_mean;0.268;us
+timing;atomic_fetch_add;51.723;ns
+timing;critical_section;187.029;ns
+timing;timer_read;40.010;ns
+timing;cycle_read;26.672;ns
+thermal;die_end;35.097;C
