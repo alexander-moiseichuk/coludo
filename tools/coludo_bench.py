@@ -12,8 +12,9 @@ coludo_bench's host side (doc/benches/coludo): take a board's run, file it, and 
 A run prints `coludo_bench;<group>;<name>;<value>;<unit>` lines, then dumps every kept line between
 `coludo_bench;begin;<lines>` and `coludo_bench;end;<lines>;<crc32>` (zlib's CRC-32 of the dumped lines, each with its
 newline), and repeats the dump every 30 s: `collect` waits for one that checks, so it may attach late. A board's
-folder (`<chip>_<vendor>`, e.g. rp2350b_WeAct) keeps every run as `<date>T<hhmmss>_<commit>_<variant>.csv` (`group;name;value;unit`)
-and `.log` (the console as read, boot logs and trapped probes included): the history a later change is compared to.
+folder (`<chip>_<vendor>`, e.g. rp2350b_WeAct) keeps every run as `<date>T<hhmmss>_<commit>_<variant>.csv`
+(`group;name;value;unit`) and `.log` (the console as read, boot logs and trapped probes included): the history a later
+change is compared to.
 
 The cross-check scores each board against the reference board (the first in REFERENCE that has a run): per group, the
 geometric mean of value/reference (MB/s, MOPS, MFLOPS, MHz: more is better) or reference/value (ns, us: less is
