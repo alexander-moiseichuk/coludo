@@ -43,7 +43,7 @@ the C6 (`esp32c6_WaveShare_4MB`, 160 MHz, the same code); the side-by-side metri
   The paced loop gains less (work 1.07x; ISR-to-done 122 us p50, 0.63 ms p99 at 400 Hz, 0 missed).
 
 <!-- coludo_bench: generated, tools/coludo_bench.py -->
-The latest run: [`2026-11-08T154432_884517ee3e16_c5-zcb.csv`](2026-11-08T154432_884517ee3e16_c5-zcb.csv) (console: [`2026-11-08T154432_884517ee3e16_c5-zcb.log`](2026-11-08T154432_884517ee3e16_c5-zcb.log)), board `xiao_c5_3844bebe0c74`, variant `c5-zcb`, commit `884517ee3e16`.
+The latest run: [`2026-11-08T162344_ae25e6b09d5b_c5-zcb.csv`](2026-11-08T162344_ae25e6b09d5b_c5-zcb.csv) (console: [`2026-11-08T162344_ae25e6b09d5b_c5-zcb.log`](2026-11-08T162344_ae25e6b09d5b_c5-zcb.log)), board `xiao_c5_3844bebe0c74`, variant `c5-zcb`, commit `ae25e6b09d5b`.
 
 | probe | result | detail |
 |---|---|---|
@@ -74,10 +74,10 @@ The latest run: [`2026-11-08T154432_884517ee3e16_c5-zcb.csv`](2026-11-08T154432_
 | build and chip | |
 |---|---|
 | `board` | xiao_c5_3844bebe0c74  |
-| `suite` | 1  |
+| `suite` | 2  |
 | `platform` | c5-zcb  |
 | `mcu` | esp32c5  |
-| `commit` | 884517ee3e16  |
+| `commit` | ae25e6b09d5b  |
 | `rustc` | rustc 1.101.0-nightly (282215592 2026-10-04)  |
 | `target_features` | a,c,m,zaamo,zalrsc,zca,zcb,zmmul  |
 | `idf` | v5.5.5  |
@@ -87,7 +87,7 @@ The latest run: [`2026-11-08T154432_884517ee3e16_c5-zcb.csv`](2026-11-08T154432_
 | `chip_features` | 0x00000052  |
 | `cpu_mhz_configured` | 240  |
 | `mac` | 38:44:be:fe:ff:be  |
-| `cpu_clock_measured` | 240.000 MHz |
+| `cpu_clock_measured` | 240.002 MHz |
 | `flight_config` | launches/20261205/TMS-8/tms8.config  |
 | `flight_config_id` | 9d2a68f3a34c  |
 
@@ -95,29 +95,29 @@ The latest run: [`2026-11-08T154432_884517ee3e16_c5-zcb.csv`](2026-11-08T154432_
 
 | metric | value | unit |
 |---|---:|---|
-| `i32_add_xor_shift` | 226.664 | MOPS |
-| `i32_mul_add` | 226.667 | MOPS |
-| `i32_div` | 79.551 | ns |
-| `i64_mul` | 88.036 | ns |
-| `i64_div` | 201.597 | ns |
-| `f32_add` | 226.084 | ns |
-| `f32_mul` | 226.292 | ns |
-| `f32_div` | 746.175 | ns |
-| `f32_mul_add` | 4.897 | MFLOPS |
-| `f32_sqrt_libm` | 590.521 | ns |
-| `f32_sin_libm` | 4769.711 | ns |
-| `f32_atan2_libm` | 4164.794 | ns |
-| `f32_sqrt_native` | 615.905 | ns |
-| `f32_sin_native` | 3432.900 | ns |
-| `f32_atan2_native` | 6825.476 | ns |
-| `f32_fma_native` | 1.595 | MFLOPS |
-| `f64_add` | 348.081 | ns |
-| `f64_mul` | 347.982 | ns |
-| `f64_div` | 1330.898 | ns |
-| `f64_sqrt_libm` | 854.738 | ns |
-| `f64_sin_libm` | 6270.348 | ns |
-| `f64_sin_native` | 5679.690 | ns |
-| `crc32_16k` | 21.672 | MB/s |
+| `i32_add_xor_shift` | 226.662 | MOPS |
+| `i32_mul_add` | 226.664 | MOPS |
+| `i32_div` | 79.580 | ns |
+| `i64_mul` | 87.894 | ns |
+| `i64_div` | 201.575 | ns |
+| `f32_add` | 226.068 | ns |
+| `f32_mul` | 226.003 | ns |
+| `f32_div` | 592.734 | ns |
+| `f32_mul_add` | 4.889 | MFLOPS |
+| `f32_sqrt_libm` | 452.022 | ns |
+| `f32_sin_libm` | 4758.775 | ns |
+| `f32_atan2_libm` | 4134.942 | ns |
+| `f32_sqrt_native` | 477.196 | ns |
+| `f32_sin_native` | 3412.401 | ns |
+| `f32_atan2_native` | 6832.223 | ns |
+| `f32_fma_native` | 1.599 | MFLOPS |
+| `f64_add` | 348.191 | ns |
+| `f64_mul` | 348.018 | ns |
+| `f64_div` | 1094.420 | ns |
+| `f64_sqrt_libm` | 704.504 | ns |
+| `f64_sin_libm` | 6229.916 | ns |
+| `f64_sin_native` | 5678.072 | ns |
+| `crc32_16k` | 21.674 | MB/s |
 
 **memory**
 
@@ -126,193 +126,238 @@ The latest run: [`2026-11-08T154432_884517ee3e16_c5-zcb.csv`](2026-11-08T154432_
 | `internal_heap_total` | 358.464 | KB |
 | `internal_heap_free` | 276.452 | KB |
 | `internal_offered` | 160.000 | KB |
-| `internal_read_4k` | 237.538 | MB/s |
-| `internal_write_4k` | 237.775 | MB/s |
-| `internal_copy_4k` | 365.771 | MB/s |
-| `internal_read_64k` | 238.759 | MB/s |
-| `internal_write_64k` | 238.783 | MB/s |
-| `internal_copy_64k` | 373.412 | MB/s |
-| `internal_latency_16k` | 29.653 | ns |
+| `internal_read_4k` | 418.439 | MB/s |
+| `internal_write_4k` | 752.396 | MB/s |
+| `internal_copy_4k` | 365.778 | MB/s |
+| `internal_read_64k` | 424.248 | MB/s |
+| `internal_write_64k` | 763.543 | MB/s |
+| `internal_copy_64k` | 373.407 | MB/s |
+| `internal_latency_16k` | 8.722 | ns |
 | `psram_offered` | 7040.000 | KB |
-| `psram_read_4k` | 237.710 | MB/s |
-| `psram_write_4k` | 190.426 | MB/s |
-| `psram_copy_4k` | 365.637 | MB/s |
-| `psram_read_64k` | 25.168 | MB/s |
-| `psram_write_64k` | 13.771 | MB/s |
+| `psram_read_4k` | 328.540 | MB/s |
+| `psram_write_4k` | 421.439 | MB/s |
+| `psram_copy_4k` | 365.624 | MB/s |
+| `psram_read_64k` | 24.606 | MB/s |
+| `psram_write_64k` | 13.758 | MB/s |
 | `psram_copy_64k` | 8.940 | MB/s |
-| `psram_read_512k` | 25.192 | MB/s |
-| `psram_write_512k` | 13.777 | MB/s |
+| `psram_read_512k` | 24.658 | MB/s |
+| `psram_write_512k` | 13.763 | MB/s |
 | `psram_copy_512k` | 8.945 | MB/s |
-| `psram_read_4m` | 25.197 | MB/s |
-| `psram_write_4m` | 13.778 | MB/s |
-| `psram_latency_16k` | 29.653 | ns |
-| `psram_latency_256k` | 1274.097 | ns |
-| `psram_latency_4m` | 1273.200 | ns |
-| `internal_heap_free_end` | 131.620 | KB |
-| `internal_heap_lowest` | 42.594 | KB |
+| `psram_read_4m` | 24.663 | MB/s |
+| `psram_write_4m` | 13.765 | MB/s |
+| `psram_latency_16k` | 10.120 | ns |
+| `psram_latency_256k` | 1259.351 | ns |
+| `psram_latency_4m` | 1259.166 | ns |
+| `internal_heap_free_end` | 122.937 | KB |
+| `internal_heap_lowest` | 39.125 | KB |
 
 **codec**
 
 | metric | value | unit |
 |---|---:|---|
-| `row_13_cells` | 22076.993 | ns |
-| `wrap_row` | 5446.698 | ns |
-| `classify_wrapped_row` | 7674.591 | ns |
-| `chunk_200b` | 10415.351 | ns |
-| `chunk_200b_decode` | 9647.136 | ns |
-| `block_header_encode` | 3435.675 | ns |
-| `block_header_decode` | 5446.779 | ns |
-| `cc_build_reply` | 93447.042 | ns |
-| `cc_parse_command` | 63782.797 | ns |
+| `row_13_cells` | 22319.582 | ns |
+| `wrap_row` | 5445.823 | ns |
+| `classify_wrapped_row` | 7710.131 | ns |
+| `chunk_200b` | 10433.494 | ns |
+| `chunk_200b_decode` | 9651.842 | ns |
+| `block_header_encode` | 3434.711 | ns |
+| `block_header_decode` | 5446.075 | ns |
+| `cc_build_reply` | 93572.443 | ns |
+| `cc_parse_command` | 63835.004 | ns |
 
 **flight**
 
 | metric | value | unit |
 |---|---:|---|
-| `boot_config_parse` | 7022.705 | us |
-| `boot_topology` | 1243.875 | us |
-| `databoard_push` | 163.098 | ns |
-| `databoard_read_2_sources` | 322.071 | ns |
-| `pid_step` | 3102.231 | ns |
-| `mixer_mix` | 10393.313 | ns |
-| `attitude_step` | 122875.481 | ns |
-| `sim_link_encode` | 5978.453 | ns |
-| `sim_link_decode` | 6694.592 | ns |
-| `boot_control_core` | 5208.072 | us |
-| `tick_setting_p50` | 170.829 | us |
-| `tick_setting_p99` | 350.938 | us |
-| `tick_setting_p999` | 358.846 | us |
-| `tick_setting_max` | 1276.311 | us |
-| `tick_setting_mean` | 142.609 | us |
+| `boot_config_parse` | 7045.293 | us |
+| `boot_topology` | 1250.813 | us |
+| `databoard_push` | 163.393 | ns |
+| `databoard_read_2_sources` | 322.034 | ns |
+| `pid_step` | 3132.377 | ns |
+| `mixer_mix` | 10203.645 | ns |
+| `attitude_step` | 122851.420 | ns |
+| `sim_link_encode` | 5973.041 | ns |
+| `sim_link_decode` | 6708.876 | ns |
+| `boot_control_core` | 5135.229 | us |
+| `tick_setting_frame_p50` | 271.052 | us |
+| `tick_setting_frame_p99` | 410.860 | us |
+| `tick_setting_frame_p999` | 423.735 | us |
+| `tick_setting_frame_max` | 1289.329 | us |
+| `tick_setting_frame_mean` | 281.970 | us |
+| `tick_setting_between_p50` | 23.646 | us |
+| `tick_setting_between_p99` | 176.395 | us |
+| `tick_setting_between_p999` | 178.286 | us |
+| `tick_setting_between_max` | 180.532 | us |
+| `tick_setting_between_mean` | 52.244 | us |
 | `tick_setting_actuated` | 0.000 | ticks |
-| `tick_boosting_p50` | 244.588 | us |
-| `tick_boosting_p99` | 294.901 | us |
-| `tick_boosting_p999` | 346.092 | us |
-| `tick_boosting_max` | 843.860 | us |
-| `tick_boosting_mean` | 175.357 | us |
+| `tick_boosting_frame_p50` | 310.740 | us |
+| `tick_boosting_frame_p99` | 376.885 | us |
+| `tick_boosting_frame_p999` | 380.193 | us |
+| `tick_boosting_frame_max` | 827.282 | us |
+| `tick_boosting_frame_mean` | 313.864 | us |
+| `tick_boosting_between_p50` | 89.616 | us |
+| `tick_boosting_between_p99` | 101.404 | us |
+| `tick_boosting_between_p999` | 103.266 | us |
+| `tick_boosting_between_max` | 263.740 | us |
+| `tick_boosting_between_mean` | 92.823 | us |
 | `tick_boosting_actuated` | 300.000 | ticks |
-| `tick_gliding_p50` | 129.171 | us |
-| `tick_gliding_p99` | 409.401 | us |
-| `tick_gliding_p999` | 428.963 | us |
-| `tick_gliding_max` | 1184.110 | us |
-| `tick_gliding_mean` | 168.528 | us |
+| `tick_gliding_frame_p50` | 341.227 | us |
+| `tick_gliding_frame_p99` | 491.455 | us |
+| `tick_gliding_frame_p999` | 508.347 | us |
+| `tick_gliding_frame_max` | 1185.251 | us |
+| `tick_gliding_frame_mean` | 359.396 | us |
+| `tick_gliding_between_p50` | 52.520 | us |
+| `tick_gliding_between_p99` | 74.883 | us |
+| `tick_gliding_between_p999` | 79.820 | us |
+| `tick_gliding_between_max` | 160.170 | us |
+| `tick_gliding_between_mean` | 56.199 | us |
 | `tick_gliding_actuated` | 2000.000 | ticks |
-| `tick_landing_p50` | 61.517 | us |
-| `tick_landing_p99` | 427.101 | us |
-| `tick_landing_p999` | 439.238 | us |
-| `tick_landing_max` | 1062.423 | us |
-| `tick_landing_mean` | 170.848 | us |
+| `tick_landing_frame_p50` | 346.064 | us |
+| `tick_landing_frame_p99` | 484.880 | us |
+| `tick_landing_frame_p999` | 504.497 | us |
+| `tick_landing_frame_max` | 1086.647 | us |
+| `tick_landing_frame_mean` | 355.369 | us |
+| `tick_landing_between_p50` | 52.708 | us |
+| `tick_landing_between_p99` | 74.741 | us |
+| `tick_landing_between_p999` | 75.462 | us |
+| `tick_landing_between_max` | 79.137 | us |
+| `tick_landing_between_mean` | 55.030 | us |
 | `tick_landing_actuated` | 500.000 | ticks |
-| `tick_done_p50` | 12.238 | us |
-| `tick_done_p99` | 33.196 | us |
-| `tick_done_p999` | 92.658 | us |
-| `tick_done_max` | 267.509 | us |
-| `tick_done_mean` | 14.663 | us |
+| `tick_done_frame_p50` | 12.504 | us |
+| `tick_done_frame_p99` | 56.841 | us |
+| `tick_done_frame_p999` | 96.970 | us |
+| `tick_done_frame_max` | 256.773 | us |
+| `tick_done_frame_mean` | 16.890 | us |
+| `tick_done_between_p50` | 12.329 | us |
+| `tick_done_between_p99` | 17.650 | us |
+| `tick_done_between_p999` | 22.612 | us |
+| `tick_done_between_max` | 23.104 | us |
+| `tick_done_between_mean` | 13.019 | us |
 | `tick_done_actuated` | 1.000 | ticks |
-| `hitl_publish_p50` | 113.659 | us |
-| `hitl_publish_p99` | 132.792 | us |
-| `hitl_publish_p999` | 176.609 | us |
-| `hitl_publish_max` | 204.209 | us |
-| `hitl_publish_mean` | 113.692 | us |
+| `hitl_publish_p50` | 114.862 | us |
+| `hitl_publish_p99` | 140.695 | us |
+| `hitl_publish_p999` | 166.932 | us |
+| `hitl_publish_max` | 203.357 | us |
+| `hitl_publish_mean` | 116.404 | us |
 
 **storage**
 
 | metric | value | unit |
 |---|---:|---|
 | `scratch` | bench | 0x310000 + 0x100000 |
-| `flash_erase_64k_p50` | 163242.000 | us |
-| `flash_erase_64k_p99` | 182097.000 | us |
-| `flash_erase_64k_p999` | 182097.000 | us |
-| `flash_erase_64k_max` | 186305.000 | us |
-| `flash_erase_64k_mean` | 166243.438 | us |
-| `flash_erase_4k_p50` | 54128.000 | us |
-| `flash_erase_4k_p99` | 59604.000 | us |
-| `flash_erase_4k_p999` | 59604.000 | us |
-| `flash_erase_4k_max` | 62207.000 | us |
-| `flash_erase_4k_mean` | 54865.312 | us |
-| `flash_erase_4k_blank_p50` | 1401.000 | us |
-| `flash_erase_4k_blank_p99` | 1571.000 | us |
-| `flash_erase_4k_blank_p999` | 1571.000 | us |
-| `flash_erase_4k_blank_max` | 1939.000 | us |
-| `flash_erase_4k_blank_mean` | 1444.188 | us |
-| `flash_program_256_p50` | 678.000 | us |
-| `flash_program_256_p99` | 1494.000 | us |
-| `flash_program_256_p999` | 1593.000 | us |
-| `flash_program_256_max` | 1613.000 | us |
-| `flash_program_256_mean` | 695.547 | us |
-| `flash_program_rate` | 0.390 | MB/s |
-| `flash_append_frame_p50` | 392.000 | us |
-| `flash_append_frame_p99` | 1201.000 | us |
-| `flash_append_frame_p999` | 1433.000 | us |
-| `flash_append_frame_max` | 1496.000 | us |
-| `flash_append_frame_mean` | 401.797 | us |
+| `flash_erase_64k_p50` | 160603.000 | us |
+| `flash_erase_64k_p99` | 174651.000 | us |
+| `flash_erase_64k_p999` | 174651.000 | us |
+| `flash_erase_64k_max` | 180883.000 | us |
+| `flash_erase_64k_mean` | 161607.062 | us |
+| `flash_erase_4k_p50` | 53667.000 | us |
+| `flash_erase_4k_p99` | 58735.000 | us |
+| `flash_erase_4k_p999` | 58735.000 | us |
+| `flash_erase_4k_max` | 59241.000 | us |
+| `flash_erase_4k_mean` | 54208.500 | us |
+| `flash_erase_4k_blank_p50` | 1370.000 | us |
+| `flash_erase_4k_blank_p99` | 1592.000 | us |
+| `flash_erase_4k_blank_p999` | 1592.000 | us |
+| `flash_erase_4k_blank_max` | 1763.000 | us |
+| `flash_erase_4k_blank_mean` | 1426.562 | us |
+| `flash_program_256_p50` | 693.000 | us |
+| `flash_program_256_p99` | 1635.000 | us |
+| `flash_program_256_p999` | 1656.000 | us |
+| `flash_program_256_max` | 1671.000 | us |
+| `flash_program_256_mean` | 717.570 | us |
+| `flash_program_rate` | 0.373 | MB/s |
+| `flash_append_frame_p50` | 397.000 | us |
+| `flash_append_frame_p99` | 1236.000 | us |
+| `flash_append_frame_p999` | 1472.000 | us |
+| `flash_append_frame_max` | 1560.000 | us |
+| `flash_append_frame_mean` | 411.690 | us |
 | `flash_frames_intact` | 1.000 | bool |
 | `flash_read_4k` | 6.451 | MB/s |
-| `flash_read_64k` | 6.585 | MB/s |
+| `flash_read_64k` | 6.586 | MB/s |
 | `flash_call_failures` | 0.000 | calls |
 
 **timing**
 
 | metric | value | unit |
 |---|---:|---|
-| `gptimer_1khz_lateness_p50` | 0.000 | us |
-| `gptimer_1khz_lateness_p99` | 0.000 | us |
-| `gptimer_1khz_lateness_p999` | 0.000 | us |
-| `gptimer_1khz_lateness_max` | 0.000 | us |
-| `gptimer_1khz_lateness_mean` | 0.000 | us |
+| `gptimer_1khz_lateness_p50` | 0.875 | us |
+| `gptimer_1khz_lateness_p99` | 1.733 | us |
+| `gptimer_1khz_lateness_p999` | 1.750 | us |
+| `gptimer_1khz_lateness_max` | 2.550 | us |
+| `gptimer_1khz_lateness_mean` | 0.875 | us |
 | `gptimer_isr_to_task_p50` | 2.854 | us |
 | `gptimer_isr_to_task_p99` | 2.854 | us |
-| `gptimer_isr_to_task_p999` | 2.892 | us |
-| `gptimer_isr_to_task_max` | 5.304 | us |
-| `gptimer_isr_to_task_mean` | 2.855 | us |
+| `gptimer_isr_to_task_p999` | 3.242 | us |
+| `gptimer_isr_to_task_max` | 5.258 | us |
+| `gptimer_isr_to_task_mean` | 2.856 | us |
 | `gptimer_1khz_missed` | 0.000 | wakes |
-| `control_100hz_wake_p50` | 2.950 | us |
-| `control_100hz_wake_p99` | 3.021 | us |
-| `control_100hz_wake_p999` | 3.029 | us |
-| `control_100hz_wake_max` | 5.258 | us |
-| `control_100hz_wake_mean` | 2.950 | us |
-| `control_100hz_work_p50` | 129.096 | us |
-| `control_100hz_work_p99` | 616.072 | us |
-| `control_100hz_work_p999` | 638.980 | us |
-| `control_100hz_work_max` | 1552.844 | us |
-| `control_100hz_work_mean` | 268.977 | us |
-| `control_100hz_total_p50` | 132.046 | us |
-| `control_100hz_total_p99` | 619.055 | us |
-| `control_100hz_total_p999` | 641.905 | us |
-| `control_100hz_total_max` | 1558.103 | us |
-| `control_100hz_total_mean` | 271.927 | us |
+| `control_100hz_wake_p50` | 3.900 | us |
+| `control_100hz_wake_p99` | 5.304 | us |
+| `control_100hz_wake_p999` | 5.333 | us |
+| `control_100hz_wake_max` | 5.337 | us |
+| `control_100hz_wake_mean` | 3.861 | us |
+| `control_100hz_frame_work_p50` | 470.714 | us |
+| `control_100hz_frame_work_p99` | 614.721 | us |
+| `control_100hz_frame_work_p999` | 623.533 | us |
+| `control_100hz_frame_work_max` | 1544.478 | us |
+| `control_100hz_frame_work_mean` | 480.358 | us |
+| `control_100hz_frame_total_p50` | 473.872 | us |
+| `control_100hz_frame_total_p99` | 617.659 | us |
+| `control_100hz_frame_total_p999` | 628.383 | us |
+| `control_100hz_frame_total_max` | 1549.777 | us |
+| `control_100hz_frame_total_mean` | 483.621 | us |
+| `control_100hz_between_work_p50` | 51.600 | us |
+| `control_100hz_between_work_p99` | 76.037 | us |
+| `control_100hz_between_work_p999` | 78.474 | us |
+| `control_100hz_between_work_max` | 127.049 | us |
+| `control_100hz_between_work_mean` | 52.979 | us |
+| `control_100hz_between_total_p50` | 55.950 | us |
+| `control_100hz_between_total_p99` | 80.320 | us |
+| `control_100hz_between_total_p999` | 83.741 | us |
+| `control_100hz_between_total_max` | 131.362 | us |
+| `control_100hz_between_total_mean` | 57.438 | us |
 | `control_100hz_missed` | 0.000 | wakes |
-| `control_400hz_wake_p50` | 2.950 | us |
-| `control_400hz_wake_p99` | 3.021 | us |
-| `control_400hz_wake_p999` | 3.046 | us |
-| `control_400hz_wake_max` | 5.333 | us |
-| `control_400hz_wake_mean` | 2.949 | us |
-| `control_400hz_work_p50` | 118.859 | us |
-| `control_400hz_work_p99` | 622.530 | us |
-| `control_400hz_work_p999` | 637.080 | us |
-| `control_400hz_work_max` | 1552.582 | us |
-| `control_400hz_work_mean` | 270.352 | us |
-| `control_400hz_total_p50` | 121.809 | us |
-| `control_400hz_total_p99` | 625.555 | us |
-| `control_400hz_total_p999` | 640.055 | us |
-| `control_400hz_total_max` | 1557.915 | us |
-| `control_400hz_total_mean` | 273.301 | us |
+| `control_400hz_wake_p50` | 3.904 | us |
+| `control_400hz_wake_p99` | 5.304 | us |
+| `control_400hz_wake_p999` | 5.333 | us |
+| `control_400hz_wake_max` | 5.337 | us |
+| `control_400hz_wake_mean` | 3.855 | us |
+| `control_400hz_frame_work_p50` | 477.497 | us |
+| `control_400hz_frame_work_p99` | 622.179 | us |
+| `control_400hz_frame_work_p999` | 632.396 | us |
+| `control_400hz_frame_work_max` | 1546.773 | us |
+| `control_400hz_frame_work_mean` | 486.684 | us |
+| `control_400hz_frame_total_p50` | 480.609 | us |
+| `control_400hz_frame_total_p99` | 625.096 | us |
+| `control_400hz_frame_total_p999` | 635.346 | us |
+| `control_400hz_frame_total_max` | 1552.065 | us |
+| `control_400hz_frame_total_mean` | 489.928 | us |
+| `control_400hz_between_work_p50` | 50.346 | us |
+| `control_400hz_between_work_p99` | 76.087 | us |
+| `control_400hz_between_work_p999` | 77.520 | us |
+| `control_400hz_between_work_max` | 125.549 | us |
+| `control_400hz_between_work_mean` | 52.893 | us |
+| `control_400hz_between_total_p50` | 55.445 | us |
+| `control_400hz_between_total_p99` | 80.666 | us |
+| `control_400hz_between_total_p999` | 82.766 | us |
+| `control_400hz_between_total_max` | 129.862 | us |
+| `control_400hz_between_total_mean` | 57.358 | us |
 | `control_400hz_missed` | 0.000 | wakes |
-| `notify_round_trip_same_core_p50` | 8.721 | us |
-| `notify_round_trip_same_core_p99` | 8.833 | us |
-| `notify_round_trip_same_core_p999` | 13.571 | us |
-| `notify_round_trip_same_core_max` | 261.350 | us |
-| `notify_round_trip_same_core_mean` | 8.802 | us |
-| `thread_yield` | 3465.253 | ns |
-| `atomic_fetch_add` | 46.082 | ns |
-| `mutex_lock_unlock` | 1488.461 | ns |
-| `esp_timer_read` | 879.739 | ns |
-| `cycle_read` | 33.504 | ns |
+| `notify_round_trip_same_core_p50` | 8.696 | us |
+| `notify_round_trip_same_core_p99` | 8.783 | us |
+| `notify_round_trip_same_core_p999` | 13.596 | us |
+| `notify_round_trip_same_core_max` | 256.357 | us |
+| `notify_round_trip_same_core_mean` | 8.790 | us |
+| `thread_yield` | 3435.944 | ns |
+| `atomic_fetch_add` | 46.094 | ns |
+| `mutex_lock_unlock` | 1477.495 | ns |
+| `esp_timer_read` | 878.775 | ns |
+| `cycle_read` | 33.508 | ns |
 
 **thermal**
 
 | metric | value | unit |
 |---|---:|---|
-| `die_start` | 30.200 | C |
-| `die_end` | 31.200 | C |
+| `die_start` | 28.200 | C |
+| `die_end` | 28.200 | C |
 <!-- coludo_bench: end of the generated part -->

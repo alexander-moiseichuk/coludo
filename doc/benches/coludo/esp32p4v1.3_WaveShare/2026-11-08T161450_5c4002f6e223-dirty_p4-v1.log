@@ -1,0 +1,1149 @@
+coludo_bench;meta;suite;2;
+coludo_bench;meta;platform;p4-v1;
+coludo_bench;meta;mcu;esp32p4;
+coludo_bench;meta;commit;5c4002f6e223-dirty;
+coludo_bench;meta;rustc;rustc 1.101.0-nightly (282215592 2026-10-04);
+coludo_bench;meta;target_features;a,c,f,m,zaamo,zalrsc,zca,zcb,zicsr,zmmul;
+coludo_bench;meta;idf;v5.5.5;
+coludo_bench;meta;chip_model;18;
+coludo_bench;meta;chip_revision;v1.3;
+coludo_bench;meta;cores;2;
+coludo_bench;meta;chip_features;0x00000000;
+coludo_bench;meta;cpu_mhz_configured;360;
+coludo_bench;meta;mac;e8:f6:0a:e0:ec:a4;
+coludo_bench;note;stage 1: the hardware probe
+coludo_bench;probe;misa;0x40901125;acfimux
+coludo_bench;probe;mvendorid;0x00000612;
+coludo_bench;probe;marchid;0x80000003;
+coludo_bench;probe;mimpid;0x00000001;
+Guru Meditation Error: Core  0 panic'ed (Illegal instruction). Exception was unhandled.
+
+Core  0 register dump:
+MEPC    : 0x48021c18  RA      : 0x4801a58a  SP      : 0x4ff21e90  GP      : 0x4ff13900  
+TP      : 0x4ff22000  T0      : 0x4ff3be80  T1      : 0x00000028  T2      : 0x00000028  
+S0/FP   : 0x00000003  S1      : 0xffffff94  A0      : 0x00000015  A1      : 0x00000004  
+A2      : 0x4ff21e98  A3      : 0x00000028  A4      : 0x20800008  A5      : 0x1f000000  
+A6      : 0x00000001  A7      : 0x4ff3beec  S2      : 0x480c6604  S3      : 0x50108080  
+S4      : 0x00000001  S5      : 0x00000004  S6      : 0x4ff3ba48  S7      : 0x00000002  
+S8      : 0x4ff3ba58  S9      : 0x4ff3bc58  S10     : 0x4ff3bc68  S11     : 0x00000001  
+T3      : 0x00000030  T4      : 0x4ff3be4c  T5      : 0x0000002a  T6      : 0x00000030  
+MSTATUS : 0x80017880  MTVEC   : 0x4ff00003  MCAUSE  : 0x00000002  MTVAL   : 0xd2050553  
+MHARTID : 0x00000000  
+
+Stack memory:
+4ff21e90: 0x00000010 0x4ff3bb7c 0x0000002a 0x00000015 0x4ff22698 0x4ff22630 0x4ff3b3ec 0x00000000
+4ff21eb0: 0x4ff22698 0x00000000 0x4ff188f0 0x00000000 0x00000000 0x4ff13d74 0x00000000 0x00000000
+4ff21ed0: 0x4ff3bb38 0x00000001 0x00000001 0x480e6140 0x00000020 0x4ff3bf54 0x00000011 0x4ff21f5b
+4ff21ef0: 0x480c6428 0x00000000 0x00000000 0x00000000 0x00000000 0x40901125 0x00000001 0x0000001b
+4ff21f10: 0x00020067 0x0000000c 0x4ff21f08 0x48058a02 0x0000002d 0x4ff18000 0x4ff18d14 0x00000612
+4ff21f30: 0x00000000 0x80000003 0x0000a4ec 0x00000004 0x00000010 0x4ff3bb7c 0x0000000a 0x4804e6bc
+4ff21f50: 0x00000001 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+4ff21f70: 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x4ff170c0 0x00000001 0x4801642c
+4ff21f90: 0x00000000 0x4ff170c0 0x00000000 0x480224aa 0x00000000 0x00000000 0x00000000 0x00000000
+4ff21fb0: 0x00000002 0x00000000 0x480d7000 0x480b10e2 0x00000000 0x00000000 0x00000000 0x00000000
+4ff21fd0: 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+4ff21ff0: 0x00000000 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0x00000001 0x4ff19e2c 0x4ff19e2c 0x00000000
+4ff22010: 0x00000000 0x00000000 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xd3bf1e74
+4ff22030: 0xaf196bbb 0xa0de0d4f 0x14e2edf3 0xcbdc1b4d 0x62b99325 0x11bc1571 0xfad8063a 0x59fa2162
+4ff22050: 0x13febd16 0xe96e788f 0xdaf6cc9e 0x1be45dc6 0x568901ca 0xfb38a755 0xa57f3535 0xa2e78ad6
+4ff22070: 0xdb73afcd 0x6bee4e26 0xc7fa940f 0x41319fad 0xf0a94b18 0xa1109886 0x89b1c428 0xcb6e3b7b
+4ff22090: 0xd4f55136 0x6dbc29c9 0x031329dd 0x113e2de2 0x90423cca 0x06af9314 0x8b21dbe9 0x050f8307
+4ff220b0: 0xa7879825 0x33429a60 0x695aa2c8 0x7f6eb04f 0xff46b7d6 0x2a3b5dd1 0x6da7e1f5 0x0f59d7f8
+4ff220d0: 0x255fbdb7 0x8d74e4f4 0x907e8c2c 0xabfa7104 0xf2723a8e 0x74d2911e 0x9295ee6e 0x716aac7c
+4ff220f0: 0x253c5257 0x46d81bae 0x3449f938 0x003e8f3e 0xd391ca29 0x853ee339 0xde2ff5d0 0x1af854f8
+4ff22110: 0x2633720c 0x555fea89 0xec2e0ed5 0x3ab62f4f 0xc091b257 0x2bc17fc7 0x7d9097cc 0x1460b409
+4ff22130: 0x8b8e9870 0x01bbddda 0x4b475e6d 0xacb32d54 0xaa5637d0 0x41b2c86e 0xd41a09ae 0x61e91ee0
+4ff22150: 0x9bf664d0 0x2f435103 0xa275acb3 0x70ca3d04 0xd680d396 0x685b2588 0xbd6b07da 0x8769bbc5
+4ff22170: 0xa9e6db51 0xfa6b2ccb 0x045353cf 0x35dd9393 0xf808a913 0xfba38c1d 0xab18c9d0 0xc6ea1148
+4ff22190: 0x34dfdf51 0x152e116a 0x99dc3ef4 0x189a1d53 0xca266844 0x6e341155 0xa79f8b09 0xba54960e
+4ff221b0: 0x37411f79 0x08a4d63c 0xa84d4cae 0xed499892 0x2b5c69b7 0x76f09d55 0x04f24896 0x8494fa7b
+4ff221d0: 0x077709a5 0x1abe6f2e 0xbe9baea0 0x9941dd1e 0xd610f778 0x1a5404aa 0xb8b7dfb5 0x81b204fe
+4ff221f0: 0x18f8bc82 0xfc130d34 0xabc6dff9 0xc78eac1e 0x1b8e06f9 0x211f0de9 0xb0510ad9 0x1dd5f75d
+4ff22210: 0xd91404fe 0xe8c7f954 0x28514346 0xdf7f4c49 0xaa3ee78b 0x5bac096b 0x89d36d75 0x8dfc1474
+4ff22230: 0xa57284a8 0xf2593adc 0x75e96089 0x2fc643a1 0xc20c5783 0x7d9cf00d 0x7a00e188 0xf2ee8b40
+4ff22250: 0x3af2c527 0x6373f3cf 0xcbeac79f 0x26d3156f 0x2cae1bc7 0x6c0fc7e8 0x6276d100 0x97aede4c
+4ff22270: 0xc25cfef5 0x15491f3d 0x29e6cba2 0x742546f4 0xdb21c47a 0xbcf1c39d 0xf9d95ffa 0xfd551a3c
+
+
+
+ELF file SHA256: 854cf861a
+
+Rebooting...
+ESP-ROM:esp32p4-eco2-20240710
+Build:Jul 10 2024
+rst:0xc (SW_CPU_RESET),boot:0x10f (SPI_FAST_FLASH_BOOT)
+Core0 Saved PC:0x4ff00e58
+Core1 Saved PC:0x4ff02e38
+SPI mode:DIO, clock div:1
+load:0x4ff33ce0,len:0x11f0
+load:0x4ff29ed0,len:0xd34
+load:0x4ff2cbd0,len:0x3398
+entry 0x4ff29ed0
+coludo_bench;meta;suite;2;
+coludo_bench;meta;platform;p4-v1;
+coludo_bench;meta;mcu;esp32p4;
+coludo_bench;meta;commit;5c4002f6e223-dirty;
+coludo_bench;meta;rustc;rustc 1.101.0-nightly (282215592 2026-10-04);
+coludo_bench;meta;target_features;a,c,f,m,zaamo,zalrsc,zca,zcb,zicsr,zmmul;
+coludo_bench;meta;idf;v5.5.5;
+coludo_bench;meta;chip_model;18;
+coludo_bench;meta;chip_revision;v1.3;
+coludo_bench;meta;cores;2;
+coludo_bench;meta;chip_features;0x00000000;
+coludo_bench;meta;cpu_mhz_configured;360;
+coludo_bench;meta;mac;e8:f6:0a:e0:ec:a4;
+coludo_bench;note;stage 1: the hardware probe
+coludo_bench;probe;misa;0x40901125;acfimux
+coludo_bench;probe;mvendorid;0x00000612;
+coludo_bench;probe;marchid;0x80000003;
+coludo_bench;probe;mimpid;0x00000001;
+coludo_bench;note;probe rv_d_fadd_d: the reset came from it (trapped)
+Guru Meditation Error: Core  0 panic'ed (Illegal instruction). Exception was unhandled.
+
+Core  0 register dump:
+MEPC    : 0x48021b1a  RA      : 0x4801a4b0  SP      : 0x4ff21e90  GP      : 0x4ff13900  
+TP      : 0x4ff22000  T0      : 0x6461665f  T1      : 0x00000000  T2      : 0x3a645f64  
+S0/FP   : 0x00000005  S1      : 0x00000030  A0      : 0x00000005  A1      : 0x00000064  
+A2      : 0x00000000  A3      : 0x00000000  A4      : 0x20800008  A5      : 0x1f000000  
+A6      : 0x00000004  A7      : 0x480a1c9e  S2      : 0x00000004  S3      : 0x50108080  
+S4      : 0x480c6608  S5      : 0x00000050  S6      : 0x480c6428  S7      : 0x00000045  
+S8      : 0x4ff3ba58  S9      : 0x4ff3bc58  S10     : 0x4ff3bc68  S11     : 0x00000001  
+T3      : 0x746f6e3b  T4      : 0x72703b65  T5      : 0x2065626f  T6      : 0x645f7672  
+MSTATUS : 0x00011880  MTVEC   : 0x4ff00003  MCAUSE  : 0x00000002  MTVAL   : 0x20b52533  
+MHARTID : 0x00000000  
+
+Stack memory:
+4ff21e90: 0x4ff21f5b 0x4ff3bd74 0x00000005 0x00000064 0x4ff22698 0x4ff22630 0x4ff3b3ec 0x00000000
+4ff21eb0: 0x4ff22698 0x00000000 0x4ff188f0 0x00000000 0x00000000 0x4ff13d74 0x00000000 0x00000000
+4ff21ed0: 0x4ff3bb38 0x00000001 0x00000001 0x480e6140 0x00000020 0x4ff3bf54 0x00000011 0x4ff21f5b
+4ff21ef0: 0x480c6428 0x00000000 0x00000000 0x00000000 0x00000000 0x40901125 0x4ff3bd20 0x00000033
+4ff21f10: 0x00020067 0x0000000c 0x00000045 0x4ff3bd74 0x00000045 0x4ff18000 0x4ff18d14 0x00000612
+4ff21f30: 0x00000000 0x80000003 0x0000a4ec 0x00000004 0x480c88b4 0x4804e6bc 0x4ff21f08 0x4804e6bc
+4ff21f50: 0x00000001 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+4ff21f70: 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x4ff170c0 0x00000001 0x4801642c
+4ff21f90: 0x00000000 0x4ff170c0 0x00000000 0x480224aa 0x00000000 0x00000000 0x00000000 0x00000000
+4ff21fb0: 0x00000002 0x00000000 0x480d7000 0x480b10e2 0x00000000 0x00000000 0x00000000 0x00000000
+4ff21fd0: 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+4ff21ff0: 0x00000000 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0x00000000 0x4ff19e2c 0x4ff19e2c 0x00000000
+4ff22010: 0x00000000 0x00000000 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xd3bf1e74
+4ff22030: 0xaf196bbb 0xa0de0d4f 0x14e2edf3 0xcbdc1b4d 0x62b99325 0x11bc1571 0xfad8063a 0x59fa2162
+4ff22050: 0x13febd16 0xe96e788f 0xdaf6cc9e 0x1be45dc6 0x568901ca 0xfb38a755 0xa57f3535 0xa2e78ad6
+4ff22070: 0xdb73afcd 0x6bee4e26 0xc7fa940f 0x41319fad 0xf0a94b18 0xa1109886 0x89b1c428 0xcb6e3b7b
+4ff22090: 0xd4f55136 0x6dbc29c9 0x031329dd 0x113e2de2 0x90423cca 0x06af9314 0x8b21dbe9 0x050f8307
+4ff220b0: 0xa7879825 0x33429a60 0x695aa2c8 0x7f6eb04f 0xff46b7d6 0x2a3b5dd1 0x6da7e1f5 0x0f59d7f8
+4ff220d0: 0x255fbdb7 0x8d74e4f4 0x907e8c2c 0xabfa7104 0xf2723a8e 0x74d2911e 0x9295ee6e 0x716aac7c
+4ff220f0: 0x253c5257 0x46d81bae 0x3449f938 0x003e8f3e 0xd391ca29 0x853ee339 0xde2ff5d0 0x1af854f8
+4ff22110: 0x2633720c 0x555fea89 0xec2e0ed5 0x3ab62f4f 0xc091b257 0x2bc17fc7 0x7d9097cc 0x1460b409
+4ff22130: 0x8b8e9870 0x01bbddda 0x4b475e6d 0xacb32d54 0xaa5637d0 0x41b2c86e 0xd41a09ae 0x61e91ee0
+4ff22150: 0x9bf664d0 0x2f435103 0xa275acb3 0x70ca3d04 0xd680d396 0x685b2588 0xbd6b07da 0x8769bbc5
+4ff22170: 0xa9e6db51 0xfa6b2ccb 0x045353cf 0x35dd9393 0xf808a913 0xfba38c1d 0xab18c9d0 0xc6ea1148
+4ff22190: 0x34dfdf51 0x152e116a 0x99dc3ef4 0x189a1d53 0xca266844 0x6e341155 0xa79f8b09 0xba54960e
+4ff221b0: 0x37411f79 0x08a4d63c 0xa84d4cae 0xed499892 0x2b5c69b7 0x76f09d55 0x04f24896 0x8494fa7b
+4ff221d0: 0x077709a5 0x1abe6f2e 0xbe9baea0 0x9941dd1e 0xd610f778 0x1a5404aa 0xb8b7dfb5 0x81b204fe
+4ff221f0: 0x18f8bc82 0xfc130d34 0xabc6dff9 0xc78eac1e 0x1b8e06f9 0x211f0de9 0xb0510ad9 0x1dd5f75d
+4ff22210: 0xd91404fe 0xe8c7f954 0x28514346 0xdf7f4c49 0xaa3ee78b 0x5bac096b 0x89d36d75 0x8dfc1474
+4ff22230: 0xa57284a8 0xf2593adc 0x75e96089 0x2fc643a1 0xc20c5783 0x7d9cf00d 0x7a00e188 0xf2ee8b40
+4ff22250: 0x3af2c527 0x6373f3cf 0xcbeac79f 0x26d3156f 0x2cae1bc7 0x6c0fc7e8 0x6276d100 0x97aede4c
+4ff22270: 0xc25cfef5 0x15491f3d 0x29e6cba2 0x742546f4 0xdb21c47a 0xbcf1c39d 0xf9d95ffa 0xfd551a3c
+
+
+
+ELF file SHA256: 854cf861a
+
+Rebooting...
+ESP-ROM:esp32p4-eco2-20240710
+Build:Jul 10 2024
+rst:0xc (SW_CPU_RESET),boot:0x10f (SPI_FAST_FLASH_BOOT)
+Core0 Saved PC:0x4ff00e58
+Core1 Saved PC:0x4ff02e38
+SPI mode:DIO, clock div:1
+load:0x4ff33ce0,len:0x11f0
+load:0x4ff29ed0,len:0xd34
+load:0x4ff2cbd0,len:0x3398
+entry 0x4ff29ed0
+coludo_bench;meta;suite;2;
+coludo_bench;meta;platform;p4-v1;
+coludo_bench;meta;mcu;esp32p4;
+coludo_bench;meta;commit;5c4002f6e223-dirty;
+coludo_bench;meta;rustc;rustc 1.101.0-nightly (282215592 2026-10-04);
+coludo_bench;meta;target_features;a,c,f,m,zaamo,zalrsc,zca,zcb,zicsr,zmmul;
+coludo_bench;meta;idf;v5.5.5;
+coludo_bench;meta;chip_model;18;
+coludo_bench;meta;chip_revision;v1.3;
+coludo_bench;meta;cores;2;
+coludo_bench;meta;chip_features;0x00000000;
+coludo_bench;meta;cpu_mhz_configured;360;
+coludo_bench;meta;mac;e8:f6:0a:e0:ec:a4;
+coludo_bench;note;stage 1: the hardware probe
+coludo_bench;probe;misa;0x40901125;acfimux
+coludo_bench;probe;mvendorid;0x00000612;
+coludo_bench;probe;marchid;0x80000003;
+coludo_bench;probe;mimpid;0x00000001;
+coludo_bench;note;probe rv_zba_sh1add: the reset came from it (trapped)
+Guru Meditation Error: Core  0 panic'ed (Illegal instruction). Exception was unhandled.
+
+Core  0 register dump:
+MEPC    : 0x48021b3e  RA      : 0x4801a4b0  SP      : 0x4ff21e90  GP      : 0x4ff13900  
+TP      : 0x4ff22000  T0      : 0x735f6162  T1      : 0x00000000  T2      : 0x64613168  
+S0/FP   : 0x00000006  S1      : 0x0000003c  A0      : 0x0000f0f0  A1      : 0x00000000  
+A2      : 0x00000000  A3      : 0x00000000  A4      : 0x20800008  A5      : 0x1f000000  
+A6      : 0x00000004  A7      : 0x480a1c9e  S2      : 0x00000005  S3      : 0x50108080  
+S4      : 0x480c6614  S5      : 0x00000050  S6      : 0x480c6428  S7      : 0x00000047  
+S8      : 0x4ff3ba58  S9      : 0x4ff3bc58  S10     : 0x4ff3bc68  S11     : 0x00000001  
+T3      : 0x746f6e3b  T4      : 0x72703b65  T5      : 0x2065626f  T6      : 0x7a5f7672  
+MSTATUS : 0x00011880  MTVEC   : 0x4ff00003  MCAUSE  : 0x00000002  MTVAL   : 0x60251513  
+MHARTID : 0x00000000  
+
+Stack memory:
+4ff21e90: 0x4ff21f5b 0x4ff3bd74 0x0000f0f0 0x00000000 0x4ff22698 0x4ff22630 0x4ff3b3ec 0x00000000
+4ff21eb0: 0x4ff22698 0x00000000 0x4ff188f0 0x00000000 0x00000000 0x4ff13d74 0x00000000 0x00000000
+4ff21ed0: 0x4ff3bb38 0x00000001 0x00000001 0x480e6140 0x00000020 0x4ff3bf54 0x00000011 0x4ff21f5b
+4ff21ef0: 0x480c6428 0x00000000 0x00000000 0x00000000 0x00000000 0x40901125 0x4ff3bd20 0x00000035
+4ff21f10: 0x00020067 0x0000000c 0x00000047 0x4ff3bd74 0x00000047 0x4ff18000 0x4ff18d14 0x00000612
+4ff21f30: 0x00000000 0x80000003 0x0000a4ec 0x00000004 0x480c88b4 0x4804e6bc 0x4ff21f08 0x4804e6bc
+4ff21f50: 0x00000001 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+4ff21f70: 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x4ff170c0 0x00000001 0x4801642c
+4ff21f90: 0x00000000 0x4ff170c0 0x00000000 0x480224aa 0x00000000 0x00000000 0x00000000 0x00000000
+4ff21fb0: 0x00000002 0x00000000 0x480d7000 0x480b10e2 0x00000000 0x00000000 0x00000000 0x00000000
+4ff21fd0: 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+4ff21ff0: 0x00000000 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0x00000000 0x4ff19e2c 0x4ff19e2c 0x00000000
+4ff22010: 0x00000000 0x00000000 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xd3bf1e74
+4ff22030: 0xaf196bbb 0xa0de0d4f 0x14e2edf3 0xcbdc1b4d 0x62b99325 0x11bc1571 0xfad8063a 0x59fa2162
+4ff22050: 0x13febd16 0xe96e788f 0xdaf6cc9e 0x1be45dc6 0x568901ca 0xfb38a755 0xa57f3535 0xa2e78ad6
+4ff22070: 0xdb73afcd 0x6bee4e26 0xc7fa940f 0x41319fad 0xf0a94b18 0xa1109886 0x89b1c428 0xcb6e3b7b
+4ff22090: 0xd4f55136 0x6dbc29c9 0x031329dd 0x113e2de2 0x90423cca 0x06af9314 0x8b21dbe9 0x050f8307
+4ff220b0: 0xa7879825 0x33429a60 0x695aa2c8 0x7f6eb04f 0xff46b7d6 0x2a3b5dd1 0x6da7e1f5 0x0f59d7f8
+4ff220d0: 0x255fbdb7 0x8d74e4f4 0x907e8c2c 0xabfa7104 0xf2723a8e 0x74d2911e 0x9295ee6e 0x716aac7c
+4ff220f0: 0x253c5257 0x46d81bae 0x3449f938 0x003e8f3e 0xd391ca29 0x853ee339 0xde2ff5d0 0x1af854f8
+4ff22110: 0x2633720c 0x555fea89 0xec2e0ed5 0x3ab62f4f 0xc091b257 0x2bc17fc7 0x7d9097cc 0x1460b409
+4ff22130: 0x8b8e9870 0x01bbddda 0x4b475e6d 0xacb32d54 0xaa5637d0 0x41b2c86e 0xd41a09ae 0x61e91ee0
+4ff22150: 0x9bf664d0 0x2f435103 0xa275acb3 0x70ca3d04 0xd680d396 0x685b2588 0xbd6b07da 0x8769bbc5
+4ff22170: 0xa9e6db51 0xfa6b2ccb 0x045353cf 0x35dd9393 0xf808a913 0xfba38c1d 0xab18c9d0 0xc6ea1148
+4ff22190: 0x34dfdf51 0x152e116a 0x99dc3ef4 0x189a1d53 0xca266844 0x6e341155 0xa79f8b09 0xba54960e
+4ff221b0: 0x37411f79 0x08a4d63c 0xa84d4cae 0xed499892 0x2b5c69b7 0x76f09d55 0x04f24896 0x8494fa7b
+4ff221d0: 0x077709a5 0x1abe6f2e 0xbe9baea0 0x9941dd1e 0xd610f778 0x1a5404aa 0xb8b7dfb5 0x81b204fe
+4ff221f0: 0x18f8bc82 0xfc130d34 0xabc6dff9 0xc78eac1e 0x1b8e06f9 0x211f0de9 0xb0510ad9 0x1dd5f75d
+4ff22210: 0xd91404fe 0xe8c7f954 0x28514346 0xdf7f4c49 0xaa3ee78b 0x5bac096b 0x89d36d75 0x8dfc1474
+4ff22230: 0xa57284a8 0xf2593adc 0x75e96089 0x2fc643a1 0xc20c5783 0x7d9cf00d 0x7a00e188 0xf2ee8b40
+4ff22250: 0x3af2c527 0x6373f3cf 0xcbeac79f 0x26d3156f 0x2cae1bc7 0x6c0fc7e8 0x6276d100 0x97aede4c
+4ff22270: 0xc25cfef5 0x15491f3d 0x29e6cba2 0x742546f4 0xdb21c47a 0xbcf1c39d 0xf9d95ffa 0xfd551a3c
+
+
+
+ELF file SHA256: 854cf861a
+
+Rebooting...
+ESP-ROM:esp32p4-eco2-20240710
+Build:Jul 10 2024
+rst:0xc (SW_CPU_RESET),boot:0x10f (SPI_FAST_FLASH_BOOT)
+Core0 Saved PC:0x4ff00e58
+Core1 Saved PC:0x4ff02e38
+SPI mode:DIO, clock div:1
+load:0x4ff33ce0,len:0x11f0
+load:0x4ff29ed0,len:0xd34
+load:0x4ff2cbd0,len:0x3398
+entry 0x4ff29ed0
+coludo_bench;meta;suite;2;
+coludo_bench;meta;platform;p4-v1;
+coludo_bench;meta;mcu;esp32p4;
+coludo_bench;meta;commit;5c4002f6e223-dirty;
+coludo_bench;meta;rustc;rustc 1.101.0-nightly (282215592 2026-10-04);
+coludo_bench;meta;target_features;a,c,f,m,zaamo,zalrsc,zca,zcb,zicsr,zmmul;
+coludo_bench;meta;idf;v5.5.5;
+coludo_bench;meta;chip_model;18;
+coludo_bench;meta;chip_revision;v1.3;
+coludo_bench;meta;cores;2;
+coludo_bench;meta;chip_features;0x00000000;
+coludo_bench;meta;cpu_mhz_configured;360;
+coludo_bench;meta;mac;e8:f6:0a:e0:ec:a4;
+coludo_bench;note;stage 1: the hardware probe
+coludo_bench;probe;misa;0x40901125;acfimux
+coludo_bench;probe;mvendorid;0x00000612;
+coludo_bench;probe;marchid;0x80000003;
+coludo_bench;probe;mimpid;0x00000001;
+coludo_bench;note;probe rv_zbb_cpop: the reset came from it (trapped)
+Guru Meditation Error: Core  0 panic'ed (Illegal instruction). Exception was unhandled.
+
+Core  0 register dump:
+MEPC    : 0x48021b7a  RA      : 0x4801a4b0  SP      : 0x4ff21e90  GP      : 0x4ff13900  
+TP      : 0x4ff22000  T0      : 0x635f6262  T1      : 0x00000000  T2      : 0x3a706f70  
+S0/FP   : 0x00000007  S1      : 0x00000048  A0      : 0x00000000  A1      : 0x00000005  
+A2      : 0x00000000  A3      : 0x00000000  A4      : 0x20800008  A5      : 0x1f000000  
+A6      : 0x00000004  A7      : 0x480a1c9e  S2      : 0x00000006  S3      : 0x50108080  
+S4      : 0x480c6620  S5      : 0x00000050  S6      : 0x480c6428  S7      : 0x00000045  
+S8      : 0x4ff3ba58  S9      : 0x4ff3bc58  S10     : 0x4ff3bc68  S11     : 0x00000001  
+T3      : 0x746f6e3b  T4      : 0x72703b65  T5      : 0x2065626f  T6      : 0x7a5f7672  
+MSTATUS : 0x00011880  MTVEC   : 0x4ff00003  MCAUSE  : 0x00000002  MTVAL   : 0x28b51533  
+MHARTID : 0x00000000  
+
+Stack memory:
+4ff21e90: 0x4ff21f5b 0x4ff3bd74 0x00000000 0x00000005 0x4ff22698 0x4ff22630 0x4ff3b3ec 0x00000000
+4ff21eb0: 0x4ff22698 0x00000000 0x4ff188f0 0x00000000 0x00000000 0x4ff13d74 0x00000000 0x00000000
+4ff21ed0: 0x4ff3bb38 0x00000001 0x00000001 0x480e6140 0x00000020 0x4ff3bf54 0x00000011 0x4ff21f5b
+4ff21ef0: 0x480c6428 0x00000000 0x00000000 0x00000000 0x00000000 0x40901125 0x4ff3bd20 0x00000033
+4ff21f10: 0x00020067 0x0000000c 0x00000045 0x4ff3bd74 0x00000045 0x4ff18000 0x4ff18d14 0x00000612
+4ff21f30: 0x00000000 0x80000003 0x0000a4ec 0x00000004 0x480c88b4 0x4804e6bc 0x4ff21f08 0x4804e6bc
+4ff21f50: 0x00000001 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+4ff21f70: 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x4ff170c0 0x00000001 0x4801642c
+4ff21f90: 0x00000000 0x4ff170c0 0x00000000 0x480224aa 0x00000000 0x00000000 0x00000000 0x00000000
+4ff21fb0: 0x00000002 0x00000000 0x480d7000 0x480b10e2 0x00000000 0x00000000 0x00000000 0x00000000
+4ff21fd0: 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+4ff21ff0: 0x00000000 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0x00000000 0x4ff19e2c 0x4ff19e2c 0x00000000
+4ff22010: 0x00000000 0x00000000 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xd3bf1e74
+4ff22030: 0xaf196bbb 0xa0de0d4f 0x14e2edf3 0xcbdc1b4d 0x62b99325 0x11bc1571 0xfad8063a 0x59fa2162
+4ff22050: 0x13febd16 0xe96e788f 0xdaf6cc9e 0x1be45dc6 0x568901ca 0xfb38a755 0xa57f3535 0xa2e78ad6
+4ff22070: 0xdb73afcd 0x6bee4e26 0xc7fa940f 0x41319fad 0xf0a94b18 0xa1109886 0x89b1c428 0xcb6e3b7b
+4ff22090: 0xd4f55136 0x6dbc29c9 0x031329dd 0x113e2de2 0x90423cca 0x06af9314 0x8b21dbe9 0x050f8307
+4ff220b0: 0xa7879825 0x33429a60 0x695aa2c8 0x7f6eb04f 0xff46b7d6 0x2a3b5dd1 0x6da7e1f5 0x0f59d7f8
+4ff220d0: 0x255fbdb7 0x8d74e4f4 0x907e8c2c 0xabfa7104 0xf2723a8e 0x74d2911e 0x9295ee6e 0x716aac7c
+4ff220f0: 0x253c5257 0x46d81bae 0x3449f938 0x003e8f3e 0xd391ca29 0x853ee339 0xde2ff5d0 0x1af854f8
+4ff22110: 0x2633720c 0x555fea89 0xec2e0ed5 0x3ab62f4f 0xc091b257 0x2bc17fc7 0x7d9097cc 0x1460b409
+4ff22130: 0x8b8e9870 0x01bbddda 0x4b475e6d 0xacb32d54 0xaa5637d0 0x41b2c86e 0xd41a09ae 0x61e91ee0
+4ff22150: 0x9bf664d0 0x2f435103 0xa275acb3 0x70ca3d04 0xd680d396 0x685b2588 0xbd6b07da 0x8769bbc5
+4ff22170: 0xa9e6db51 0xfa6b2ccb 0x045353cf 0x35dd9393 0xf808a913 0xfba38c1d 0xab18c9d0 0xc6ea1148
+4ff22190: 0x34dfdf51 0x152e116a 0x99dc3ef4 0x189a1d53 0xca266844 0x6e341155 0xa79f8b09 0xba54960e
+4ff221b0: 0x37411f79 0x08a4d63c 0xa84d4cae 0xed499892 0x2b5c69b7 0x76f09d55 0x04f24896 0x8494fa7b
+4ff221d0: 0x077709a5 0x1abe6f2e 0xbe9baea0 0x9941dd1e 0xd610f778 0x1a5404aa 0xb8b7dfb5 0x81b204fe
+4ff221f0: 0x18f8bc82 0xfc130d34 0xabc6dff9 0xc78eac1e 0x1b8e06f9 0x211f0de9 0xb0510ad9 0x1dd5f75d
+4ff22210: 0xd91404fe 0xe8c7f954 0x28514346 0xdf7f4c49 0xaa3ee78b 0x5bac096b 0x89d36d75 0x8dfc1474
+4ff22230: 0xa57284a8 0xf2593adc 0x75e96089 0x2fc643a1 0xc20c5783 0x7d9cf00d 0x7a00e188 0xf2ee8b40
+4ff22250: 0x3af2c527 0x6373f3cf 0xcbeac79f 0x26d3156f 0x2cae1bc7 0x6c0fc7e8 0x6276d100 0x97aede4c
+4ff22270: 0xc25cfef5 0x15491f3d 0x29e6cba2 0x742546f4 0xdb21c47a 0xbcf1c39d 0xf9d95ffa 0xfd551a3c
+
+
+
+ELF file SHA256: 854cf861a
+
+Rebooting...
+ESP-ROM:esp32p4-eco2-20240710
+Build:Jul 10 2024
+rst:0xc (SW_CPU_RESET),boot:0x10f (SPI_FAST_FLASH_BOOT)
+Core0 Saved PC:0x4ff00e58
+Core1 Saved PC:0x4ff02e38
+SPI mode:DIO, clock div:1
+load:0x4ff33ce0,len:0x11f0
+load:0x4ff29ed0,len:0xd34
+load:0x4ff2cbd0,len:0x3398
+entry 0x4ff29ed0
+coludo_bench;meta;suite;2;
+coludo_bench;meta;platform;p4-v1;
+coludo_bench;meta;mcu;esp32p4;
+coludo_bench;meta;commit;5c4002f6e223-dirty;
+coludo_bench;meta;rustc;rustc 1.101.0-nightly (282215592 2026-10-04);
+coludo_bench;meta;target_features;a,c,f,m,zaamo,zalrsc,zca,zcb,zicsr,zmmul;
+coludo_bench;meta;idf;v5.5.5;
+coludo_bench;meta;chip_model;18;
+coludo_bench;meta;chip_revision;v1.3;
+coludo_bench;meta;cores;2;
+coludo_bench;meta;chip_features;0x00000000;
+coludo_bench;meta;cpu_mhz_configured;360;
+coludo_bench;meta;mac;e8:f6:0a:e0:ec:a4;
+coludo_bench;note;stage 1: the hardware probe
+coludo_bench;probe;misa;0x40901125;acfimux
+coludo_bench;probe;mvendorid;0x00000612;
+coludo_bench;probe;marchid;0x80000003;
+coludo_bench;probe;mimpid;0x00000001;
+coludo_bench;note;probe rv_zbs_bset: the reset came from it (trapped)
+Guru Meditation Error: Core  0 panic'ed (Illegal instruction). Exception was unhandled.
+
+Core  0 register dump:
+MEPC    : 0x48021b5c  RA      : 0x4801a4b0  SP      : 0x4ff21e90  GP      : 0x4ff13900  
+TP      : 0x4ff22000  T0      : 0x625f7362  T1      : 0x00000000  T2      : 0x3a746573  
+S0/FP   : 0x00000008  S1      : 0x00000054  A0      : 0x00000003  A1      : 0x00000003  
+A2      : 0x00000000  A3      : 0x00000000  A4      : 0x20800008  A5      : 0x1f000000  
+A6      : 0x00000004  A7      : 0x480a1c9e  S2      : 0x00000007  S3      : 0x50108080  
+S4      : 0x480c662c  S5      : 0x00000050  S6      : 0x480c6428  S7      : 0x00000045  
+S8      : 0x4ff3ba58  S9      : 0x4ff3bc58  S10     : 0x4ff3bc68  S11     : 0x00000001  
+T3      : 0x746f6e3b  T4      : 0x72703b65  T5      : 0x2065626f  T6      : 0x7a5f7672  
+MSTATUS : 0x00011880  MTVEC   : 0x4ff00003  MCAUSE  : 0x00000002  MTVAL   : 0x0ab51533  
+MHARTID : 0x00000000  
+
+Stack memory:
+4ff21e90: 0x4ff21f5b 0x4ff3bd74 0x00000003 0x00000003 0x4ff22698 0x4ff22630 0x4ff3b3ec 0x00000000
+4ff21eb0: 0x4ff22698 0x00000000 0x4ff188f0 0x00000000 0x00000000 0x4ff13d74 0x00000000 0x00000000
+4ff21ed0: 0x4ff3bb38 0x00000001 0x00000001 0x480e6140 0x00000020 0x4ff3bf54 0x00000011 0x4ff21f5b
+4ff21ef0: 0x480c6428 0x00000000 0x00000000 0x00000000 0x00000000 0x40901125 0x4ff3bd20 0x00000033
+4ff21f10: 0x00020067 0x0000000c 0x00000045 0x4ff3bd74 0x00000045 0x4ff18000 0x4ff18d14 0x00000612
+4ff21f30: 0x00000000 0x80000003 0x0000a4ec 0x00000004 0x480c88b4 0x4804e6bc 0x4ff21f08 0x4804e6bc
+4ff21f50: 0x00000001 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+4ff21f70: 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x4ff170c0 0x00000001 0x4801642c
+4ff21f90: 0x00000000 0x4ff170c0 0x00000000 0x480224aa 0x00000000 0x00000000 0x00000000 0x00000000
+4ff21fb0: 0x00000002 0x00000000 0x480d7000 0x480b10e2 0x00000000 0x00000000 0x00000000 0x00000000
+4ff21fd0: 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+4ff21ff0: 0x00000000 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0x00000000 0x4ff19e2c 0x4ff19e2c 0x00000000
+4ff22010: 0x00000000 0x00000000 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xd3bf1e74
+4ff22030: 0xaf196bbb 0xa0de0d4f 0x14e2edf3 0xcbdc1b4d 0x62b99325 0x11bc1571 0xfad8063a 0x59fa2162
+4ff22050: 0x13febd16 0xe96e788f 0xdaf6cc9e 0x1be45dc6 0x568901ca 0xfb38a755 0xa57f3535 0xa2e78ad6
+4ff22070: 0xdb73afcd 0x6bee4e26 0xc7fa940f 0x41319fad 0xf0a94b18 0xa1109886 0x89b1c428 0xcb6e3b7b
+4ff22090: 0xd4f55136 0x6dbc29c9 0x031329dd 0x113e2de2 0x90423cca 0x06af9314 0x8b21dbe9 0x050f8307
+4ff220b0: 0xa7879825 0x33429a60 0x695aa2c8 0x7f6eb04f 0xff46b7d6 0x2a3b5dd1 0x6da7e1f5 0x0f59d7f8
+4ff220d0: 0x255fbdb7 0x8d74e4f4 0x907e8c2c 0xabfa7104 0xf2723a8e 0x74d2911e 0x9295ee6e 0x716aac7c
+4ff220f0: 0x253c5257 0x46d81bae 0x3449f938 0x003e8f3e 0xd391ca29 0x853ee339 0xde2ff5d0 0x1af854f8
+4ff22110: 0x2633720c 0x555fea89 0xec2e0ed5 0x3ab62f4f 0xc091b257 0x2bc17fc7 0x7d9097cc 0x1460b409
+4ff22130: 0x8b8e9870 0x01bbddda 0x4b475e6d 0xacb32d54 0xaa5637d0 0x41b2c86e 0xd41a09ae 0x61e91ee0
+4ff22150: 0x9bf664d0 0x2f435103 0xa275acb3 0x70ca3d04 0xd680d396 0x685b2588 0xbd6b07da 0x8769bbc5
+4ff22170: 0xa9e6db51 0xfa6b2ccb 0x045353cf 0x35dd9393 0xf808a913 0xfba38c1d 0xab18c9d0 0xc6ea1148
+4ff22190: 0x34dfdf51 0x152e116a 0x99dc3ef4 0x189a1d53 0xca266844 0x6e341155 0xa79f8b09 0xba54960e
+4ff221b0: 0x37411f79 0x08a4d63c 0xa84d4cae 0xed499892 0x2b5c69b7 0x76f09d55 0x04f24896 0x8494fa7b
+4ff221d0: 0x077709a5 0x1abe6f2e 0xbe9baea0 0x9941dd1e 0xd610f778 0x1a5404aa 0xb8b7dfb5 0x81b204fe
+4ff221f0: 0x18f8bc82 0xfc130d34 0xabc6dff9 0xc78eac1e 0x1b8e06f9 0x211f0de9 0xb0510ad9 0x1dd5f75d
+4ff22210: 0xd91404fe 0xe8c7f954 0x28514346 0xdf7f4c49 0xaa3ee78b 0x5bac096b 0x89d36d75 0x8dfc1474
+4ff22230: 0xa57284a8 0xf2593adc 0x75e96089 0x2fc643a1 0xc20c5783 0x7d9cf00d 0x7a00e188 0xf2ee8b40
+4ff22250: 0x3af2c527 0x6373f3cf 0xcbeac79f 0x26d3156f 0x2cae1bc7 0x6c0fc7e8 0x6276d100 0x97aede4c
+4ff22270: 0xc25cfef5 0x15491f3d 0x29e6cba2 0x742546f4 0xdb21c47a 0xbcf1c39d 0xf9d95ffa 0xfd551a3c
+
+
+
+ELF file SHA256: 854cf861a
+
+Rebooting...
+ESP-ROM:esp32p4-eco2-20240710
+Build:Jul 10 2024
+rst:0xc (SW_CPU_RESET),boot:0x10f (SPI_FAST_FLASH_BOOT)
+Core0 Saved PC:0x4ff00e58
+Core1 Saved PC:0x4ff02e38
+SPI mode:DIO, clock div:1
+load:0x4ff33ce0,len:0x11f0
+load:0x4ff29ed0,len:0xd34
+load:0x4ff2cbd0,len:0x3398
+entry 0x4ff29ed0
+coludo_bench;meta;suite;2;
+coludo_bench;meta;platform;p4-v1;
+coludo_bench;meta;mcu;esp32p4;
+coludo_bench;meta;commit;5c4002f6e223-dirty;
+coludo_bench;meta;rustc;rustc 1.101.0-nightly (282215592 2026-10-04);
+coludo_bench;meta;target_features;a,c,f,m,zaamo,zalrsc,zca,zcb,zicsr,zmmul;
+coludo_bench;meta;idf;v5.5.5;
+coludo_bench;meta;chip_model;18;
+coludo_bench;meta;chip_revision;v1.3;
+coludo_bench;meta;cores;2;
+coludo_bench;meta;chip_features;0x00000000;
+coludo_bench;meta;cpu_mhz_configured;360;
+coludo_bench;meta;mac;e8:f6:0a:e0:ec:a4;
+coludo_bench;note;stage 1: the hardware probe
+coludo_bench;probe;misa;0x40901125;acfimux
+coludo_bench;probe;mvendorid;0x00000612;
+coludo_bench;probe;marchid;0x80000003;
+coludo_bench;probe;mimpid;0x00000001;
+coludo_bench;note;probe rv_zbc_clmul: the reset came from it (trapped)
+Guru Meditation Error: Core  0 panic'ed (Illegal instruction). Exception was unhandled.
+
+Core  0 register dump:
+MEPC    : 0x48021bbe  RA      : 0x4801a4b0  SP      : 0x4ff21e90  GP      : 0x4ff13900  
+TP      : 0x4ff22000  T0      : 0x635f6362  T1      : 0x00000000  T2      : 0x6c756d6c  
+S0/FP   : 0x00000009  S1      : 0x00000060  A0      : 0x00001234  A1      : 0x00005678  
+A2      : 0x00000000  A3      : 0x00000000  A4      : 0x20800008  A5      : 0x1f000000  
+A6      : 0x00000004  A7      : 0x480a1c9e  S2      : 0x00000008  S3      : 0x50108080  
+S4      : 0x480c6638  S5      : 0x00000050  S6      : 0x480c6428  S7      : 0x00000046  
+S8      : 0x4ff3ba58  S9      : 0x4ff3bc58  S10     : 0x4ff3bc68  S11     : 0x00000001  
+T3      : 0x746f6e3b  T4      : 0x72703b65  T5      : 0x2065626f  T6      : 0x7a5f7672  
+MSTATUS : 0x00011880  MTVEC   : 0x4ff00003  MCAUSE  : 0x00000002  MTVAL   : 0x08b54533  
+MHARTID : 0x00000000  
+
+Stack memory:
+4ff21e90: 0x4ff21f5b 0x4ff3bd74 0x00001234 0x00005678 0x4ff22698 0x4ff22630 0x4ff3b3ec 0x00000000
+4ff21eb0: 0x4ff22698 0x00000000 0x4ff188f0 0x00000000 0x00000000 0x4ff13d74 0x00000000 0x00000000
+4ff21ed0: 0x4ff3bb38 0x00000001 0x00000001 0x480e6140 0x00000020 0x4ff3bf54 0x00000011 0x4ff21f5b
+4ff21ef0: 0x480c6428 0x00000000 0x00000000 0x00000000 0x00000000 0x40901125 0x4ff3bd20 0x00000034
+4ff21f10: 0x00020067 0x0000000c 0x00000046 0x4ff3bd74 0x00000046 0x4ff18000 0x4ff18d14 0x00000612
+4ff21f30: 0x00000000 0x80000003 0x0000a4ec 0x00000004 0x480c88b4 0x4804e6bc 0x4ff21f08 0x4804e6bc
+4ff21f50: 0x00000001 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+4ff21f70: 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x4ff170c0 0x00000001 0x4801642c
+4ff21f90: 0x00000000 0x4ff170c0 0x00000000 0x480224aa 0x00000000 0x00000000 0x00000000 0x00000000
+4ff21fb0: 0x00000002 0x00000000 0x480d7000 0x480b10e2 0x00000000 0x00000000 0x00000000 0x00000000
+4ff21fd0: 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+4ff21ff0: 0x00000000 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0x00000000 0x4ff19e2c 0x4ff19e2c 0x00000000
+4ff22010: 0x00000000 0x00000000 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xd3bf1e74
+4ff22030: 0xaf196bbb 0xa0de0d4f 0x14e2edf3 0xcbdc1b4d 0x62b99325 0x11bc1571 0xfad8063a 0x59fa2162
+4ff22050: 0x13febd16 0xe96e788f 0xdaf6cc9e 0x1be45dc6 0x568901ca 0xfb38a755 0xa57f3535 0xa2e78ad6
+4ff22070: 0xdb73afcd 0x6bee4e26 0xc7fa940f 0x41319fad 0xf0a94b18 0xa1109886 0x89b1c428 0xcb6e3b7b
+4ff22090: 0xd4f55136 0x6dbc29c9 0x031329dd 0x113e2de2 0x90423cca 0x06af9314 0x8b21dbe9 0x050f8307
+4ff220b0: 0xa7879825 0x33429a60 0x695aa2c8 0x7f6eb04f 0xff46b7d6 0x2a3b5dd1 0x6da7e1f5 0x0f59d7f8
+4ff220d0: 0x255fbdb7 0x8d74e4f4 0x907e8c2c 0xabfa7104 0xf2723a8e 0x74d2911e 0x9295ee6e 0x716aac7c
+4ff220f0: 0x253c5257 0x46d81bae 0x3449f938 0x003e8f3e 0xd391ca29 0x853ee339 0xde2ff5d0 0x1af854f8
+4ff22110: 0x2633720c 0x555fea89 0xec2e0ed5 0x3ab62f4f 0xc091b257 0x2bc17fc7 0x7d9097cc 0x1460b409
+4ff22130: 0x8b8e9870 0x01bbddda 0x4b475e6d 0xacb32d54 0xaa5637d0 0x41b2c86e 0xd41a09ae 0x61e91ee0
+4ff22150: 0x9bf664d0 0x2f435103 0xa275acb3 0x70ca3d04 0xd680d396 0x685b2588 0xbd6b07da 0x8769bbc5
+4ff22170: 0xa9e6db51 0xfa6b2ccb 0x045353cf 0x35dd9393 0xf808a913 0xfba38c1d 0xab18c9d0 0xc6ea1148
+4ff22190: 0x34dfdf51 0x152e116a 0x99dc3ef4 0x189a1d53 0xca266844 0x6e341155 0xa79f8b09 0xba54960e
+4ff221b0: 0x37411f79 0x08a4d63c 0xa84d4cae 0xed499892 0x2b5c69b7 0x76f09d55 0x04f24896 0x8494fa7b
+4ff221d0: 0x077709a5 0x1abe6f2e 0xbe9baea0 0x9941dd1e 0xd610f778 0x1a5404aa 0xb8b7dfb5 0x81b204fe
+4ff221f0: 0x18f8bc82 0xfc130d34 0xabc6dff9 0xc78eac1e 0x1b8e06f9 0x211f0de9 0xb0510ad9 0x1dd5f75d
+4ff22210: 0xd91404fe 0xe8c7f954 0x28514346 0xdf7f4c49 0xaa3ee78b 0x5bac096b 0x89d36d75 0x8dfc1474
+4ff22230: 0xa57284a8 0xf2593adc 0x75e96089 0x2fc643a1 0xc20c5783 0x7d9cf00d 0x7a00e188 0xf2ee8b40
+4ff22250: 0x3af2c527 0x6373f3cf 0xcbeac79f 0x26d3156f 0x2cae1bc7 0x6c0fc7e8 0x6276d100 0x97aede4c
+4ff22270: 0xc25cfef5 0x15491f3d 0x29e6cba2 0x742546f4 0xdb21c47a 0xbcf1c39d 0xf9d95ffa 0xfd551a3c
+
+
+
+ELF file SHA256: 854cf861a
+
+Rebooting...
+ESP-ROM:esp32p4-eco2-20240710
+Build:Jul 10 2024
+rst:0xc (SW_CPU_RESET),boot:0x10f (SPI_FAST_FLASH_BOOT)
+Core0 Saved PC:0x4ff00e58
+Core1 Saved PC:0x4ff02e38
+SPI mode:DIO, clock div:1
+load:0x4ff33ce0,len:0x11f0
+load:0x4ff29ed0,len:0xd34
+load:0x4ff2cbd0,len:0x3398
+entry 0x4ff29ed0
+coludo_bench;meta;suite;2;
+coludo_bench;meta;platform;p4-v1;
+coludo_bench;meta;mcu;esp32p4;
+coludo_bench;meta;commit;5c4002f6e223-dirty;
+coludo_bench;meta;rustc;rustc 1.101.0-nightly (282215592 2026-10-04);
+coludo_bench;meta;target_features;a,c,f,m,zaamo,zalrsc,zca,zcb,zicsr,zmmul;
+coludo_bench;meta;idf;v5.5.5;
+coludo_bench;meta;chip_model;18;
+coludo_bench;meta;chip_revision;v1.3;
+coludo_bench;meta;cores;2;
+coludo_bench;meta;chip_features;0x00000000;
+coludo_bench;meta;cpu_mhz_configured;360;
+coludo_bench;meta;mac;e8:f6:0a:e0:ec:a4;
+coludo_bench;note;stage 1: the hardware probe
+coludo_bench;probe;misa;0x40901125;acfimux
+coludo_bench;probe;mvendorid;0x00000612;
+coludo_bench;probe;marchid;0x80000003;
+coludo_bench;probe;mimpid;0x00000001;
+coludo_bench;note;probe rv_zbkb_pack: the reset came from it (trapped)
+Guru Meditation Error: Core  0 panic'ed (Illegal instruction). Exception was unhandled.
+
+Core  0 register dump:
+MEPC    : 0x48021c68  RA      : 0x4801a4b0  SP      : 0x4ff21e90  GP      : 0x4ff13900  
+TP      : 0x4ff22000  T0      : 0x5f626b62  T1      : 0x00000000  T2      : 0x6b636170  
+S0/FP   : 0x0000000a  S1      : 0x0000006c  A0      : 0x0000002a  A1      : 0x00000000  
+A2      : 0x00000000  A3      : 0x00000000  A4      : 0x20800008  A5      : 0x1f000000  
+A6      : 0x00000004  A7      : 0x480a1c9e  S2      : 0x00000009  S3      : 0x50108080  
+S4      : 0x480c6644  S5      : 0x00000050  S6      : 0x480c6428  S7      : 0x00000046  
+S8      : 0x4ff3ba58  S9      : 0x4ff3bc58  S10     : 0x4ff3bc68  S11     : 0x00000001  
+T3      : 0x746f6e3b  T4      : 0x72703b65  T5      : 0x2065626f  T6      : 0x7a5f7672  
+MSTATUS : 0x00011880  MTVEC   : 0x4ff00003  MCAUSE  : 0x00000002  MTVAL   : 0x0eb55533  
+MHARTID : 0x00000000  
+
+Stack memory:
+4ff21e90: 0x4ff21f5b 0x4ff3bd74 0x0000002a 0x00000000 0x4ff22698 0x4ff22630 0x4ff3b3ec 0x00000000
+4ff21eb0: 0x4ff22698 0x00000000 0x4ff188f0 0x00000000 0x00000000 0x4ff13d74 0x00000000 0x00000000
+4ff21ed0: 0x4ff3bb38 0x00000001 0x00000001 0x480e6140 0x00000020 0x4ff3bf54 0x00000011 0x4ff21f5b
+4ff21ef0: 0x480c6428 0x00000000 0x00000000 0x00000000 0x00000000 0x40901125 0x4ff3bd20 0x00000034
+4ff21f10: 0x00020067 0x0000000c 0x00000046 0x4ff3bd74 0x00000046 0x4ff18000 0x4ff18d14 0x00000612
+4ff21f30: 0x00000000 0x80000003 0x0000a4ec 0x00000004 0x480c88b4 0x4804e6bc 0x4ff21f08 0x4804e6bc
+4ff21f50: 0x00000001 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+4ff21f70: 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x4ff170c0 0x00000001 0x4801642c
+4ff21f90: 0x00000000 0x4ff170c0 0x00000000 0x480224aa 0x00000000 0x00000000 0x00000000 0x00000000
+4ff21fb0: 0x00000002 0x00000000 0x480d7000 0x480b10e2 0x00000000 0x00000000 0x00000000 0x00000000
+4ff21fd0: 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+4ff21ff0: 0x00000000 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0x00000000 0x4ff19e2c 0x4ff19e2c 0x00000000
+4ff22010: 0x00000000 0x00000000 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xa5a5a5a5 0xd3bf1e74
+4ff22030: 0xaf196bbb 0xa0de0d4f 0x14e2edf3 0xcbdc1b4d 0x62b99325 0x11bc1571 0xfad8063a 0x59fa2162
+4ff22050: 0x13febd16 0xe96e788f 0xdaf6cc9e 0x1be45dc6 0x568901ca 0xfb38a755 0xa57f3535 0xa2e78ad6
+4ff22070: 0xdb73afcd 0x6bee4e26 0xc7fa940f 0x41319fad 0xf0a94b18 0xa1109886 0x89b1c428 0xcb6e3b7b
+4ff22090: 0xd4f55136 0x6dbc29c9 0x031329dd 0x113e2de2 0x90423cca 0x06af9314 0x8b21dbe9 0x050f8307
+4ff220b0: 0xa7879825 0x33429a60 0x695aa2c8 0x7f6eb04f 0xff46b7d6 0x2a3b5dd1 0x6da7e1f5 0x0f59d7f8
+4ff220d0: 0x255fbdb7 0x8d74e4f4 0x907e8c2c 0xabfa7104 0xf2723a8e 0x74d2911e 0x9295ee6e 0x716aac7c
+4ff220f0: 0x253c5257 0x46d81bae 0x3449f938 0x003e8f3e 0xd391ca29 0x853ee339 0xde2ff5d0 0x1af854f8
+4ff22110: 0x2633720c 0x555fea89 0xec2e0ed5 0x3ab62f4f 0xc091b257 0x2bc17fc7 0x7d9097cc 0x1460b409
+4ff22130: 0x8b8e9870 0x01bbddda 0x4b475e6d 0xacb32d54 0xaa5637d0 0x41b2c86e 0xd41a09ae 0x61e91ee0
+4ff22150: 0x9bf664d0 0x2f435103 0xa275acb3 0x70ca3d04 0xd680d396 0x685b2588 0xbd6b07da 0x8769bbc5
+4ff22170: 0xa9e6db51 0xfa6b2ccb 0x045353cf 0x35dd9393 0xf808a913 0xfba38c1d 0xab18c9d0 0xc6ea1148
+4ff22190: 0x34dfdf51 0x152e116a 0x99dc3ef4 0x189a1d53 0xca266844 0x6e341155 0xa79f8b09 0xba54960e
+4ff221b0: 0x37411f79 0x08a4d63c 0xa84d4cae 0xed499892 0x2b5c69b7 0x76f09d55 0x04f24896 0x8494fa7b
+4ff221d0: 0x077709a5 0x1abe6f2e 0xbe9baea0 0x9941dd1e 0xd610f778 0x1a5404aa 0xb8b7dfb5 0x81b204fe
+4ff221f0: 0x18f8bc82 0xfc130d34 0xabc6dff9 0xc78eac1e 0x1b8e06f9 0x211f0de9 0xb0510ad9 0x1dd5f75d
+4ff22210: 0xd91404fe 0xe8c7f954 0x28514346 0xdf7f4c49 0xaa3ee78b 0x5bac096b 0x89d36d75 0x8dfc1474
+4ff22230: 0xa57284a8 0xf2593adc 0x75e96089 0x2fc643a1 0xc20c5783 0x7d9cf00d 0x7a00e188 0xf2ee8b40
+4ff22250: 0x3af2c527 0x6373f3cf 0xcbeac79f 0x26d3156f 0x2cae1bc7 0x6c0fc7e8 0x6276d100 0x97aede4c
+4ff22270: 0xc25cfef5 0x15491f3d 0x29e6cba2 0x742546f4 0xdb21c47a 0xbcf1c39d 0xf9d95ffa 0xfd551a3c
+
+
+
+ELF file SHA256: 854cf861a
+
+Rebooting...
+ESP-ROM:esp32p4-eco2-20240710
+Build:Jul 10 2024
+rst:0xc (SW_CPU_RESET),boot:0x10f (SPI_FAST_FLASH_BOOT)
+Core0 Saved PC:0x4ff00e58
+Core1 Saved PC:0x4ff02e38
+SPI mode:DIO, clock div:1
+load:0x4ff33ce0,len:0x11f0
+load:0x4ff29ed0,len:0xd34
+load:0x4ff2cbd0,len:0x3398
+entry 0x4ff29ed0
+coludo_bench;meta;suite;2;
+coludo_bench;meta;platform;p4-v1;
+coludo_bench;meta;mcu;esp32p4;
+coludo_bench;meta;commit;5c4002f6e223-dirty;
+coludo_bench;meta;rustc;rustc 1.101.0-nightly (282215592 2026-10-04);
+coludo_bench;meta;target_features;a,c,f,m,zaamo,zalrsc,zca,zcb,zicsr,zmmul;
+coludo_bench;meta;idf;v5.5.5;
+coludo_bench;meta;chip_model;18;
+coludo_bench;meta;chip_revision;v1.3;
+coludo_bench;meta;cores;2;
+coludo_bench;meta;chip_features;0x00000000;
+coludo_bench;meta;cpu_mhz_configured;360;
+coludo_bench;meta;mac;e8:f6:0a:e0:ec:a4;
+coludo_bench;note;stage 1: the hardware probe
+coludo_bench;probe;misa;0x40901125;acfimux
+coludo_bench;probe;mvendorid;0x00000612;
+coludo_bench;probe;marchid;0x80000003;
+coludo_bench;probe;mimpid;0x00000001;
+coludo_bench;note;probe rv_zicond_czero_eqz: the reset came from it (trapped)
+coludo_bench;probe;rv_m_mul;pass;supported
+coludo_bench;probe;rv_a_amoadd_w;pass;supported
+coludo_bench;probe;rv_f_fadd_s;pass;supported
+coludo_bench;probe;rv_d_fadd_d;fail;trapped
+coludo_bench;probe;rv_zba_sh1add;fail;trapped
+coludo_bench;probe;rv_zbb_cpop;fail;trapped
+coludo_bench;probe;rv_zbs_bset;fail;trapped
+coludo_bench;probe;rv_zbc_clmul;fail;trapped
+coludo_bench;probe;rv_zbkb_pack;fail;trapped
+coludo_bench;probe;rv_zicond_czero_eqz;fail;trapped
+coludo_bench;probe;rv_zcb_c_zext_b;pass;supported
+coludo_bench;probe;rv_zcmp_push_pop;pass;supported
+coludo_bench;probe;internal_ram;612;KB heap
+coludo_bench;probe;dma_ram;572;KB heap
+coludo_bench;probe;psram;pass;32 MB
+coludo_bench;probe;flash_id;0xc84019;JEDEC
+coludo_bench;probe;flash;pass;32 MB physical, 32 MB in the image
+coludo_bench;probe;flash_4byte_address;pass;a read at 16 MB + 64 KB
+coludo_bench;probe;temperature_sensor;pass;on-die
+coludo_bench;probe;cycle_counter;pass;360.0 MHz
+coludo_bench;meta;cpu_clock_measured;360.000;MHz
+coludo_bench;note;stage 2: the performance
+coludo_bench;thermal;die_start;36.300;C
+coludo_bench;cpu;i32_add_xor_shift;339.756;MOPS
+coludo_bench;cpu;i32_mul_add;339.763;MOPS
+coludo_bench;cpu;i32_div;50.252;ns
+coludo_bench;cpu;i64_mul;58.674;ns
+coludo_bench;cpu;i64_div;134.065;ns
+coludo_bench;cpu;f32_add;22.318;ns
+coludo_bench;cpu;f32_mul;22.362;ns
+coludo_bench;cpu;f32_div;83.719;ns
+coludo_bench;cpu;f32_mul_add;330.933;MFLOPS
+coludo_bench;cpu;f32_sqrt_libm;212.231;ns
+coludo_bench;cpu;f32_sin_libm;3338.378;ns
+coludo_bench;cpu;f32_atan2_libm;307.145;ns
+coludo_bench;cpu;f32_sqrt_native;80.945;ns
+coludo_bench;cpu;f32_sin_native;212.274;ns
+coludo_bench;cpu;f32_atan2_native;503.149;ns
+coludo_bench;cpu;f32_fma_native;615.475;MFLOPS
+coludo_bench;cpu;f64_add;229.169;ns
+coludo_bench;cpu;f64_mul;231.904;ns
+coludo_bench;cpu;f64_div;804.021;ns
+coludo_bench;cpu;f64_sqrt_libm;469.416;ns
+coludo_bench;cpu;f64_sin_libm;4150.221;ns
+coludo_bench;cpu;f64_sin_native;3778.433;ns
+coludo_bench;cpu;crc32_16k;32.541;MB/s
+coludo_bench;memory;internal_heap_total;612.354;KB
+coludo_bench;memory;internal_heap_free;526.647;KB
+coludo_bench;memory;internal_offered;256.000;KB
+coludo_bench;memory;internal_read_4k;626.828;MB/s
+coludo_bench;memory;internal_write_4k;1128.088;MB/s
+coludo_bench;memory;internal_copy_4k;546.370;MB/s
+coludo_bench;memory;internal_read_64k;632.497;MB/s
+coludo_bench;memory;internal_write_64k;1138.802;MB/s
+coludo_bench;memory;internal_copy_64k;370.276;MB/s
+coludo_bench;memory;internal_latency_16k;5.818;ns
+coludo_bench;memory;internal_latency_256k;30.855;ns
+coludo_bench;memory;psram_offered;30720.000;KB
+coludo_bench;memory;psram_read_4k;626.838;MB/s
+coludo_bench;memory;psram_write_4k;1128.275;MB/s
+coludo_bench;memory;psram_copy_4k;547.270;MB/s
+coludo_bench;memory;psram_read_64k;632.500;MB/s
+coludo_bench;memory;psram_write_64k;1138.794;MB/s
+coludo_bench;memory;psram_copy_64k;368.436;MB/s
+coludo_bench;memory;psram_read_512k;117.773;MB/s
+coludo_bench;memory;psram_write_512k;87.672;MB/s
+coludo_bench;memory;psram_copy_512k;57.056;MB/s
+coludo_bench;memory;psram_read_4m;117.773;MB/s
+coludo_bench;memory;psram_write_4m;87.622;MB/s
+coludo_bench;memory;psram_copy_4m;57.054;MB/s
+coludo_bench;memory;psram_read_16m;117.762;MB/s
+coludo_bench;memory;psram_write_16m;87.608;MB/s
+coludo_bench;memory;psram_latency_16k;5.818;ns
+coludo_bench;memory;psram_latency_256k;458.320;ns
+coludo_bench;memory;psram_latency_4m;457.597;ns
+coludo_bench;memory;psram_latency_16m;457.538;ns
+coludo_bench;codec;row_13_cells;14846.338;ns
+coludo_bench;codec;wrap_row;3654.613;ns
+coludo_bench;codec;classify_wrapped_row;5133.918;ns
+coludo_bench;codec;chunk_200b;6952.624;ns
+coludo_bench;codec;chunk_200b_decode;6376.278;ns
+coludo_bench;codec;block_header_encode;2279.684;ns
+coludo_bench;codec;block_header_decode;3584.623;ns
+coludo_bench;codec;cc_build_reply;76734.176;ns
+coludo_bench;codec;cc_parse_command;53420.642;ns
+coludo_bench;flight;boot_config_parse;5727.796;us
+coludo_bench;meta;flight_config;launches/20261205/TMS-8/tms8.config;
+coludo_bench;meta;flight_config_id;9d2a68f3a34c;
+coludo_bench;flight;boot_topology;969.499;us
+coludo_bench;flight;databoard_push;108.838;ns
+coludo_bench;flight;databoard_read_2_sources;214.904;ns
+coludo_bench;flight;pid_step;195.704;ns
+coludo_bench;flight;mixer_mix;458.158;ns
+coludo_bench;flight;attitude_step;9423.608;ns
+coludo_bench;flight;sim_link_encode;3987.596;ns
+coludo_bench;flight;sim_link_decode;4601.849;ns
+coludo_bench;flight;boot_control_core;1837.563;us
+coludo_bench;flight;tick_setting_frame_p50;32.075;us
+coludo_bench;flight;tick_setting_frame_p99;46.589;us
+coludo_bench;flight;tick_setting_frame_p999;48.711;us
+coludo_bench;flight;tick_setting_frame_max;119.608;us
+coludo_bench;flight;tick_setting_frame_mean;33.540;us
+coludo_bench;flight;tick_setting_between_p50;13.550;us
+coludo_bench;flight;tick_setting_between_p99;22.556;us
+coludo_bench;flight;tick_setting_between_p999;30.872;us
+coludo_bench;flight;tick_setting_between_max;30.928;us
+coludo_bench;flight;tick_setting_between_mean;15.398;us
+coludo_bench;flight;tick_setting_actuated;0.000;ticks
+coludo_bench;flight;tick_boosting_frame_p50;37.978;us
+coludo_bench;flight;tick_boosting_frame_p99;46.447;us
+coludo_bench;flight;tick_boosting_frame_p999;47.664;us
+coludo_bench;flight;tick_boosting_frame_max;47.892;us
+coludo_bench;flight;tick_boosting_frame_mean;38.661;us
+coludo_bench;flight;tick_boosting_between_p50;18.178;us
+coludo_bench;flight;tick_boosting_between_p99;26.472;us
+coludo_bench;flight;tick_boosting_between_p999;27.736;us
+coludo_bench;flight;tick_boosting_between_max;33.300;us
+coludo_bench;flight;tick_boosting_between_mean;18.920;us
+coludo_bench;flight;tick_boosting_actuated;300.000;ticks
+coludo_bench;flight;tick_gliding_frame_p50;33.325;us
+coludo_bench;flight;tick_gliding_frame_p99;63.158;us
+coludo_bench;flight;tick_gliding_frame_p999;68.964;us
+coludo_bench;flight;tick_gliding_frame_max;79.158;us
+coludo_bench;flight;tick_gliding_frame_mean;37.961;us
+coludo_bench;flight;tick_gliding_between_p50;10.261;us
+coludo_bench;flight;tick_gliding_between_p99;19.217;us
+coludo_bench;flight;tick_gliding_between_p999;21.944;us
+coludo_bench;flight;tick_gliding_between_max;25.872;us
+coludo_bench;flight;tick_gliding_between_mean;11.170;us
+coludo_bench;flight;tick_gliding_actuated;2000.000;ticks
+coludo_bench;flight;tick_landing_frame_p50;33.197;us
+coludo_bench;flight;tick_landing_frame_p99;62.147;us
+coludo_bench;flight;tick_landing_frame_p999;62.731;us
+coludo_bench;flight;tick_landing_frame_max;69.058;us
+coludo_bench;flight;tick_landing_frame_mean;37.960;us
+coludo_bench;flight;tick_landing_between_p50;10.183;us
+coludo_bench;flight;tick_landing_between_p99;19.272;us
+coludo_bench;flight;tick_landing_between_p999;19.350;us
+coludo_bench;flight;tick_landing_between_max;28.228;us
+coludo_bench;flight;tick_landing_between_mean;11.147;us
+coludo_bench;flight;tick_landing_actuated;500.000;ticks
+coludo_bench;flight;tick_done_frame_p50;6.767;us
+coludo_bench;flight;tick_done_frame_p99;14.289;us
+coludo_bench;flight;tick_done_frame_p999;14.875;us
+coludo_bench;flight;tick_done_frame_max;16.294;us
+coludo_bench;flight;tick_done_frame_mean;7.911;us
+coludo_bench;flight;tick_done_between_p50;6.714;us
+coludo_bench;flight;tick_done_between_p99;9.161;us
+coludo_bench;flight;tick_done_between_p999;12.697;us
+coludo_bench;flight;tick_done_between_max;15.450;us
+coludo_bench;flight;tick_done_between_mean;7.234;us
+coludo_bench;flight;tick_done_actuated;1.000;ticks
+coludo_bench;flight;hitl_publish_p50;6.256;us
+coludo_bench;flight;hitl_publish_p99;6.639;us
+coludo_bench;flight;hitl_publish_p999;14.503;us
+coludo_bench;flight;hitl_publish_max;14.769;us
+coludo_bench;flight;hitl_publish_mean;6.243;us
+coludo_bench;storage;scratch;ota_1;0x420000 + 0x400000
+coludo_bench;storage;flash_erase_64k_p50;112501.000;us
+coludo_bench;storage;flash_erase_64k_p99;119379.000;us
+coludo_bench;storage;flash_erase_64k_p999;119379.000;us
+coludo_bench;storage;flash_erase_64k_max;119797.000;us
+coludo_bench;storage;flash_erase_64k_mean;112433.062;us
+coludo_bench;storage;flash_erase_4k_p50;27464.000;us
+coludo_bench;storage;flash_erase_4k_p99;28299.000;us
+coludo_bench;storage;flash_erase_4k_p999;28299.000;us
+coludo_bench;storage;flash_erase_4k_max;29463.000;us
+coludo_bench;storage;flash_erase_4k_mean;27629.062;us
+coludo_bench;storage;flash_erase_4k_blank_p50;20809.000;us
+coludo_bench;storage;flash_erase_4k_blank_p99;21160.000;us
+coludo_bench;storage;flash_erase_4k_blank_p999;21160.000;us
+coludo_bench;storage;flash_erase_4k_blank_max;21545.000;us
+coludo_bench;storage;flash_erase_4k_blank_mean;20541.062;us
+coludo_bench;storage;flash_program_256_p50;548.000;us
+coludo_bench;storage;flash_program_256_p99;1120.000;us
+coludo_bench;storage;flash_program_256_p999;1176.000;us
+coludo_bench;storage;flash_program_256_max;1221.000;us
+coludo_bench;storage;flash_program_256_mean;563.234;us
+coludo_bench;storage;flash_program_rate;0.510;MB/s
+coludo_bench;storage;flash_append_frame_p50;369.000;us
+coludo_bench;storage;flash_append_frame_p99;1136.000;us
+coludo_bench;storage;flash_append_frame_p999;1463.000;us
+coludo_bench;storage;flash_append_frame_max;1487.000;us
+coludo_bench;storage;flash_append_frame_mean;364.890;us
+coludo_bench;storage;flash_frames_intact;1.000;bool
+coludo_bench;storage;flash_read_4k;11.379;MB/s
+coludo_bench;storage;flash_read_64k;11.734;MB/s
+coludo_bench;storage;flash_call_failures;0.000;calls
+coludo_bench;timing;gptimer_1khz_lateness_p50;0.242;us
+coludo_bench;timing;gptimer_1khz_lateness_p99;0.478;us
+coludo_bench;timing;gptimer_1khz_lateness_p999;0.483;us
+coludo_bench;timing;gptimer_1khz_lateness_max;0.483;us
+coludo_bench;timing;gptimer_1khz_lateness_mean;0.241;us
+coludo_bench;timing;gptimer_isr_to_task_p50;4.975;us
+coludo_bench;timing;gptimer_isr_to_task_p99;5.031;us
+coludo_bench;timing;gptimer_isr_to_task_p999;5.031;us
+coludo_bench;timing;gptimer_isr_to_task_max;5.481;us
+coludo_bench;timing;gptimer_isr_to_task_mean;4.986;us
+coludo_bench;timing;gptimer_1khz_missed;0.000;wakes
+coludo_bench;timing;control_100hz_wake_p50;5.331;us
+coludo_bench;timing;control_100hz_wake_p99;5.475;us
+coludo_bench;timing;control_100hz_wake_p999;5.475;us
+coludo_bench;timing;control_100hz_wake_max;5.492;us
+coludo_bench;timing;control_100hz_wake_mean;5.254;us
+coludo_bench;timing;control_100hz_frame_work_p50;42.697;us
+coludo_bench;timing;control_100hz_frame_work_p99;71.381;us
+coludo_bench;timing;control_100hz_frame_work_p999;71.692;us
+coludo_bench;timing;control_100hz_frame_work_max;200.208;us
+coludo_bench;timing;control_100hz_frame_work_mean;47.278;us
+coludo_bench;timing;control_100hz_frame_total_p50;47.828;us
+coludo_bench;timing;control_100hz_frame_total_p99;76.578;us
+coludo_bench;timing;control_100hz_frame_total_p999;76.822;us
+coludo_bench;timing;control_100hz_frame_total_max;205.680;us
+coludo_bench;timing;control_100hz_frame_total_mean;52.409;us
+coludo_bench;timing;control_100hz_between_work_p50;13.339;us
+coludo_bench;timing;control_100hz_between_work_p99;22.278;us
+coludo_bench;timing;control_100hz_between_work_p999;22.439;us
+coludo_bench;timing;control_100hz_between_work_max;28.500;us
+coludo_bench;timing;control_100hz_between_work_mean;14.296;us
+coludo_bench;timing;control_100hz_between_total_p50;18.747;us
+coludo_bench;timing;control_100hz_between_total_p99;27.631;us
+coludo_bench;timing;control_100hz_between_total_p999;27.792;us
+coludo_bench;timing;control_100hz_between_total_max;33.969;us
+coludo_bench;timing;control_100hz_between_total_mean;19.672;us
+coludo_bench;timing;control_100hz_missed;0.000;wakes
+coludo_bench;timing;control_400hz_wake_p50;5.353;us
+coludo_bench;timing;control_400hz_wake_p99;5.503;us
+coludo_bench;timing;control_400hz_wake_p999;5.519;us
+coludo_bench;timing;control_400hz_wake_max;5.525;us
+coludo_bench;timing;control_400hz_wake_mean;5.303;us
+coludo_bench;timing;control_400hz_frame_work_p50;42.747;us
+coludo_bench;timing;control_400hz_frame_work_p99;71.358;us
+coludo_bench;timing;control_400hz_frame_work_p999;71.764;us
+coludo_bench;timing;control_400hz_frame_work_max;101.881;us
+coludo_bench;timing;control_400hz_frame_work_mean;47.123;us
+coludo_bench;timing;control_400hz_frame_total_p50;47.961;us
+coludo_bench;timing;control_400hz_frame_total_p99;76.478;us
+coludo_bench;timing;control_400hz_frame_total_p999;76.889;us
+coludo_bench;timing;control_400hz_frame_total_max;107.367;us
+coludo_bench;timing;control_400hz_frame_total_mean;52.311;us
+coludo_bench;timing;control_400hz_between_work_p50;13.306;us
+coludo_bench;timing;control_400hz_between_work_p99;22.322;us
+coludo_bench;timing;control_400hz_between_work_p999;22.561;us
+coludo_bench;timing;control_400hz_between_work_max;22.767;us
+coludo_bench;timing;control_400hz_between_work_mean;14.228;us
+coludo_bench;timing;control_400hz_between_total_p50;18.742;us
+coludo_bench;timing;control_400hz_between_total_p99;27.747;us
+coludo_bench;timing;control_400hz_between_total_p999;27.947;us
+coludo_bench;timing;control_400hz_between_total_max;28.264;us
+coludo_bench;timing;control_400hz_between_total_mean;19.646;us
+coludo_bench;timing;control_400hz_missed;0.000;wakes
+coludo_bench;timing;notify_round_trip_same_core_p50;16.619;us
+coludo_bench;timing;notify_round_trip_same_core_p99;22.108;us
+coludo_bench;timing;notify_round_trip_same_core_p999;22.319;us
+coludo_bench;timing;notify_round_trip_same_core_max;144.842;us
+coludo_bench;timing;notify_round_trip_same_core_mean;16.754;us
+coludo_bench;timing;notify_round_trip_cross_core_p50;17.547;us
+coludo_bench;timing;notify_round_trip_cross_core_p99;21.481;us
+coludo_bench;timing;notify_round_trip_cross_core_p999;23.103;us
+coludo_bench;timing;notify_round_trip_cross_core_max;24.964;us
+coludo_bench;timing;notify_round_trip_cross_core_mean;17.567;us
+coludo_bench;timing;thread_yield;5550.655;ns
+coludo_bench;timing;atomic_fetch_add;30.727;ns
+coludo_bench;timing;mutex_lock_unlock;4156.395;ns
+coludo_bench;timing;esp_timer_read;756.760;ns
+coludo_bench;timing;cycle_read;22.347;ns
+coludo_bench;thermal;die_end;36.300;C
+coludo_bench;memory;internal_heap_free_end;377.690;KB
+coludo_bench;memory;internal_heap_lowest;227.113;KB
+coludo_bench;note;done: the dump repeats every 30 s
+coludo_bench;begin;285
+coludo_bench;meta;suite;2;
+coludo_bench;meta;platform;p4-v1;
+coludo_bench;meta;mcu;esp32p4;
+coludo_bench;meta;commit;5c4002f6e223-dirty;
+coludo_bench;meta;rustc;rustc 1.101.0-nightly (282215592 2026-10-04);
+coludo_bench;meta;target_features;a,c,f,m,zaamo,zalrsc,zca,zcb,zicsr,zmmul;
+coludo_bench;meta;idf;v5.5.5;
+coludo_bench;meta;chip_model;18;
+coludo_bench;meta;chip_revision;v1.3;
+coludo_bench;meta;cores;2;
+coludo_bench;meta;chip_features;0x00000000;
+coludo_bench;meta;cpu_mhz_configured;360;
+coludo_bench;meta;mac;e8:f6:0a:e0:ec:a4;
+coludo_bench;probe;misa;0x40901125;acfimux
+coludo_bench;probe;mvendorid;0x00000612;
+coludo_bench;probe;marchid;0x80000003;
+coludo_bench;probe;mimpid;0x00000001;
+coludo_bench;probe;rv_m_mul;pass;supported
+coludo_bench;probe;rv_a_amoadd_w;pass;supported
+coludo_bench;probe;rv_f_fadd_s;pass;supported
+coludo_bench;probe;rv_d_fadd_d;fail;trapped
+coludo_bench;probe;rv_zba_sh1add;fail;trapped
+coludo_bench;probe;rv_zbb_cpop;fail;trapped
+coludo_bench;probe;rv_zbs_bset;fail;trapped
+coludo_bench;probe;rv_zbc_clmul;fail;trapped
+coludo_bench;probe;rv_zbkb_pack;fail;trapped
+coludo_bench;probe;rv_zicond_czero_eqz;fail;trapped
+coludo_bench;probe;rv_zcb_c_zext_b;pass;supported
+coludo_bench;probe;rv_zcmp_push_pop;pass;supported
+coludo_bench;probe;internal_ram;612;KB heap
+coludo_bench;probe;dma_ram;572;KB heap
+coludo_bench;probe;psram;pass;32 MB
+coludo_bench;probe;flash_id;0xc84019;JEDEC
+coludo_bench;probe;flash;pass;32 MB physical, 32 MB in the image
+coludo_bench;probe;flash_4byte_address;pass;a read at 16 MB + 64 KB
+coludo_bench;probe;temperature_sensor;pass;on-die
+coludo_bench;probe;cycle_counter;pass;360.0 MHz
+coludo_bench;meta;cpu_clock_measured;360.000;MHz
+coludo_bench;thermal;die_start;36.300;C
+coludo_bench;cpu;i32_add_xor_shift;339.756;MOPS
+coludo_bench;cpu;i32_mul_add;339.763;MOPS
+coludo_bench;cpu;i32_div;50.252;ns
+coludo_bench;cpu;i64_mul;58.674;ns
+coludo_bench;cpu;i64_div;134.065;ns
+coludo_bench;cpu;f32_add;22.318;ns
+coludo_bench;cpu;f32_mul;22.362;ns
+coludo_bench;cpu;f32_div;83.719;ns
+coludo_bench;cpu;f32_mul_add;330.933;MFLOPS
+coludo_bench;cpu;f32_sqrt_libm;212.231;ns
+coludo_bench;cpu;f32_sin_libm;3338.378;ns
+coludo_bench;cpu;f32_atan2_libm;307.145;ns
+coludo_bench;cpu;f32_sqrt_native;80.945;ns
+coludo_bench;cpu;f32_sin_native;212.274;ns
+coludo_bench;cpu;f32_atan2_native;503.149;ns
+coludo_bench;cpu;f32_fma_native;615.475;MFLOPS
+coludo_bench;cpu;f64_add;229.169;ns
+coludo_bench;cpu;f64_mul;231.904;ns
+coludo_bench;cpu;f64_div;804.021;ns
+coludo_bench;cpu;f64_sqrt_libm;469.416;ns
+coludo_bench;cpu;f64_sin_libm;4150.221;ns
+coludo_bench;cpu;f64_sin_native;3778.433;ns
+coludo_bench;cpu;crc32_16k;32.541;MB/s
+coludo_bench;memory;internal_heap_total;612.354;KB
+coludo_bench;memory;internal_heap_free;526.647;KB
+coludo_bench;memory;internal_offered;256.000;KB
+coludo_bench;memory;internal_read_4k;626.828;MB/s
+coludo_bench;memory;internal_write_4k;1128.088;MB/s
+coludo_bench;memory;internal_copy_4k;546.370;MB/s
+coludo_bench;memory;internal_read_64k;632.497;MB/s
+coludo_bench;memory;internal_write_64k;1138.802;MB/s
+coludo_bench;memory;internal_copy_64k;370.276;MB/s
+coludo_bench;memory;internal_latency_16k;5.818;ns
+coludo_bench;memory;internal_latency_256k;30.855;ns
+coludo_bench;memory;psram_offered;30720.000;KB
+coludo_bench;memory;psram_read_4k;626.838;MB/s
+coludo_bench;memory;psram_write_4k;1128.275;MB/s
+coludo_bench;memory;psram_copy_4k;547.270;MB/s
+coludo_bench;memory;psram_read_64k;632.500;MB/s
+coludo_bench;memory;psram_write_64k;1138.794;MB/s
+coludo_bench;memory;psram_copy_64k;368.436;MB/s
+coludo_bench;memory;psram_read_512k;117.773;MB/s
+coludo_bench;memory;psram_write_512k;87.672;MB/s
+coludo_bench;memory;psram_copy_512k;57.056;MB/s
+coludo_bench;memory;psram_read_4m;117.773;MB/s
+coludo_bench;memory;psram_write_4m;87.622;MB/s
+coludo_bench;memory;psram_copy_4m;57.054;MB/s
+coludo_bench;memory;psram_read_16m;117.762;MB/s
+coludo_bench;memory;psram_write_16m;87.608;MB/s
+coludo_bench;memory;psram_latency_16k;5.818;ns
+coludo_bench;memory;psram_latency_256k;458.320;ns
+coludo_bench;memory;psram_latency_4m;457.597;ns
+coludo_bench;memory;psram_latency_16m;457.538;ns
+coludo_bench;codec;row_13_cells;14846.338;ns
+coludo_bench;codec;wrap_row;3654.613;ns
+coludo_bench;codec;classify_wrapped_row;5133.918;ns
+coludo_bench;codec;chunk_200b;6952.624;ns
+coludo_bench;codec;chunk_200b_decode;6376.278;ns
+coludo_bench;codec;block_header_encode;2279.684;ns
+coludo_bench;codec;block_header_decode;3584.623;ns
+coludo_bench;codec;cc_build_reply;76734.176;ns
+coludo_bench;codec;cc_parse_command;53420.642;ns
+coludo_bench;flight;boot_config_parse;5727.796;us
+coludo_bench;meta;flight_config;launches/20261205/TMS-8/tms8.config;
+coludo_bench;meta;flight_config_id;9d2a68f3a34c;
+coludo_bench;flight;boot_topology;969.499;us
+coludo_bench;flight;databoard_push;108.838;ns
+coludo_bench;flight;databoard_read_2_sources;214.904;ns
+coludo_bench;flight;pid_step;195.704;ns
+coludo_bench;flight;mixer_mix;458.158;ns
+coludo_bench;flight;attitude_step;9423.608;ns
+coludo_bench;flight;sim_link_encode;3987.596;ns
+coludo_bench;flight;sim_link_decode;4601.849;ns
+coludo_bench;flight;boot_control_core;1837.563;us
+coludo_bench;flight;tick_setting_frame_p50;32.075;us
+coludo_bench;flight;tick_setting_frame_p99;46.589;us
+coludo_bench;flight;tick_setting_frame_p999;48.711;us
+coludo_bench;flight;tick_setting_frame_max;119.608;us
+coludo_bench;flight;tick_setting_frame_mean;33.540;us
+coludo_bench;flight;tick_setting_between_p50;13.550;us
+coludo_bench;flight;tick_setting_between_p99;22.556;us
+coludo_bench;flight;tick_setting_between_p999;30.872;us
+coludo_bench;flight;tick_setting_between_max;30.928;us
+coludo_bench;flight;tick_setting_between_mean;15.398;us
+coludo_bench;flight;tick_setting_actuated;0.000;ticks
+coludo_bench;flight;tick_boosting_frame_p50;37.978;us
+coludo_bench;flight;tick_boosting_frame_p99;46.447;us
+coludo_bench;flight;tick_boosting_frame_p999;47.664;us
+coludo_bench;flight;tick_boosting_frame_max;47.892;us
+coludo_bench;flight;tick_boosting_frame_mean;38.661;us
+coludo_bench;flight;tick_boosting_between_p50;18.178;us
+coludo_bench;flight;tick_boosting_between_p99;26.472;us
+coludo_bench;flight;tick_boosting_between_p999;27.736;us
+coludo_bench;flight;tick_boosting_between_max;33.300;us
+coludo_bench;flight;tick_boosting_between_mean;18.920;us
+coludo_bench;flight;tick_boosting_actuated;300.000;ticks
+coludo_bench;flight;tick_gliding_frame_p50;33.325;us
+coludo_bench;flight;tick_gliding_frame_p99;63.158;us
+coludo_bench;flight;tick_gliding_frame_p999;68.964;us
+coludo_bench;flight;tick_gliding_frame_max;79.158;us
+coludo_bench;flight;tick_gliding_frame_mean;37.961;us
+coludo_bench;flight;tick_gliding_between_p50;10.261;us
+coludo_bench;flight;tick_gliding_between_p99;19.217;us
+coludo_bench;flight;tick_gliding_between_p999;21.944;us
+coludo_bench;flight;tick_gliding_between_max;25.872;us
+coludo_bench;flight;tick_gliding_between_mean;11.170;us
+coludo_bench;flight;tick_gliding_actuated;2000.000;ticks
+coludo_bench;flight;tick_landing_frame_p50;33.197;us
+coludo_bench;flight;tick_landing_frame_p99;62.147;us
+coludo_bench;flight;tick_landing_frame_p999;62.731;us
+coludo_bench;flight;tick_landing_frame_max;69.058;us
+coludo_bench;flight;tick_landing_frame_mean;37.960;us
+coludo_bench;flight;tick_landing_between_p50;10.183;us
+coludo_bench;flight;tick_landing_between_p99;19.272;us
+coludo_bench;flight;tick_landing_between_p999;19.350;us
+coludo_bench;flight;tick_landing_between_max;28.228;us
+coludo_bench;flight;tick_landing_between_mean;11.147;us
+coludo_bench;flight;tick_landing_actuated;500.000;ticks
+coludo_bench;flight;tick_done_frame_p50;6.767;us
+coludo_bench;flight;tick_done_frame_p99;14.289;us
+coludo_bench;flight;tick_done_frame_p999;14.875;us
+coludo_bench;flight;tick_done_frame_max;16.294;us
+coludo_bench;flight;tick_done_frame_mean;7.911;us
+coludo_bench;flight;tick_done_between_p50;6.714;us
+coludo_bench;flight;tick_done_between_p99;9.161;us
+coludo_bench;flight;tick_done_between_p999;12.697;us
+coludo_bench;flight;tick_done_between_max;15.450;us
+coludo_bench;flight;tick_done_between_mean;7.234;us
+coludo_bench;flight;tick_done_actuated;1.000;ticks
+coludo_bench;flight;hitl_publish_p50;6.256;us
+coludo_bench;flight;hitl_publish_p99;6.639;us
+coludo_bench;flight;hitl_publish_p999;14.503;us
+coludo_bench;flight;hitl_publish_max;14.769;us
+coludo_bench;flight;hitl_publish_mean;6.243;us
+coludo_bench;storage;scratch;ota_1;0x420000 + 0x400000
+coludo_bench;storage;flash_erase_64k_p50;112501.000;us
+coludo_bench;storage;flash_erase_64k_p99;119379.000;us
+coludo_bench;storage;flash_erase_64k_p999;119379.000;us
+coludo_bench;storage;flash_erase_64k_max;119797.000;us
+coludo_bench;storage;flash_erase_64k_mean;112433.062;us
+coludo_bench;storage;flash_erase_4k_p50;27464.000;us
+coludo_bench;storage;flash_erase_4k_p99;28299.000;us
+coludo_bench;storage;flash_erase_4k_p999;28299.000;us
+coludo_bench;storage;flash_erase_4k_max;29463.000;us
+coludo_bench;storage;flash_erase_4k_mean;27629.062;us
+coludo_bench;storage;flash_erase_4k_blank_p50;20809.000;us
+coludo_bench;storage;flash_erase_4k_blank_p99;21160.000;us
+coludo_bench;storage;flash_erase_4k_blank_p999;21160.000;us
+coludo_bench;storage;flash_erase_4k_blank_max;21545.000;us
+coludo_bench;storage;flash_erase_4k_blank_mean;20541.062;us
+coludo_bench;storage;flash_program_256_p50;548.000;us
+coludo_bench;storage;flash_program_256_p99;1120.000;us
+coludo_bench;storage;flash_program_256_p999;1176.000;us
+coludo_bench;storage;flash_program_256_max;1221.000;us
+coludo_bench;storage;flash_program_256_mean;563.234;us
+coludo_bench;storage;flash_program_rate;0.510;MB/s
+coludo_bench;storage;flash_append_frame_p50;369.000;us
+coludo_bench;storage;flash_append_frame_p99;1136.000;us
+coludo_bench;storage;flash_append_frame_p999;1463.000;us
+coludo_bench;storage;flash_append_frame_max;1487.000;us
+coludo_bench;storage;flash_append_frame_mean;364.890;us
+coludo_bench;storage;flash_frames_intact;1.000;bool
+coludo_bench;storage;flash_read_4k;11.379;MB/s
+coludo_bench;storage;flash_read_64k;11.734;MB/s
+coludo_bench;storage;flash_call_failures;0.000;calls
+coludo_bench;timing;gptimer_1khz_lateness_p50;0.242;us
+coludo_bench;timing;gptimer_1khz_lateness_p99;0.478;us
+coludo_bench;timing;gptimer_1khz_lateness_p999;0.483;us
+coludo_bench;timing;gptimer_1khz_lateness_max;0.483;us
+coludo_bench;timing;gptimer_1khz_lateness_mean;0.241;us
+coludo_bench;timing;gptimer_isr_to_task_p50;4.975;us
+coludo_bench;timing;gptimer_isr_to_task_p99;5.031;us
+coludo_bench;timing;gptimer_isr_to_task_p999;5.031;us
+coludo_bench;timing;gptimer_isr_to_task_max;5.481;us
+coludo_bench;timing;gptimer_isr_to_task_mean;4.986;us
+coludo_bench;timing;gptimer_1khz_missed;0.000;wakes
+coludo_bench;timing;control_100hz_wake_p50;5.331;us
+coludo_bench;timing;control_100hz_wake_p99;5.475;us
+coludo_bench;timing;control_100hz_wake_p999;5.475;us
+coludo_bench;timing;control_100hz_wake_max;5.492;us
+coludo_bench;timing;control_100hz_wake_mean;5.254;us
+coludo_bench;timing;control_100hz_frame_work_p50;42.697;us
+coludo_bench;timing;control_100hz_frame_work_p99;71.381;us
+coludo_bench;timing;control_100hz_frame_work_p999;71.692;us
+coludo_bench;timing;control_100hz_frame_work_max;200.208;us
+coludo_bench;timing;control_100hz_frame_work_mean;47.278;us
+coludo_bench;timing;control_100hz_frame_total_p50;47.828;us
+coludo_bench;timing;control_100hz_frame_total_p99;76.578;us
+coludo_bench;timing;control_100hz_frame_total_p999;76.822;us
+coludo_bench;timing;control_100hz_frame_total_max;205.680;us
+coludo_bench;timing;control_100hz_frame_total_mean;52.409;us
+coludo_bench;timing;control_100hz_between_work_p50;13.339;us
+coludo_bench;timing;control_100hz_between_work_p99;22.278;us
+coludo_bench;timing;control_100hz_between_work_p999;22.439;us
+coludo_bench;timing;control_100hz_between_work_max;28.500;us
+coludo_bench;timing;control_100hz_between_work_mean;14.296;us
+coludo_bench;timing;control_100hz_between_total_p50;18.747;us
+coludo_bench;timing;control_100hz_between_total_p99;27.631;us
+coludo_bench;timing;control_100hz_between_total_p999;27.792;us
+coludo_bench;timing;control_100hz_between_total_max;33.969;us
+coludo_bench;timing;control_100hz_between_total_mean;19.672;us
+coludo_bench;timing;control_100hz_missed;0.000;wakes
+coludo_bench;timing;control_400hz_wake_p50;5.353;us
+coludo_bench;timing;control_400hz_wake_p99;5.503;us
+coludo_bench;timing;control_400hz_wake_p999;5.519;us
+coludo_bench;timing;control_400hz_wake_max;5.525;us
+coludo_bench;timing;control_400hz_wake_mean;5.303;us
+coludo_bench;timing;control_400hz_frame_work_p50;42.747;us
+coludo_bench;timing;control_400hz_frame_work_p99;71.358;us
+coludo_bench;timing;control_400hz_frame_work_p999;71.764;us
+coludo_bench;timing;control_400hz_frame_work_max;101.881;us
+coludo_bench;timing;control_400hz_frame_work_mean;47.123;us
+coludo_bench;timing;control_400hz_frame_total_p50;47.961;us
+coludo_bench;timing;control_400hz_frame_total_p99;76.478;us
+coludo_bench;timing;control_400hz_frame_total_p999;76.889;us
+coludo_bench;timing;control_400hz_frame_total_max;107.367;us
+coludo_bench;timing;control_400hz_frame_total_mean;52.311;us
+coludo_bench;timing;control_400hz_between_work_p50;13.306;us
+coludo_bench;timing;control_400hz_between_work_p99;22.322;us
+coludo_bench;timing;control_400hz_between_work_p999;22.561;us
+coludo_bench;timing;control_400hz_between_work_max;22.767;us
+coludo_bench;timing;control_400hz_between_work_mean;14.228;us
+coludo_bench;timing;control_400hz_between_total_p50;18.742;us
+coludo_bench;timing;control_400hz_between_total_p99;27.747;us
+coludo_bench;timing;control_400hz_between_total_p999;27.947;us
+coludo_bench;timing;control_400hz_between_total_max;28.264;us
+coludo_bench;timing;control_400hz_between_total_mean;19.646;us
+coludo_bench;timing;control_400hz_missed;0.000;wakes
+coludo_bench;timing;notify_round_trip_same_core_p50;16.619;us
+coludo_bench;timing;notify_round_trip_same_core_p99;22.108;us
+coludo_bench;timing;notify_round_trip_same_core_p999;22.319;us
+coludo_bench;timing;notify_round_trip_same_core_max;144.842;us
+coludo_bench;timing;notify_round_trip_same_core_mean;16.754;us
+coludo_bench;timing;notify_round_trip_cross_core_p50;17.547;us
+coludo_bench;timing;notify_round_trip_cross_core_p99;21.481;us
+coludo_bench;timing;notify_round_trip_cross_core_p999;23.103;us
+coludo_bench;timing;notify_round_trip_cross_core_max;24.964;us
+coludo_bench;timing;notify_round_trip_cross_core_mean;17.567;us
+coludo_bench;timing;thread_yield;5550.655;ns
+coludo_bench;timing;atomic_fetch_add;30.727;ns
+coludo_bench;timing;mutex_lock_unlock;4156.395;ns
+coludo_bench;timing;esp_timer_read;756.760;ns
+coludo_bench;timing;cycle_read;22.347;ns
+coludo_bench;thermal;die_end;36.300;C
+coludo_bench;memory;internal_heap_free_end;377.690;KB
+coludo_bench;memory;internal_heap_lowest;227.113;KB
+coludo_bench;end;285;f1ea98b6
