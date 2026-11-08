@@ -2470,8 +2470,13 @@ def test_coludo_bench_files_a_checked_run_and_scores_by_direction():
     short[1] = 'coludo_bench;begin;4'
     assert coludo_bench.dump_of(short) is None
     with tempfile.TemporaryDirectory() as root:
-        coludo_bench.file_run(console(reference), os.path.join(root, 'esp32p4v1.3_WaveShare'), 'taster')
-        coludo_bench.file_run(console(faster), os.path.join(root, 'rp2350b_WeAct'), 'weact')
+        when = coludo_bench.datetime.datetime(2026, 11, 8, 19, 5)
+        coludo_bench.file_run(console(reference), os.path.join(root, 'esp32p4v1.3_WaveShare'), 'taster', when)
+        coludo_bench.file_run(console(faster), os.path.join(root, 'rp2350b_WeAct'), 'weact', when)
+        # a later run of the same day is the newest, whatever its commit
+        later = [line.replace('bbbb', '0000') for line in faster]
+        coludo_bench.file_run(console(later), os.path.join(root, 'rp2350b_WeAct'), 'weact', when.replace(hour=20))
+        assert coludo_bench.latest(os.path.join(root, 'rp2350b_WeAct')).endswith('2026-11-08T2005_0000.csv')
         rows = coludo_bench.read_run(coludo_bench.latest(os.path.join(root, 'rp2350b_WeAct')))
         assert rows[0] == ('meta', 'board', 'weact', ''), rows[0]
         known = coludo_bench.read_run(coludo_bench.latest(os.path.join(root, 'esp32p4v1.3_WaveShare')))
