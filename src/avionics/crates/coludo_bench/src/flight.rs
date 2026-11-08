@@ -59,39 +59,83 @@ const STAGE_TICKS: [(Stage, u32); 5] = [
 
 /// Every case, in order: the boot, the parts, the whole tick.
 pub fn run<C: Clock>(clock: &C, report: &mut Report) {
-    let Some(document) = boot(clock, report) else {
+    let Some(world) = boot(clock, report) else {
         return;
     };
-    parts(clock, report, document);
+    parts(clock, report, world);
     if let Err(problem) = ticks(clock, report) {
         report.note(&format!("flight: the control tick did not run: {problem}"));
     }
 }
 
-/// The boot's work, timed: the parse, the topology, the control core. Returns the HITL document the ticks fly.
-fn boot<C: Clock>(clock: &C, report: &mut Report) -> Option<&'static Value> {
+/// The parsed TMS-8 config and the topologies every case shares, built once and kept for the run: the databoard's
+/// parameters and the control core borrow them for 'static, and a copy per case does not fit a 512 KB part (the C6
+/// ran out of heap at the sixth). The cases run one after another, never two at once: one `hitl` writer set and one
+/// filter writer at a time.
+struct World {
+    /// The config as a board with all its parts up reads it.
+    real: &'static Value,
+    /// Its topology, every entry up (the databoard case's two IMUs).
+    real_topology: &'static Topology,
+    /// The HITL board: the config with an enabled `hitl` component and the sensors it simulates masked.
+    hitl: &'static Value,
+    /// Its topology, the `hitl` entry and the attitude filter up and nothing else, as the SITL builds it.
+    hitl_topology: &'static Topology,
+}
+
+/// The world, once built.
+static WORLD: std::sync::OnceLock<Result<World, String>> = std::sync::OnceLock::new();
+
+/// The shared world, built at the first call. Errors: the config does not parse.
+fn world() -> Result<&'static World, String> {
+    WORLD.get_or_init(build).as_ref().map_err(Clone::clone)
+}
+
+/// `value` kept for the run.
+fn leak<T>(value: T) -> &'static T {
+    alloc::boxed::Box::leak(alloc::boxed::Box::new(value))
+}
+
+/// The world: the config parsed, its HITL copy masked, both topologies.
+fn build() -> Result<World, String> {
+    let real: Value = serde_json::from_str(CONFIG).map_err(|error| error.to_string())?;
+    let mut hitl = real.clone();
+    if let Some(components) = hitl["components"].as_array_mut() {
+        components.push(serde_json::json!({"name": "hitl", "activity": "hitl", "enabled": true}));
+    }
+    board_config::mask_simulated(&mut hitl);
+    let real = leak(real);
+    let hitl = leak(hitl);
+    Ok(World {
+        real,
+        real_topology: leak(up(real)),
+        hitl,
+        hitl_topology: leak(simulated(hitl)),
+    })
+}
+
+/// The boot's work, timed: the config's parse and its topology, each built and dropped again. Returns the world the
+/// other cases use.
+fn boot<C: Clock>(clock: &C, report: &mut Report) -> Option<&'static World> {
     let parse = cost_within(clock, 20_000, &mut || {
         let parsed: Result<Value, _> = serde_json::from_str(black_box(CONFIG));
         let _ = black_box(parsed);
     });
     report.value(GROUP, "boot_config_parse", parse / 1000.0, "us");
-    let Ok(mut document) = serde_json::from_str::<Value>(CONFIG) else {
-        report.note("flight: the TMS-8 config does not parse");
-        return None;
+    let world = match world() {
+        Ok(world) => world,
+        Err(problem) => {
+            report.note(&format!("flight: the TMS-8 config does not parse: {problem}"));
+            return None;
+        }
     };
     report.meta("flight_config", "launches/20261205/TMS-8/tms8.config");
-    report.meta("flight_config_id", &board_config::config_id(&document));
-    let real: &'static Value = alloc::boxed::Box::leak(alloc::boxed::Box::new(document.clone()));
+    report.meta("flight_config_id", &board_config::config_id(world.real));
     let topology = cost_within(clock, 20_000, &mut || {
-        black_box(up(real));
+        black_box(up(world.real));
     });
     report.value(GROUP, "boot_topology", topology / 1000.0, "us");
-    // the HITL board: one `hitl` component, every sensor it simulates masked, as the SITL and a HITL board run
-    if let Some(components) = document["components"].as_array_mut() {
-        components.push(serde_json::json!({"name": "hitl", "activity": "hitl", "enabled": true}));
-    }
-    board_config::mask_simulated(&mut document);
-    Some(alloc::boxed::Box::leak(alloc::boxed::Box::new(document)))
+    Some(world)
 }
 
 /// The topology of `document` with every entry up (the board's bring-up when all its parts answer).
@@ -106,9 +150,27 @@ fn up(document: &'static Value) -> Topology {
     controller::topology(&entries, &table).0
 }
 
+/// The topology of the HITL `document` as the SITL builds it: the `hitl` entry and the attitude filter up.
+fn simulated(document: &'static Value) -> Topology {
+    let entries = board_config::directory(document);
+    let outcomes = entries
+        .iter()
+        .map(|entry| {
+            let outcome = if entry.implementation == "hitl" || entry.implementation == "attitude" {
+                Ok(())
+            } else {
+                Err("not on the bench".to_string())
+            };
+            (controller::candidate(document, entry), outcome)
+        })
+        .collect();
+    let table = controller::Table::new(outcomes);
+    controller::topology(&entries, &table).0
+}
+
 /// The parts on their own: the databoard, the PID, the mixer, the filter, the sim-link frame.
-fn parts<C: Clock>(clock: &C, report: &mut Report, document: &'static Value) {
-    databoard(clock, report);
+fn parts<C: Clock>(clock: &C, report: &mut Report, world: &'static World) {
+    databoard(clock, report, world.real_topology);
     let mut pid = Pid::new(
         Gains {
             proportional: 1.2,
@@ -125,12 +187,12 @@ fn parts<C: Clock>(clock: &C, report: &mut Report, document: &'static Value) {
         black_box(pid.step(black_box(error), 0.01, Some(black_box(2.5))));
     });
     report.value(GROUP, "pid_step", step, "ns");
-    let mut mixer = Mixer::new(&document["fins"]["mixer"]);
+    let mut mixer = Mixer::new(&world.hitl["fins"]["mixer"]);
     let mix = cost(clock, || {
         black_box(mixer.mix(black_box(3.5), black_box(-2.25), black_box(1.0)));
     });
     report.value(GROUP, "mixer_mix", mix, "ns");
-    filter(clock, report, document);
+    filter(clock, report, world.hitl);
     let frame = gliding(7, 2_000, 0);
     let encode = cost(clock, || {
         black_box(black_box(&frame).encode());
@@ -145,12 +207,7 @@ fn parts<C: Clock>(clock: &C, report: &mut Report, document: &'static Value) {
 
 /// The databoard as the tick meets it: TMS-8's own `accel`, pushed by its LSM6DSO32 and read with the BMI323 beside
 /// it (the priority pick and the offset learning over two fresh sources).
-fn databoard<C: Clock>(clock: &C, report: &mut Report) {
-    let Ok(document) = serde_json::from_str::<Value>(CONFIG) else {
-        return;
-    };
-    let document: &'static Value = alloc::boxed::Box::leak(alloc::boxed::Box::new(document));
-    let topology: &'static Topology = alloc::boxed::Box::leak(alloc::boxed::Box::new(up(document)));
+fn databoard<C: Clock>(clock: &C, report: &mut Report, topology: &'static Topology) {
     let Some(accel) = topology.vector("accel") else {
         report.note("flight: the TMS-8 topology has no accel");
         return;
@@ -301,32 +358,14 @@ pub struct FlightLoop {
 }
 
 impl FlightLoop {
-    /// The TMS-8 HITL board's control tick, armed in SETTING. Errors: the config does not set one up.
+    /// The TMS-8 HITL board's control tick, armed in SETTING, over the shared world (only its flight word, a few
+    /// bytes, is new each time). Errors: the config does not set one up.
     pub fn new() -> Result<FlightLoop, String> {
-        let mut document: Value = serde_json::from_str(CONFIG).map_err(|error| error.to_string())?;
-        if let Some(components) = document["components"].as_array_mut() {
-            components.push(serde_json::json!({"name": "hitl", "activity": "hitl", "enabled": true}));
-        }
-        board_config::mask_simulated(&mut document);
-        let document: &'static Value = alloc::boxed::Box::leak(alloc::boxed::Box::new(document));
-        let entries = board_config::directory(document);
-        let outcomes = entries
-            .iter()
-            .map(|entry| {
-                let outcome = if entry.implementation == "hitl" || entry.implementation == "attitude" {
-                    Ok(())
-                } else {
-                    Err("not on the bench".to_string())
-                };
-                (controller::candidate(document, entry), outcome)
-            })
-            .collect();
-        let table = controller::Table::new(outcomes);
-        let topology: &'static Topology =
-            alloc::boxed::Box::leak(alloc::boxed::Box::new(controller::topology(&entries, &table).0));
+        let world = world()?;
+        let (document, topology) = (world.hitl, world.hitl_topology);
         let tick_us = 1_000_000 / u64::from(board_config::schedule_hz(document).max(1));
         let core = control_core(document, topology, tick_us)?;
-        let word: &'static FlightWord = alloc::boxed::Box::leak(alloc::boxed::Box::default());
+        let word: &'static FlightWord = leak(FlightWord::default());
         let mut writer = word.writer().ok_or("the flight word's writer is taken")?;
         writer.apply(Request::Arm).map_err(|problem| problem.to_string())?;
         Ok(FlightLoop {
@@ -415,7 +454,7 @@ fn ticks<C: Clock>(clock: &C, report: &mut Report) -> Result<(), String> {
     let mut flight = FlightLoop::new()?;
     let setup = clock.ticks().wrapping_sub(setup_start);
     let micros = crate::measure::nanoseconds(clock, u64::from(setup)) / 1000.0;
-    report.value(GROUP, "boot_flight_loop", micros, "us");
+    report.value(GROUP, "boot_control_core", micros, "us");
     let mut publish = Samples::new(clock.hertz(), 4_000);
     for (stage, count) in STAGE_TICKS {
         flight.hold(stage)?;
@@ -530,6 +569,31 @@ mod tests {
         fn hertz(&self) -> u32 {
             1_000_000_000
         }
+    }
+
+    #[test]
+    fn loops_one_after_another_share_the_world_and_each_flies() {
+        // the world is built once; each loop takes the hitl writers and the filter's writer, and gives them back on
+        // drop, so the second loop publishes and actuates as the first did (and the run's heap stays flat)
+        for _ in 0..2 {
+            let mut flight = FlightLoop::new().expect("the TMS-8 control tick");
+            flight.hold(Stage::Gliding).expect("held in GLIDING");
+            for _ in 0..100 {
+                flight.step();
+            }
+            assert!(
+                flight.actuations() > 90,
+                "{} of 100 ticks actuated",
+                flight.actuations()
+            );
+        }
+        // NEGATIVE: a held DONE stops the law's actuation (one centring as it leaves, then nothing)
+        let mut flight = FlightLoop::new().expect("the TMS-8 control tick");
+        flight.hold(Stage::Done).expect("held at DONE");
+        for _ in 0..100 {
+            flight.step();
+        }
+        assert!(flight.actuations() <= 1, "{} actuations at DONE", flight.actuations());
     }
 
     #[test]

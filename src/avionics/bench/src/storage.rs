@@ -20,8 +20,11 @@ use crate::clock::micros;
 /// The group every line here goes under.
 const GROUP: &str = "storage";
 
-/// The span of the scratch partition the cases use.
+/// The most of the scratch partition the cases use: 1 MB, or the partition rounded down to 64 KB (the C6's 960 KB).
 const SPAN: usize = 1 << 20;
+
+/// The frames' region starts here, after the page and the sustained programs.
+const FRAMES_AT: usize = 320 << 10;
 
 /// A data or app partition the cases may erase.
 struct Scratch {
@@ -104,16 +107,17 @@ pub fn run<C: Clock>(_clock: &C, report: &mut Report) {
     };
     let (label, address, size) = scratch.describe();
     report.fact(GROUP, "scratch", &label, &format!("0x{address:x} + 0x{size:x}"));
-    if (size as usize) < SPAN {
-        report.note("storage: the scratch partition is under 1 MB");
+    let span = (size as usize).min(SPAN) & !0xFFFF;
+    if span < 512 << 10 {
+        report.note("storage: the scratch partition is under 512 KB");
         return;
     }
     // every timed erase starts from the same state, whatever the last run or the factory left there: the span erased
     // and then programmed in full (what the ring's eraser meets behind the saver), untimed
-    let mut failures = u32::from(!scratch.erase(0, SPAN));
-    failures += fill(&scratch, 0, SPAN);
+    let mut failures = u32::from(!scratch.erase(0, span));
+    failures += fill(&scratch, 0, span);
     let mut blocks = Samples::new(1_000_000, 16);
-    for block in 0..SPAN / (64 << 10) {
+    for block in 0..span / (64 << 10) {
         let (took, fine) = timed(|| scratch.erase(block * (64 << 10), 64 << 10));
         failures += u32::from(!fine);
         blocks.push(took);
@@ -131,8 +135,8 @@ pub fn run<C: Clock>(_clock: &C, report: &mut Report) {
         sectors.report(report, GROUP, name);
     }
     failures += programs(&scratch, report);
-    failures += frames(&scratch, report);
-    failures += reads(&scratch, report);
+    failures += frames(&scratch, report, span);
+    failures += reads(&scratch, report, span);
     report.value(GROUP, "flash_call_failures", f64::from(failures), "calls");
 }
 
@@ -166,10 +170,10 @@ fn programs(scratch: &Scratch, report: &mut Report) -> u32 {
     failures
 }
 
-/// The ring's appends: 2000 frames of 40-200 B at 8-aligned offsets from 320 KB on, each one program, timed; then
-/// read back, every byte checked.
-fn frames(scratch: &Scratch, report: &mut Report) -> u32 {
-    const BASE: usize = 320 << 10;
+/// The ring's appends: up to 2000 frames of 40-200 B at 8-aligned offsets from 320 KB to the span's end (512 KB at
+/// most), each one program, timed; then read back, every byte checked.
+fn frames(scratch: &Scratch, report: &mut Report, span: usize) -> u32 {
+    const BASE: usize = FRAMES_AT;
     let mut failures = 0u32;
     let mut samples = Samples::new(1_000_000, 2_000);
     let mut written: Vec<(usize, Vec<u8>)> = Vec::with_capacity(2_000);
@@ -178,7 +182,7 @@ fn frames(scratch: &Scratch, report: &mut Report) -> u32 {
         seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         let length = 40 + (seed >> 8) as usize % 161;
         let frame: Vec<u8> = (0..length).map(|byte| (byte as u32 ^ index) as u8).collect();
-        if offset + length > BASE + (512 << 10) {
+        if offset + length > span.min(BASE + (512 << 10)) {
             break;
         }
         let (took, fine) = timed(|| scratch.program(offset, &frame));
@@ -199,7 +203,7 @@ fn frames(scratch: &Scratch, report: &mut Report) -> u32 {
 }
 
 /// Read rates: the whole span in 4 KB pieces, then in 64 KB pieces, into internal RAM.
-fn reads(scratch: &Scratch, report: &mut Report) -> u32 {
+fn reads(scratch: &Scratch, report: &mut Report, span: usize) -> u32 {
     let mut failures = 0u32;
     for piece in [4usize << 10, 64 << 10] {
         // SAFETY: a plain internal allocation, null checked, freed below.
@@ -211,14 +215,14 @@ fn reads(scratch: &Scratch, report: &mut Report) -> u32 {
         // SAFETY: the allocation is live and `piece` long until freed.
         let bytes = unsafe { core::slice::from_raw_parts_mut(buffer as *mut u8, piece) };
         let start = micros();
-        for offset in (0..SPAN).step_by(piece) {
+        for offset in (0..span).step_by(piece) {
             failures += u32::from(!scratch.read(offset, bytes));
         }
         let took = (micros() - start).max(1) as f64;
         report.value(
             GROUP,
             &format!("flash_read_{}k", piece >> 10),
-            SPAN as f64 / took,
+            span as f64 / took,
             "MB/s",
         );
         // SAFETY: allocated above, freed once.
