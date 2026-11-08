@@ -306,10 +306,11 @@ def compare(root: str) -> str:
         + ' | '.join(f'**{overall[name]:.0f}** ({len(totals[name])})' if name in overall else '--' for name in names)
         + ' |'
     )
-    ranking = sorted(overall, key=overall.get, reverse=True)
+    # a host is the reference a laptop gives, not a board to fly: in the table, out of the ranking
+    ranking = sorted((name for name in overall if not name.startswith('host_')), key=overall.get, reverse=True)
     out += [
         '',
-        'Ranking (overall, over the groups each has): '
+        'Ranking of the boards (overall, over the groups each has; `host_*` rows are references): '
         + ', '.join(f'{index + 1}. `{name}` {overall[name]:.0f}' for index, name in enumerate(ranking)),
         '',
     ]
