@@ -39,6 +39,29 @@ fn cpu_model() -> String {
         .unwrap_or_else(|| "unknown".to_string())
 }
 
+/// One command's first line of output, or `unknown`.
+fn first_line(program: &str, arguments: &[&str]) -> String {
+    std::process::Command::new(program)
+        .args(arguments)
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .and_then(|output| String::from_utf8(output.stdout).ok())
+        .and_then(|text| text.lines().next().map(str::to_string))
+        .unwrap_or_else(|| "unknown".to_string())
+}
+
+/// The commit of the tree the run is started in, `-dirty` when its tracked files changed (the host runs where it
+/// builds, so it asks git as the board runners' build scripts do).
+fn commit() -> String {
+    let commit = first_line("git", &["rev-parse", "--short=12", "HEAD"]);
+    let changed = std::process::Command::new("git")
+        .args(["status", "--porcelain", "--untracked-files=no"])
+        .output()
+        .is_ok_and(|output| !output.stdout.is_empty());
+    format!("{commit}{}", if changed { "-dirty" } else { "" })
+}
+
 fn main() {
     let mut sink = |line: &str| println!("{line}");
     let mut report = Report::new(&mut sink);
@@ -50,6 +73,8 @@ fn main() {
     let cores = std::thread::available_parallelism().map_or(0, usize::from);
     report.meta("cores", &cores.to_string());
     report.meta("clock", "monotonic ns");
+    report.meta("commit", &commit());
+    report.meta("rustc", &first_line("rustc", &["-V"]));
     cpu::run(&clock, &mut report);
     let mut dram = vec![0u32; DRAM_BYTES / 4];
     memory::run(&clock, &mut report, "dram", &mut dram);
