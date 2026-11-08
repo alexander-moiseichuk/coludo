@@ -41,7 +41,7 @@ partition table: nvs, cfg and the ring stay as they are, `ota_1` is the scratch 
 v3.x, 400 MHz), `c6` and `c6-16mb`. A new board kind is one `.env` and one `.defaults` file (chip, revision, flash
 size and table, console). PSRAM is found at run time and capped by `COLUDO_BENCH_PSRAM_MB` when set.
 
-A board's folder (`<chip>_<vendor>`) keeps every run: `<date>T<hhmm>_<commit>.csv` (`group;name;value;unit`) and
+A board's folder (`<chip>_<vendor>`) keeps every run: `<date>T<hhmmss>_<commit>_<variant>.csv` (`group;name;value;unit`) and
 the console log beside it, with its own README generated from the newest run (`tools/coludo_bench.py report <folder>`).
 The binaries stay in the build tree: rebuild at a run's commit to reproduce it. After a run, a flight board gets its
 flight firmware back (`firmware/flash.sh`).
@@ -64,9 +64,10 @@ Each board's newest run, scored against **esp32p4v1.3_WaveShare** (= 100; more i
 | flight | 15 (21) | 14 (21) | 100 (22) | 116 (22) | 7751 (21) | -- |
 | storage | 117 (13) | 168 (13) | 100 (13) | 112 (13) | -- | 214 (11) |
 | timing | 45 (21) | 45 (21) | 100 (23) | 135 (23) | -- | 339 (4) |
-| **overall** (groups) | **37** (6) | **39** (6) | **100** (6) | **118** (6) | **5671** (3) | **122** (4) |
+| **portable** (cpu, memory, codec) | **33** (3) | **33** (3) | **100** (3) | **115** (3) | **4850** (2) | **55** (2) |
+| overall (every group it has) | 37 (6) | 39 (6) | 100 (6) | 118 (6) | 5671 (3) | 122 (4) |
 
-Ranking of the boards (overall, over the groups each has; `host_*` rows are references): 1. `rp2350b_WeAct` 122, 2. `esp32p4v3.2_WaveShare` 118, 3. `esp32p4v1.3_WaveShare` 100, 4. `esp32c6_WaveShare_4MB` 39, 5. `esp32c6_MuseLab_16MB` 37
+Ranking of the boards by the portable score, the same code on every board, so it ranks the hardware. Flight (std boards only), storage and timing depend on the runner and its OS (a FreeRTOS task switch against a bare-metal loop), so they are compared in their rows, not ranked: 1. `esp32p4v3.2_WaveShare` 115, 2. `esp32p4v1.3_WaveShare` 100, 3. `rp2350b_WeAct` 55, 4. `esp32c6_WaveShare_4MB` 33, 5. `esp32c6_MuseLab_16MB` 33
 
 | metric | unit | `esp32c6_MuseLab_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `host_i7-1185G7_panda` | `rp2350b_WeAct` |
 |---|---|---:|---:|---:|---:|---:|---:|

@@ -2476,7 +2476,7 @@ def test_coludo_bench_files_a_checked_run_and_scores_by_direction():
         # a later run of the same day is the newest, whatever its commit
         later = [line.replace('bbbb', '0000') for line in faster]
         coludo_bench.file_run(console(later), os.path.join(root, 'rp2350b_WeAct'), 'weact', when.replace(hour=20))
-        assert coludo_bench.latest(os.path.join(root, 'rp2350b_WeAct')).endswith('2026-11-08T2005_0000.csv')
+        assert coludo_bench.latest(os.path.join(root, 'rp2350b_WeAct')).endswith('2026-11-08T200500_0000_unknown.csv')
         rows = coludo_bench.read_run(coludo_bench.latest(os.path.join(root, 'rp2350b_WeAct')))
         assert rows[0] == ('meta', 'board', 'weact', ''), rows[0]
         known = coludo_bench.read_run(coludo_bench.latest(os.path.join(root, 'esp32p4v1.3_WaveShare')))

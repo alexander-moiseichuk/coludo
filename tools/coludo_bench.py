@@ -12,7 +12,7 @@ coludo_bench's host side (doc/benches/coludo): take a board's run, file it, and 
 A run prints `coludo_bench;<group>;<name>;<value>;<unit>` lines, then dumps every kept line between
 `coludo_bench;begin;<lines>` and `coludo_bench;end;<lines>;<crc32>` (zlib's CRC-32 of the dumped lines, each with its
 newline), and repeats the dump every 30 s: `collect` waits for one that checks, so it may attach late. A board's
-folder (`<chip>_<vendor>`, e.g. rp2350b_WeAct) keeps every run as `<date>T<hhmm>_<commit>.csv` (`group;name;value;unit`)
+folder (`<chip>_<vendor>`, e.g. rp2350b_WeAct) keeps every run as `<date>T<hhmmss>_<commit>_<variant>.csv` (`group;name;value;unit`)
 and `.log` (the console as read, boot logs and trapped probes included): the history a later change is compared to.
 
 The cross-check scores each board against the reference board (the first in REFERENCE that has a run): per group, the
@@ -118,14 +118,16 @@ def fact(rows: list[tuple[str, str, str, str]], group: str, name: str) -> str:
 
 
 def file_run(lines: list[str], folder: str, board: str, when: datetime.datetime) -> str:
-    """Write a run's console `lines` and its dump into `folder` as <date>T<hhmm>_<commit>.log/.csv (`when` it ran, so
-    the names sort in time order); the CSV's path. The board's own name goes in as a meta row, first."""
+    """Write a run's console `lines` and its dump into `folder` as <date>T<hhmmss>_<commit>_<variant>.log/.csv (`when`
+    it ran, so the names sort in time order, and two variants run in one minute keep their own files); the CSV's
+    path. The board's own name goes in as a meta row, first."""
     dump = dump_of(lines)
     if dump is None:
         raise ValueError('no complete dump (begin, lines, end with a matching count and CRC)')
     rows = rows_of(dump)
     commit = fact(rows, 'meta', 'commit') or 'unknown'
-    stem = f'{when:%Y-%m-%dT%H%M}_{commit}'
+    platform = fact(rows, 'meta', 'platform') or 'unknown'
+    stem = f'{when:%Y-%m-%dT%H%M%S}_{commit}_{platform}'
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, stem + '.log'), 'w') as log:
         log.writelines(line + '\n' for line in lines)
@@ -174,7 +176,7 @@ def collect(port: str, timeout: float) -> list[str]:
 
 
 def latest(folder: str) -> str | None:
-    """The newest run's CSV in `folder` (by name: <date>T<hhmm>_<commit>), or None."""
+    """The newest run's CSV in `folder` (by name: <date>T<hhmmss>_...), or None."""
     runs = sorted(name for name in os.listdir(folder) if name.endswith('.csv')) if os.path.isdir(folder) else []
     return os.path.join(folder, runs[-1]) if runs else None
 
