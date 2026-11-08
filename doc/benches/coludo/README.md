@@ -61,35 +61,35 @@ Each board's newest run, scored against **esp32p4v1.3_WaveShare** (= 100; more i
 |---|---:|---:|---:|---:|---:|---:|---:|
 | cpu | 14 (23) | 14 (23) | 100 (23) | 112 (23) | 4554 (23) | 55 (18) | 55 (18) |
 | memory | 51 (8) | 52 (8) | 100 (8) | 115 (8) | -- | 65 (8) | 65 (8) |
-| psram | -- | -- | 100 (18) | 110 (18) | -- | -- | 18 (15) |
-| codec | 47 (9) | 47 (9) | 100 (9) | 123 (9) | 5166 (9) | 55 (9) | 52 (9) |
+| psram | -- | -- | 100 (18) | 110 (18) | -- | 18 (15) | 18 (15) |
+| codec | 47 (9) | 47 (9) | 100 (9) | 123 (9) | 5166 (9) | 52 (9) | 52 (9) |
 | flight | 15 (21) | 14 (21) | 100 (22) | 116 (22) | 7751 (21) | -- | -- |
-| storage | 117 (13) | 168 (13) | 100 (13) | 112 (13) | -- | 206 (11) | 213 (11) |
+| storage | 117 (13) | 168 (13) | 100 (13) | 112 (13) | -- | 204 (11) | 213 (11) |
 | timing | 45 (21) | 45 (21) | 100 (23) | 135 (23) | -- | 71 (2) | 71 (2) |
-| **portable** (cpu, memory, codec) | **33** (3) | **33** (3) | **100** (3) | **116** (3) | **4850** (2) | **58** (3) | **57** (3) |
-| overall (every group it has) | 37 (6) | 39 (6) | 100 (7) | 117 (7) | 5671 (3) | 78 (5) | 61 (6) |
+| **portable** (cpu, memory, codec) | **33** (3) | **33** (3) | **100** (3) | **116** (3) | **4850** (2) | **57** (3) | **57** (3) |
+| overall (every group it has) | 37 (6) | 39 (6) | 100 (7) | 117 (7) | 5671 (3) | 60 (6) | 61 (6) |
 
-Ranking of the boards by the portable score, the same code on every board, so it ranks the hardware. Flight (std boards only), storage and timing depend on the runner and its OS (a FreeRTOS task switch against a bare-metal loop), so they are compared in their rows, not ranked: 1. `esp32p4v3.2_WaveShare` 116, 2. `esp32p4v1.3_WaveShare` 100, 3. `rp2350b_SpotPear` 58, 4. `rp2350b_WeAct` 57, 5. `esp32c6_WaveShare_4MB` 33, 6. `esp32c6_MuseLab_16MB` 33
+Ranking of the boards by the portable score, the same code on every board, so it ranks the hardware. Flight (std boards only), storage and timing depend on the runner and its OS (a FreeRTOS task switch against a bare-metal loop), so they are compared in their rows, not ranked: 1. `esp32p4v3.2_WaveShare` 116, 2. `esp32p4v1.3_WaveShare` 100, 3. `rp2350b_SpotPear` 57, 4. `rp2350b_WeAct` 57, 5. `esp32c6_WaveShare_4MB` 33, 6. `esp32c6_MuseLab_16MB` 33
 
 | metric | unit | `esp32c6_MuseLab_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `host_i7-1185G7_panda` | `rp2350b_SpotPear` | `rp2350b_WeAct` |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| meta `cpu_clock_measured` | MHz | 160.001 | 160.000 | 359.999 | 399.998 | -- | 150.000 | 150.000 |
+| meta `cpu_clock_measured` | MHz | 160.001 | 160.000 | 359.999 | 399.998 | -- | 149.999 | 150.000 |
 | meta `cores` |  | 1 | 1 | 2 | 2 | 8 | 2 | 2 |
-| cpu `i32_add_xor_shift` | MOPS | 148.071 | 148.067 | 339.737 | 377.645 | 42925.552 | 151.078 | 151.078 |
-| cpu `f32_mul_add` | MFLOPS | 3.048 | 3.048 | 330.932 | 368.538 | 18488.197 | 142.907 | 142.907 |
+| cpu `i32_add_xor_shift` | MOPS | 148.071 | 148.067 | 339.737 | 377.645 | 42925.552 | 151.077 | 151.078 |
+| cpu `f32_mul_add` | MFLOPS | 3.048 | 3.048 | 330.932 | 368.538 | 18488.197 | 142.906 | 142.907 |
 | cpu `f32_add` | ns | 365.173 | 365.182 | 22.362 | 20.076 | 1.922 | 46.682 | 46.682 |
-| cpu `f32_div` | ns | 1427.541 | 1427.577 | 55.842 | 50.233 | 5.611 | 160.096 | 160.096 |
+| cpu `f32_div` | ns | 1427.541 | 1427.577 | 55.842 | 50.233 | 5.611 | 160.097 | 160.096 |
 | cpu `f32_sin_native` | ns | 5134.874 | 5121.390 | 212.265 | 188.437 | 7.894 | -- | -- |
-| cpu `f32_sin_libm` | ns | 7399.652 | 7399.859 | 3335.699 | 2979.719 | 9.679 | 3615.041 | 3615.041 |
-| cpu `f64_add` | ns | 629.216 | 629.227 | 228.825 | 205.863 | 1.921 | 213.434 | 213.434 |
-| cpu `crc32_16k` | MB/s | 14.421 | 14.420 | 32.540 | 39.829 | 584.881 | 19.298 | 19.298 |
-| memory `internal_read_64k` | MB/s | 158.864 | 158.859 | 356.677 | 396.820 | -- | 199.885 | 199.903 |
+| cpu `f32_sin_libm` | ns | 7399.652 | 7399.859 | 3335.699 | 2979.719 | 9.679 | 3615.058 | 3615.041 |
+| cpu `f64_add` | ns | 629.216 | 629.227 | 228.825 | 205.863 | 1.921 | 213.435 | 213.434 |
+| cpu `crc32_16k` | MB/s | 14.421 | 14.420 | 32.540 | 39.829 | 584.881 | 19.297 | 19.298 |
+| memory `internal_read_64k` | MB/s | 158.864 | 158.859 | 356.677 | 396.820 | -- | 199.893 | 199.903 |
 | memory `internal_latency_256k` | ns | 44.580 | 44.581 | 44.375 | 36.438 | -- | 33.889 | 33.889 |
-| memory `psram_read_4m` | MB/s | -- | -- | 103.858 | 112.704 | -- | -- | 28.007 |
-| memory `psram_copy_4m` | MB/s | -- | -- | 57.116 | 62.089 | -- | -- | 4.674 |
-| memory `psram_latency_4m` | ns | -- | -- | 466.690 | 432.093 | -- | -- | 489.032 |
-| codec `row_13_cells` | ns | 33050.926 | 33238.890 | 14742.646 | 12910.823 | 176.898 | 35740.079 | 35758.412 |
-| codec `cc_build_reply` | ns | 125527.192 | 126825.868 | 75775.270 | 54095.726 | 300.503 | 80373.093 | 80973.095 |
+| memory `psram_read_4m` | MB/s | -- | -- | 103.858 | 112.704 | -- | 27.999 | 28.007 |
+| memory `psram_copy_4m` | MB/s | -- | -- | 57.116 | 62.089 | -- | 4.676 | 4.674 |
+| memory `psram_latency_4m` | ns | -- | -- | 466.690 | 432.093 | -- | 489.551 | 489.032 |
+| codec `row_13_cells` | ns | 33050.926 | 33238.890 | 14742.646 | 12910.823 | 176.898 | 35758.584 | 35758.412 |
+| codec `cc_build_reply` | ns | 125527.192 | 126825.868 | 75775.270 | 54095.726 | 300.503 | 80973.900 | 80973.095 |
 | flight `boot_config_parse` | us | 9754.406 | 9840.032 | 5684.515 | 4174.812 | 25.957 | -- | -- |
 | flight `databoard_read_2_sources` | ns | 565.917 | 565.924 | 214.902 | 185.815 | 2.348 | -- | -- |
 | flight `pid_step` | ns | 4373.527 | 4373.611 | 195.724 | 176.028 | 2.987 | -- | -- |
@@ -97,9 +97,9 @@ Ranking of the boards by the portable score, the same code on every board, so it
 | flight `tick_setting_mean` | us | 248.527 | 238.824 | 24.285 | 21.249 | 0.248 | -- | -- |
 | flight `tick_gliding_mean` | us | 313.345 | 325.474 | 24.437 | 21.852 | 0.286 | -- | -- |
 | flight `tick_gliding_p99` | us | 726.070 | 738.326 | 60.572 | 55.068 | 0.557 | -- | -- |
-| storage `flash_erase_64k_p50` | us | 217737.000 | 86977.000 | 112016.000 | 100240.000 | -- | 74617.000 | 72930.000 |
+| storage `flash_erase_64k_p50` | us | 217737.000 | 86977.000 | 112016.000 | 100240.000 | -- | 74259.000 | 72930.000 |
 | storage `flash_program_256_p50` | us | 876.000 | 391.000 | 548.000 | 499.000 | -- | 409.000 | 413.000 |
-| storage `flash_append_frame_p99` | us | 1344.000 | 1004.000 | 1136.000 | 1195.000 | -- | 581.000 | 584.000 |
+| storage `flash_append_frame_p99` | us | 1344.000 | 1004.000 | 1136.000 | 1195.000 | -- | 582.000 | 584.000 |
 | storage `flash_read_64k` | MB/s | 6.234 | 6.284 | 11.772 | 11.951 | -- | -- | -- |
 | timing `gptimer_isr_to_task_p50` | us | 4.350 | 4.325 | 5.031 | 3.403 | -- | -- | -- |
 | timing `notify_round_trip_same_core_p50` | us | 14.194 | 14.269 | 16.636 | 10.740 | -- | -- | -- |
@@ -126,9 +126,9 @@ Ranking of the boards by the portable score, the same code on every board, so it
 | `rv_zcmp_push_pop` | fail | fail | pass | pass | -- | -- | -- |
 | `internal_ram` | 461 | 463 | 612 | 611 | -- | 520 | 520 |
 | `dma_ram` | 445 | 447 | 572 | 571 | -- | -- | -- |
-| `psram` | fail | fail | pass | pass | -- | fail | pass |
-| `flash_id` | 0x684018 | 0x464016 | 0xc84019 | 0xc84019 | -- | -- | 0x204018 |
-| `flash` | pass | pass | pass | pass | -- | -- | pass |
+| `psram` | fail | fail | pass | pass | -- | pass | pass |
+| `flash_id` | 0x684018 | 0x464016 | 0xc84019 | 0xc84019 | -- | 0x204018 | 0x204018 |
+| `flash` | pass | pass | pass | pass | -- | pass | pass |
 | `temperature_sensor` | pass | pass | pass | pass | -- | pass | pass |
 | `cycle_counter` | pass | pass | pass | pass | -- | pass | pass |
 | `flash_4byte_address` | -- | -- | pass | pass | -- | -- | -- |
