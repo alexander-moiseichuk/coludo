@@ -8,7 +8,7 @@ the C6 (`esp32c6_WaveShare_4MB`, 160 MHz, the same code); the side-by-side metri
 
 | group against the C6 (metrics) | `c5` faster | per clock | `c5-zcb` faster | per clock |
 |---|---:|---:|---:|---:|
-| cpu (23) | 1.58x | 1.06x | 1.58x | 1.06x |
+| cpu (18) | 1.59x | 1.06x | 1.59x | 1.06x |
 | memory, internal SRAM (7) | 1.50x | 1.00x | 1.50x | 1.00x |
 | codec (9) | 1.49x | 1.00x | 1.50x | 1.00x |
 | flight (22) | 1.39x | 0.93x | 1.53x | 1.02x |
@@ -19,7 +19,7 @@ the C6 (`esp32c6_WaveShare_4MB`, 160 MHz, the same code); the side-by-side metri
   the P4's (marchid 0x80000003, mimpid 1): the P4 v1.3's integer side without the FPU. The C6 is the older core
   (marchid 2), without Zcb and Zcmp, with misa's X (its own counter CSRs; the C5 reads the standard cycle CSR).
 - The clock is 1.5x the C6's, and integer, SRAM and codec work scale by exactly that. Software float gains a little
-  more (f32 divide 1.9x, f64 add 1.8x, f64 divide 2.0x), so the cpu group is 1.58x. Portable score 48: the C6 33,
+  more (f32 divide 1.9x, f64 add 1.8x, f64 divide 2.0x), so the cpu group is 1.59x. Portable score 55: the C6 37,
   the RP2350B 57, the P4 v1.3 100.
 - The flight parts run 1.4-1.8x faster, the whole control tick less: means 228 us SETTING (the C6's 239), 268 us
   BOOSTING (339), 214 us GLIDING (325), 210 us LANDING (325); p99 0.48-0.52 ms in every stage (0.54-0.74), max up to

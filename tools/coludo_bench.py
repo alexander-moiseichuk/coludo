@@ -90,19 +90,27 @@ CONTROL_SHARE = 0.5
 STAGES = ('setting', 'boosting', 'gliding', 'landing', 'done')
 
 
+def count(text: str) -> int | None:
+    """`text` as a line count, or None when it is not one (a damaged or merged console line)."""
+    return int(text) if text.isascii() and text.isdigit() else None
+
+
 def dump_of(lines: list[str]) -> list[str] | None:
-    """The last complete dump in `lines` (each without its newline): its lines, or None when none checks out."""
+    """The last complete dump in `lines` (each without its newline): its lines, or None when none checks out. A begin
+    or end line that is damaged only drops its own dump, so a good one later in the console still counts."""
     found = None
     body: list[str] | None = None
-    expected = 0
+    expected = None
     for line in lines:
         if line.startswith(f'{TAG};begin;'):
-            body, expected = [], int(line.split(';')[2])
+            fields = line.split(';')
+            expected = count(fields[2]) if len(fields) == 3 else None
+            body = [] if expected is not None else None
         elif line.startswith(f'{TAG};end;') and body is not None:
             fields = line.split(';')
             text = ''.join(entry + '\n' for entry in body)
             crc = f'{binascii.crc32(text.encode()):08x}'
-            if len(fields) == 4 and int(fields[2]) == len(body) == expected and fields[3] == crc:
+            if len(fields) == 4 and count(fields[2]) == len(body) == expected and fields[3] == crc:
                 found = body
             body = None
         elif body is not None:
@@ -207,8 +215,9 @@ def number(value: str) -> float | None:
 
 
 def scored(name: str, unit: str) -> bool:
-    """Whether a metric counts in the scores."""
-    return (unit in HIGHER or unit in LOWER) and not name.endswith(UNSCORED)
+    """Whether a metric counts in the scores: never a tail latency (UNSCORED), nor a `_native` case, which times the
+    platform's own C library rather than the same code on every board (and only std boards have one)."""
+    return (unit in HIGHER or unit in LOWER) and not name.endswith(UNSCORED) and not name.endswith('_native')
 
 
 def scoring_group(group: str, name: str) -> str:
@@ -253,7 +262,7 @@ def board_table(rows: list[tuple[str, str, str, str]]) -> list[str]:
     out += [
         f'| `{name}` | {value} {unit} |'.replace(' |', ' |') for group, name, value, unit in rows if group == 'meta'
     ]
-    for wanted in GROUPS + ('thermal',):
+    for wanted in ('guard', *GROUPS, 'thermal'):
         selected = [(name, value, unit) for group, name, value, unit in rows if group == wanted]
         if selected:
             out += ['', f'**{wanted}**', '', '| metric | value | unit |', '|---|---:|---|']
@@ -450,16 +459,22 @@ def compare(root: str) -> str:
         + ' | '.join(f'{overall[name]:.0f} ({len(totals[name])})' if name in overall else '--' for name in names)
         + ' |'
     )
-    # a host is the reference a laptop gives, not a board to fly: in the table, out of the ranking
-    ranking = sorted(
-        (name for name in portable if not name.startswith('host_')), key=lambda name: portable[name][0], reverse=True
-    )
+    # a host is the reference a laptop gives, not a board to fly: in the table, out of the ranking; and a board ranks
+    # only on every portable group, so a run that skipped one (a case the guard caught) is never ranked on the rest
+    complete = [name for name in portable if not name.startswith('host_') and portable[name][1] == len(PORTABLE)]
+    ranking = sorted(complete, key=lambda name: portable[name][0], reverse=True)
+    unranked = [
+        f'`{name}` (' + ', '.join(group for group in PORTABLE if score(boards[name], reference, group) is None) + ')'
+        for name in names
+        if not name.startswith('host_') and name not in complete
+    ]
     out += [
         '',
         'Ranking of the boards by the portable score, the same code on every board, so it ranks the hardware. Flight '
         '(std boards only), storage and timing depend on the runner and its OS (a FreeRTOS task switch against a '
         'bare-metal loop), so they are compared in their rows, not ranked: '
-        + ', '.join(f'{index + 1}. `{name}` {portable[name][0]:.0f}' for index, name in enumerate(ranking)),
+        + ', '.join(f'{index + 1}. `{name}` {portable[name][0]:.0f}' for index, name in enumerate(ranking))
+        + ('. Not ranked, a portable group missing from the run: ' + ', '.join(unranked) if unranked else ''),
         '',
         *control_table(boards),
         '',

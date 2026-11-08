@@ -2462,7 +2462,8 @@ def test_coludo_bench_files_a_checked_run_and_scores_by_direction():
                  'coludo_bench;probe;rv_f_fadd_s;pass;supported', 'coludo_bench;probe;rv_m_mul;pass;supported']
     faster = ['coludo_bench;meta;commit;bbbb;', 'coludo_bench;cpu;f32_add;10.000;ns',
               'coludo_bench;flight;tick_gliding_p99;500.000;us', 'coludo_bench;probe;rv_zba_sh1add;pass;supported',
-              'coludo_bench;probe;rv_f_fadd_s;fail;trapped', 'coludo_bench;probe;rv_m_mul;pass;supported']
+              'coludo_bench;probe;rv_f_fadd_s;fail;trapped', 'coludo_bench;probe;rv_m_mul;pass;supported',
+              'coludo_bench;guard;storage_erase;skipped;did not finish on an earlier boot']
     assert coludo_bench.dump_of(console(reference)) == reference
     # NEGATIVE: a changed byte or a wrong count files nothing
     damaged = console(reference)
@@ -2471,6 +2472,16 @@ def test_coludo_bench_files_a_checked_run_and_scores_by_direction():
     short = console(reference)
     short[1] = 'coludo_bench;begin;4'
     assert coludo_bench.dump_of(short) is None
+    # NEGATIVE: a damaged count drops only its own dump: a merged begin line before a good dump, a mangled end count
+    # after one, an empty count -- none raises, and the good dump is the one found
+    merged = ['coludo_bench;begin;2coludo_bench;meta;commit;aaaa;', 'coludo_bench;cpu;f32_add;20.000;ns',
+              'coludo_bench;end;2;00000000']
+    assert coludo_bench.dump_of([*merged, *console(reference)]) == reference
+    assert coludo_bench.dump_of([*console(reference), 'coludo_bench;begin;1', 'x', 'coludo_bench;end;�;00']) \
+        == reference
+    assert coludo_bench.dump_of(['coludo_bench;begin;', 'coludo_bench;end;0;00000000']) is None
+    # a _native case times the platform's C library: shown, never scored
+    assert not coludo_bench.scored('f32_sin_native', 'ns') and coludo_bench.scored('f32_sin_libm', 'ns')
     with tempfile.TemporaryDirectory() as root:
         when = coludo_bench.datetime.datetime(2026, 11, 8, 19, 5)
         coludo_bench.file_run(console(reference), os.path.join(root, 'esp32p4v1.3_WaveShare'), 'taster', when)
@@ -2496,6 +2507,9 @@ def test_coludo_bench_files_a_checked_run_and_scores_by_direction():
         with open(readme) as handle:
             text = handle.read()
         assert '| cpu | 100 (1) | 200 (1) |' in text, text
+        # NEGATIVE: a board ranks only on every portable group; these two have cpu alone, so neither is ranked
+        assert 'Not ranked, a portable group missing from the run: `esp32p4v1.3_WaveShare` (memory, codec), ' \
+            '`rp2350b_WeAct` (memory, codec)' in text, text
         assert '| `rv_zba_sh1add` | fail | pass |' in text, text
         # the instruction sets against the reference: what it gains (+) and lacks (-), and the same left unmarked
         assert '| Zba (`rv_zba_sh1add`) | no | **yes +** |' in text, text
@@ -2529,7 +2543,12 @@ def test_coludo_bench_files_a_checked_run_and_scores_by_direction():
         with open(readme) as handle:
             text = handle.read()
         assert text.count('hand notes') == 1 and text.count(coludo_bench.GENERATED_BEGIN) == 1, text
-        assert coludo_bench.report(os.path.join(root, 'rp2350b_WeAct')).endswith('README.md')
+        board_readme = coludo_bench.report(os.path.join(root, 'rp2350b_WeAct'))
+        with open(board_readme) as handle:
+            board_text = handle.read()
+        # a case the guard skipped is in the board's README, not silently absent
+        assert '**guard**' in board_text, board_text
+        assert '| `storage_erase` | skipped | did not finish on an earlier boot |' in board_text, board_text
 
 
 test_coludo_bench_files_a_checked_run_and_scores_by_direction()

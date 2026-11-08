@@ -10,7 +10,7 @@ A **MuseLab ESP32-C6 dev kit with 16 MB of external flash** (ESP32-C6, QFN40, si
   the sustained program rate is 0.30 MB/s (0.71), and the ring's append is 502 us p50 (254). Reads are the same (6.2
   MB/s). For the telemetry ring, the flash part matters more than the chip.
 - Against the C5 (`esp32c5_Seeed_XIAO`, 240 MHz) it stands as the 4 MB board does: the C5 is 1.5x on integer, SRAM
-  and codec work (the clock exactly), 1.58x on cpu, 1.39x on flight (1.53x with Zcb). The side-by-side is in the
+  and codec work (the clock exactly), 1.59x on cpu, 1.39x on flight (1.53x with Zcb). The side-by-side is in the
   [common README](../README.md#the-esp32-c5-against-the-esp32-c6).
 
 <!-- coludo_bench: generated, tools/coludo_bench.py -->

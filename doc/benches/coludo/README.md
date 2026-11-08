@@ -56,7 +56,7 @@ the C5's 1.5x clock out.
 
 | group (metrics) | `c5` faster | per clock | `c5-zcb` faster | per clock |
 |---|---:|---:|---:|---:|
-| cpu (23) | 1.58x | 1.06x | 1.58x | 1.06x |
+| cpu (18) | 1.59x | 1.06x | 1.59x | 1.06x |
 | memory, internal SRAM (7) | 1.50x | 1.00x | 1.50x | 1.00x |
 | codec (9) | 1.49x | 1.00x | 1.50x | 1.00x |
 | flight (22) | 1.39x | 0.93x | 1.53x | 1.02x |
@@ -74,7 +74,7 @@ the C5's 1.5x clock out.
 | timer ISR to task, notify round trip | 4.33, 14.4 us | 2.85, 8.8 us | 2.86, 8.8 us |
 | internal heap: total, lowest | 464, 152 KB | 358, 43 KB | 358, 43 KB |
 | PSRAM beyond the cache: read, write | none | 25, 13.8 MB/s | 25, 13.8 MB/s |
-| portable score (the P4 v1.3 = 100) | 33 | 48 | 48 |
+| portable score (the P4 v1.3 = 100) | 37 | 55 | 55 |
 
 - Per clock the C5 core matches the C6 in integer, SRAM and codec work, so those scale by exactly the 1.5x clock;
   only software float gains more (1.06x per clock over the cpu group, 1.2-1.35x in f32 divide, f64 add and divide).
@@ -98,17 +98,17 @@ Each board's newest run, scored against **esp32p4v1.3_WaveShare** (= 100; more i
 
 | score | `esp32c5_Seeed_XIAO` | `esp32c6_MuseLab_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `host_i7-1185G7_panda` | `rp2350b_SpotPear` | `rp2350b_WeAct` |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| cpu | 23 (23) | 14 (23) | 14 (23) | 100 (23) | 112 (23) | 4554 (23) | 55 (18) | 55 (18) |
+| cpu | 33 (18) | 21 (18) | 21 (18) | 100 (18) | 112 (18) | 5565 (18) | 55 (18) | 55 (18) |
 | memory | 71 (7) | 51 (8) | 52 (8) | 100 (8) | 115 (8) | -- | 65 (8) | 65 (8) |
 | psram | 21 (14) | -- | -- | 100 (18) | 110 (18) | -- | 18 (15) | 18 (15) |
 | codec | 70 (9) | 47 (9) | 47 (9) | 100 (9) | 123 (9) | 5166 (9) | 52 (9) | 52 (9) |
 | flight | 22 (21) | 15 (21) | 14 (21) | 100 (22) | 116 (22) | 7751 (21) | -- | -- |
 | storage | 110 (13) | 117 (13) | 168 (13) | 100 (13) | 112 (13) | -- | 204 (11) | 213 (11) |
 | timing | 66 (21) | 45 (21) | 45 (21) | 100 (23) | 135 (23) | -- | 71 (2) | 71 (2) |
-| **portable** (cpu, memory, codec) | **48** (3) | **33** (3) | **33** (3) | **100** (3) | **116** (3) | **4850** (2) | **57** (3) | **57** (3) |
-| overall (every group it has) | 45 (7) | 37 (6) | 39 (6) | 100 (7) | 117 (7) | 5671 (3) | 60 (6) | 61 (6) |
+| **portable** (cpu, memory, codec) | **55** (3) | **37** (3) | **37** (3) | **100** (3) | **117** (3) | **5362** (2) | **57** (3) | **57** (3) |
+| overall (every group it has) | 48 (7) | 40 (6) | 42 (6) | 100 (7) | 117 (7) | 6063 (3) | 60 (6) | 61 (6) |
 
-Ranking of the boards by the portable score, the same code on every board, so it ranks the hardware. Flight (std boards only), storage and timing depend on the runner and its OS (a FreeRTOS task switch against a bare-metal loop), so they are compared in their rows, not ranked: 1. `esp32p4v3.2_WaveShare` 116, 2. `esp32p4v1.3_WaveShare` 100, 3. `rp2350b_SpotPear` 57, 4. `rp2350b_WeAct` 57, 5. `esp32c5_Seeed_XIAO` 48, 6. `esp32c6_WaveShare_4MB` 33, 7. `esp32c6_MuseLab_16MB` 33
+Ranking of the boards by the portable score, the same code on every board, so it ranks the hardware. Flight (std boards only), storage and timing depend on the runner and its OS (a FreeRTOS task switch against a bare-metal loop), so they are compared in their rows, not ranked: 1. `esp32p4v3.2_WaveShare` 117, 2. `esp32p4v1.3_WaveShare` 100, 3. `rp2350b_SpotPear` 57, 4. `rp2350b_WeAct` 57, 5. `esp32c5_Seeed_XIAO` 55, 6. `esp32c6_WaveShare_4MB` 37, 7. `esp32c6_MuseLab_16MB` 37
 
 **Which board holds the coludo control loop**: the flight tick (the TMS-8 config, the real code, the sensors aside) paced by a hardware timer. A rate is held when no period was missed and the p99 from the timer interrupt to the end of the tick leaves at least 50% of the period free for what the bench does not run (the sensors, the recorder, the link).
 

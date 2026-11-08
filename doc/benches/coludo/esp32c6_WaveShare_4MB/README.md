@@ -13,7 +13,7 @@ RV32IMAC core at 160 MHz, no FPU, 512 KB SRAM, no PSRAM. Built `c6`.
 - Two fixes came from this board: the flight cases now share one parsed config (copies per case ran a 512 KB part out
   of heap), and the ring check regenerates its frames instead of keeping them.
 - **Against the C5** (`esp32c5_Seeed_XIAO`, 240 MHz, the same code): the C5 core matches this one per clock in
-  integer, SRAM and codec work, so it is 1.5x on those, 1.58x on cpu (software float gains a little more), 1.39x on
+  integer, SRAM and codec work, so it is 1.5x on those, 1.59x on cpu (software float gains a little more), 1.39x on
   the flight group (1.53x built with the Zcb this core lacks), with the 400 Hz loop at 0.66 ms p99 against 0.95. This
   board keeps 105 KB more SRAM (152 KB left at the lowest against 43). The side-by-side is in the
   [common README](../README.md#the-esp32-c5-against-the-esp32-c6).
