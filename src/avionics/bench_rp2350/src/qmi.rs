@@ -169,8 +169,8 @@ fn pin_function(pin: usize, function: u8) {
     }
 }
 
-/// The flash's JEDEC id and its size in bytes (2^capacity), as probe lines.
-pub fn probe_flash(report: &mut Report) {
+/// The flash's JEDEC id and its size in bytes (2^capacity), as probe lines; the size, when the id gives one.
+pub fn probe_flash(report: &mut Report) -> Option<usize> {
     let mut id = [0u8; 3];
     // SAFETY: interrupts off; core 1 is not started at the probe.
     cortex_m::interrupt::free(|_| unsafe { flash_id(&mut id) });
@@ -187,6 +187,7 @@ pub fn probe_flash(report: &mut Report) {
         known,
         &format!("{size} MB from the JEDEC capacity 0x{:02x}", id[2]),
     );
+    known.then(|| 1usize << id[2])
 }
 
 /// The QSPI PSRAM found and set up: its size in bytes and its pin; reported either way.

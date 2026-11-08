@@ -166,7 +166,7 @@ fn main() -> ! {
     guard::start(&mut report, watchdog);
     meta(&mut report, system_mhz);
     probe::run(&mut report);
-    qmi::probe_flash(&mut report);
+    let capacity = qmi::probe_flash(&mut report);
     let psram = qmi::psram(&mut report, system_mhz * 1_000_000);
     report.probe("temperature_sensor", sensor.is_some(), "ADC input, on-die");
     let clock = Cycles::new();
@@ -191,7 +191,7 @@ fn main() -> ! {
     }
     guard::case(&mut report, 2, |report| codec::run(&clock, report));
     report.note("flight: not on this platform (its crates need std)");
-    storage::run(&clock, &mut report);
+    storage::run(&clock, &mut report, capacity);
     timing::run(&clock, &mut report, pac.PSM, pac.PPB, pac.SIO);
     guard::case(&mut report, 11, |report| die(report, sensor.is_some(), "end"));
     guard::finish();

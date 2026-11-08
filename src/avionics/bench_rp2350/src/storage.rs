@@ -1,7 +1,10 @@
 //! Coludo project, copyright under MIT license, Alexander Moiseichuk
 //!
 //! The QSPI flash through the RP2350's QMI, on a scratch region past the image (COLUDO_BENCH_FLASH_SCRATCH at build
-//! time, else 2 MB in: the RP2350B boards here carry 16 MB):
+//! time, hex on a 64 KB block, else 2 MB in: the RP2350B boards here carry 16 MB). The region is erased only when it
+//! lies past the image and inside the flash, and reads blank or starts with the pattern an earlier run leaves there;
+//! anything else may be another program's data (the WeAct guide's MicroPython keeps its filesystem from 2 MB), and
+//! the cases are skipped with the reason, unless the build says to erase it (COLUDO_BENCH_FLASH_OVERWRITE=1). Then:
 //!  * XIP reads: the region through the cache (cold), a 16 KB block again (warm: the 16 KB XIP cache), and through the
 //!    uncached alias;
 //!  * the bootrom's erase and program, as the ESP runs time theirs: programmed 64 KB blocks, programmed and blank 4 KB
@@ -14,6 +17,7 @@
 //! (the flash stays in its serial command state), so the QMI's chip-select-0 read setup, saved before, is written back
 //! after, and code runs from flash at the bootrom's speed again.
 
+use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 
@@ -35,15 +39,54 @@ const XIP_NOCACHE: usize = 0x1400_0000;
 
 /// The scratch region's offset in flash.
 const SCRATCH: u32 = match option_env!("COLUDO_BENCH_FLASH_SCRATCH") {
-    Some(text) => match u32::from_str_radix(text, 16) {
-        Ok(offset) => offset,
-        Err(_) => 0x20_0000,
-    },
+    Some(text) => hex(text.as_bytes()),
     None => 0x20_0000,
+};
+
+/// Whether the build erases a scratch region that holds something else (COLUDO_BENCH_FLASH_OVERWRITE=1).
+const OVERWRITE: bool = match option_env!("COLUDO_BENCH_FLASH_OVERWRITE") {
+    Some(text) => text.len() == 1 && text.as_bytes()[0] == b'1',
+    None => false,
 };
 
 /// The span of it the cases use.
 const SPAN: usize = 256 << 10;
+
+/// The most the bootrom's 3-byte addresses reach.
+const REACH: usize = 16 << 20;
+
+unsafe extern "C" {
+    /// The end of the image in flash (memory.x: past its end block).
+    static __flash_binary_end: u8;
+}
+
+/// `text` as a hex offset, `0x` optional, on a 64 KB block (the block erases are timed there); anything else stops the
+/// build rather than falling back to a default the override was meant to move away from.
+const fn hex(text: &[u8]) -> u32 {
+    let mut index = if text.len() > 2 && text[0] == b'0' && (text[1] == b'x' || text[1] == b'X') {
+        2
+    } else {
+        0
+    };
+    assert!(index < text.len(), "COLUDO_BENCH_FLASH_SCRATCH: no digits");
+    let mut value: u32 = 0;
+    while index < text.len() {
+        let digit = match text[index] {
+            byte @ b'0'..=b'9' => byte - b'0',
+            byte @ b'a'..=b'f' => byte - b'a' + 10,
+            byte @ b'A'..=b'F' => byte - b'A' + 10,
+            _ => panic!("COLUDO_BENCH_FLASH_SCRATCH: not a hex number"),
+        };
+        assert!(value < 1 << 28, "COLUDO_BENCH_FLASH_SCRATCH: past 32 bits");
+        value = value * 16 + digit as u32;
+        index += 1;
+    }
+    assert!(
+        value.is_multiple_of(0x1_0000),
+        "COLUDO_BENCH_FLASH_SCRATCH: not on a 64 KB block"
+    );
+    value
+}
 
 /// The bootrom's flash functions, looked up (from flash) before the RAM routine runs.
 struct Rom {
@@ -169,8 +212,51 @@ fn read_rate<C: Clock>(clock: &C, address: usize, bytes: usize) -> (f64, u32) {
     (bytes as f64 * 1e3 / took.max(1.0), total)
 }
 
-/// Every flash case.
-pub fn run<C: Clock>(clock: &C, report: &mut Report) {
+/// Why the scratch region may not be erased on a flash of `capacity` bytes, or None when it may: past the image,
+/// inside the flash (and the bootrom's reach), and blank or starting with the 256 B `pattern` the program case leaves
+/// there -- unless the build said to erase whatever it holds.
+fn refusal(capacity: Option<usize>, pattern: &[u8]) -> Option<String> {
+    let image_end = (&raw const __flash_binary_end) as usize - XIP_BASE;
+    let (start, end) = (SCRATCH as usize, SCRATCH as usize + SPAN);
+    let Some(capacity) = capacity else {
+        return Some("the flash's size is unknown".into());
+    };
+    if start < image_end {
+        return Some(alloc::format!(
+            "0x{start:x} is inside the image, which ends at 0x{image_end:x}"
+        ));
+    }
+    if end > capacity.min(REACH) {
+        return Some(alloc::format!(
+            "0x{start:x} + {} KB is past the flash ({} MB, the bootrom reaching 16)",
+            SPAN >> 10,
+            capacity >> 20
+        ));
+    }
+    // SAFETY: reads inside the flash's uncached window, the region inside the flash.
+    let word = |offset: usize| unsafe { core::ptr::read_volatile((XIP_NOCACHE + start + offset) as *const u32) };
+    let ours = || {
+        (0..256)
+            .step_by(4)
+            .all(|offset| word(offset).to_le_bytes() == pattern[offset..offset + 4])
+    };
+    let blank = || (0..SPAN).step_by(4).all(|offset| word(offset) == u32::MAX);
+    (!OVERWRITE && !ours() && !blank()).then(|| {
+        alloc::format!(
+            "0x{start:x} holds data that is not this bench's (the WeAct guide's MicroPython keeps its filesystem from \
+             2 MB): COLUDO_BENCH_FLASH_OVERWRITE=1 builds one that erases it"
+        )
+    })
+}
+
+/// Every flash case, on a flash of `capacity` bytes (the JEDEC id's, None when unknown).
+pub fn run<C: Clock>(clock: &C, report: &mut Report, capacity: Option<usize>) {
+    let pattern: Vec<u8> = (0..4096u32).map(|index| (index * 11 + 5) as u8).collect();
+    if let Some(reason) = refusal(capacity, &pattern) {
+        report.fact(GROUP, "scratch", "refused", &reason);
+        report.note(&alloc::format!("storage: the flash cases skipped: {reason}"));
+        return;
+    }
     report.fact(
         GROUP,
         "scratch",
@@ -178,7 +264,6 @@ pub fn run<C: Clock>(clock: &C, report: &mut Report) {
         &alloc::format!("{} KB", SPAN >> 10),
     );
     let flash = Flash::new();
-    let pattern: Vec<u8> = (0..4096u32).map(|index| (index * 11 + 5) as u8).collect();
     guard::case(report, 3, |report| {
         // every timed erase from the same state: the span erased and then programmed in full, untimed
         flash.erase(0, SPAN);

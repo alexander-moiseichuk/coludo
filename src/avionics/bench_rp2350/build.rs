@@ -22,6 +22,7 @@ fn main() {
     for variable in [
         "COLUDO_BENCH_VARIANT",
         "COLUDO_BENCH_FLASH_SCRATCH",
+        "COLUDO_BENCH_FLASH_OVERWRITE",
         "CARGO_ENCODED_RUSTFLAGS",
     ] {
         println!("cargo:rerun-if-env-changed={variable}");
