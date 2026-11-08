@@ -2484,6 +2484,12 @@ def test_coludo_bench_files_a_checked_run_and_scores_by_direction():
         # NEGATIVE: a p99 is reported, never scored; a group the board lacks has no score
         assert coludo_bench.score(rows, known, 'flight') is None
         assert coludo_bench.score(rows, known, 'memory') is None
+        # the memory group's PSRAM lines are scored apart: the reference's psram_read_4m is its psram score
+        assert coludo_bench.score(known, known, 'psram') == (100.0, 1)
+        assert coludo_bench.score(known, known, 'memory') is None, 'no internal RAM line in the reference'
+        assert coludo_bench.scoring_group('memory', 'internal_read_64k') == 'memory'
+        assert coludo_bench.scoring_group('memory', 'psram_latency_4m') == 'psram'
+        assert coludo_bench.scoring_group('cpu', 'psram_like_name') == 'cpu', 'only the memory group splits'
         readme = coludo_bench.compare(root)
         with open(readme) as handle:
             text = handle.read()

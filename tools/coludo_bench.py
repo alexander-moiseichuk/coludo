@@ -41,7 +41,7 @@ HIGHER = {'MB/s', 'MOPS', 'MFLOPS', 'MHz'}
 LOWER = {'ns', 'us', 'ms'}
 # latency suffixes kept out of the scores
 UNSCORED = ('_p99', '_p999', '_max')
-GROUPS = ('cpu', 'memory', 'codec', 'flight', 'storage', 'timing')
+GROUPS = ('cpu', 'memory', 'psram', 'codec', 'flight', 'storage', 'timing')
 # the groups whose code is the same on every board (crates/coludo_bench): the ranking's
 PORTABLE = ('cpu', 'memory', 'codec')
 GENERATED_BEGIN = '<!-- coludo_bench: generated, tools/coludo_bench.py -->'
@@ -204,6 +204,12 @@ def scored(name: str, unit: str) -> bool:
     return (unit in HIGHER or unit in LOWER) and not name.endswith(UNSCORED)
 
 
+def scoring_group(group: str, name: str) -> str:
+    """The group a metric is scored in: the memory group's PSRAM lines apart (`psram`), so a board is ranked on the
+    RAM every board has, and a PSRAM is compared with the PSRAMs."""
+    return 'psram' if group == 'memory' and name.startswith('psram_') else group
+
+
 def geometric_mean(values: list[float]) -> float:
     """The geometric mean of positive `values`."""
     return math.exp(sum(math.log(value) for value in values) / len(values))
@@ -214,10 +220,14 @@ def score(
 ) -> tuple[float, int] | None:
     """`rows`' score in `group` against `reference` (100 = the same), and over how many metrics; None with none
     shared."""
-    known = {(name, unit): number(value) for row_group, name, value, unit in reference if row_group == group}
+    known = {
+        (name, unit): number(value)
+        for row_group, name, value, unit in reference
+        if scoring_group(row_group, name) == group
+    }
     logs = []
     for row_group, name, value, unit in rows:
-        if row_group != group or not scored(name, unit):
+        if scoring_group(row_group, name) != group or not scored(name, unit):
             continue
         mine, theirs = number(value), known.get((name, unit))
         if mine is None or theirs is None or mine <= 0 or theirs <= 0:

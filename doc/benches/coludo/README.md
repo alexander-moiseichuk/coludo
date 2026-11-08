@@ -48,7 +48,8 @@ flight firmware back (`firmware/flash.sh`).
 
 ## Cross-check
 
-The scores below compare each board with the WaveShare v1.3 P4 (the taster): 100 means the same, more is faster. They
+The scores below compare each board with the WaveShare v1.3 P4 (the taster): 100 means the same, more is faster. A
+board's PSRAM is scored in its own row (`psram`), apart from the internal RAM every board has (`memory`). They
 are the geometric mean of the shared metrics per group, with p99 and worse reported but not scored. A board that lacks
 a group has no score there, and its overall score covers only its groups. Regenerate with
 `tools/coludo_bench.py compare`.
@@ -59,15 +60,16 @@ Each board's newest run, scored against **esp32p4v1.3_WaveShare** (= 100; more i
 | score | `esp32c6_MuseLab_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `host_i7-1185G7_panda` | `rp2350b_SpotPear` | `rp2350b_WeAct` |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | cpu | 14 (23) | 14 (23) | 100 (23) | 112 (23) | 4554 (23) | 55 (18) | 55 (18) |
-| memory | 51 (8) | 52 (8) | 100 (26) | 112 (26) | -- | 65 (8) | 28 (23) |
+| memory | 51 (8) | 52 (8) | 100 (8) | 115 (8) | -- | 65 (8) | 65 (8) |
+| psram | -- | -- | 100 (18) | 110 (18) | -- | -- | 18 (15) |
 | codec | 47 (9) | 47 (9) | 100 (9) | 123 (9) | 5166 (9) | 55 (9) | 52 (9) |
 | flight | 15 (21) | 14 (21) | 100 (22) | 116 (22) | 7751 (21) | -- | -- |
 | storage | 117 (13) | 168 (13) | 100 (13) | 112 (13) | -- | 206 (11) | 213 (11) |
 | timing | 45 (21) | 45 (21) | 100 (23) | 135 (23) | -- | 71 (2) | 71 (2) |
-| **portable** (cpu, memory, codec) | **33** (3) | **33** (3) | **100** (3) | **115** (3) | **4850** (2) | **58** (3) | **43** (3) |
-| overall (every group it has) | 37 (6) | 39 (6) | 100 (6) | 118 (6) | 5671 (3) | 78 (5) | 66 (5) |
+| **portable** (cpu, memory, codec) | **33** (3) | **33** (3) | **100** (3) | **116** (3) | **4850** (2) | **58** (3) | **57** (3) |
+| overall (every group it has) | 37 (6) | 39 (6) | 100 (7) | 117 (7) | 5671 (3) | 78 (5) | 61 (6) |
 
-Ranking of the boards by the portable score, the same code on every board, so it ranks the hardware. Flight (std boards only), storage and timing depend on the runner and its OS (a FreeRTOS task switch against a bare-metal loop), so they are compared in their rows, not ranked: 1. `esp32p4v3.2_WaveShare` 115, 2. `esp32p4v1.3_WaveShare` 100, 3. `rp2350b_SpotPear` 58, 4. `rp2350b_WeAct` 43, 5. `esp32c6_WaveShare_4MB` 33, 6. `esp32c6_MuseLab_16MB` 33
+Ranking of the boards by the portable score, the same code on every board, so it ranks the hardware. Flight (std boards only), storage and timing depend on the runner and its OS (a FreeRTOS task switch against a bare-metal loop), so they are compared in their rows, not ranked: 1. `esp32p4v3.2_WaveShare` 116, 2. `esp32p4v1.3_WaveShare` 100, 3. `rp2350b_SpotPear` 58, 4. `rp2350b_WeAct` 57, 5. `esp32c6_WaveShare_4MB` 33, 6. `esp32c6_MuseLab_16MB` 33
 
 | metric | unit | `esp32c6_MuseLab_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `host_i7-1185G7_panda` | `rp2350b_SpotPear` | `rp2350b_WeAct` |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
