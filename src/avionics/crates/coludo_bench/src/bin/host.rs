@@ -51,12 +51,24 @@ fn first_line(program: &str, arguments: &[&str]) -> String {
         .unwrap_or_else(|| "unknown".to_string())
 }
 
-/// The commit of the tree the run is started in, `-dirty` when its tracked files changed (the host runs where it
-/// builds, so it asks git as the board runners' build scripts do).
+/// What the host binary is made of, from the repository's top: the crates (this one with them), the workspace's
+/// manifest and lock, and the TMS-8 config the flight cases fly.
+const SOURCES: [&str; 4] = [
+    "src/avionics/crates",
+    "src/avionics/Cargo.toml",
+    "src/avionics/Cargo.lock",
+    "launches/20261205/TMS-8/tms8.config",
+];
+
+/// The commit of the tree the run is started in, `-dirty` when what the binary is made of changed (SOURCES alone, as
+/// the board runners' build scripts check: a README a collect regenerated is not that; the host runs where it
+/// builds, so it asks git at the run).
 fn commit() -> String {
     let commit = first_line("git", &["rev-parse", "--short=12", "HEAD"]);
+    let top = first_line("git", &["rev-parse", "--show-toplevel"]);
     let changed = std::process::Command::new("git")
-        .args(["status", "--porcelain", "--untracked-files=no"])
+        .args(["-C", &top, "status", "--porcelain", "--untracked-files=no", "--"])
+        .args(SOURCES)
         .output()
         .is_ok_and(|output| !output.stdout.is_empty());
     format!("{commit}{}", if changed { "-dirty" } else { "" })
