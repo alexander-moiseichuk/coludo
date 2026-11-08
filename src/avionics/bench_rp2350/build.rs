@@ -14,6 +14,15 @@ fn output(program: &str, arguments: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
+/// What the binary is made of, from the repository's top: this runner, the crates it links, and the workspace's
+/// manifest and lock.
+const SOURCES: [&str; 4] = [
+    "src/avionics/bench_rp2350",
+    "src/avionics/crates",
+    "src/avionics/Cargo.toml",
+    "src/avionics/Cargo.lock",
+];
+
 fn main() {
     let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR"));
     std::fs::write(out.join("memory.x"), include_bytes!("memory.x")).expect("memory.x");
@@ -32,23 +41,20 @@ fn main() {
     let variant = std::env::var("COLUDO_BENCH_VARIANT")
         .unwrap_or_else(|_| if fast { "rp2350b-dcp" } else { "rp2350b" }.to_string());
     println!("cargo:rustc-env=BENCH_VARIANT={variant}");
+    // the commit, marked when what the binary is made of had changes (SOURCES alone: a README a collect regenerates is
+    // not that), and the stamp again whenever it can change -- a commit or checkout, the index, an edit to a source
+    // (any rerun-if line ends cargo's own scan of the package, so each one is named)
+    let top = output("git", &["rev-parse", "--show-toplevel"]).unwrap_or_else(|| "..".to_string());
     let commit = output("git", &["rev-parse", "--short=12", "HEAD"]).unwrap_or_else(|| "unknown".to_string());
-    let dirty = output("git", &["status", "--porcelain", "--untracked-files=no"]).is_some_and(|text| !text.is_empty());
+    let mut status = vec!["-C", &top, "status", "--porcelain", "--untracked-files=no", "--"];
+    status.extend(SOURCES);
+    let dirty = output("git", &status).is_some_and(|text| !text.is_empty());
     println!(
         "cargo:rustc-env=BENCH_COMMIT={commit}{}",
         if dirty { "-dirty" } else { "" }
     );
-    // the stamp again whenever it can change: a commit or checkout, the index, or an edit to any source the binary is
-    // made of (any rerun-if line ends cargo's own scan of the package, so each one is named)
-    if let Some(top) = output("git", &["rev-parse", "--show-toplevel"]) {
-        for path in [
-            ".git/logs/HEAD",
-            ".git/index",
-            "src/avionics/crates",
-            "src/avionics/bench_rp2350/src",
-        ] {
-            println!("cargo:rerun-if-changed={top}/{path}");
-        }
+    for path in [".git/logs/HEAD", ".git/index"].iter().chain(SOURCES.iter()) {
+        println!("cargo:rerun-if-changed={top}/{path}");
     }
     let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".to_string());
     let version = output(&rustc, &["-V"]).unwrap_or_else(|| "unknown".to_string());

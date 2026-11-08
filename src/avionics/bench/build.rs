@@ -15,6 +15,16 @@ fn output(program: &str, arguments: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
+/// What the binary is made of, from the repository's top: this runner, the crates it links, the workspace's manifest
+/// and lock, and the TMS-8 config the flight cases fly.
+const SOURCES: [&str; 5] = [
+    "src/avionics/bench",
+    "src/avionics/crates",
+    "src/avionics/Cargo.toml",
+    "src/avionics/Cargo.lock",
+    "launches/20261205/TMS-8/tms8.config",
+];
+
 fn main() {
     embuild::espidf::sysenv::output();
     for variable in [
@@ -32,26 +42,21 @@ fn main() {
     println!("cargo:rustc-env=BENCH_VARIANT={variant}");
     let psram = std::env::var("COLUDO_BENCH_PSRAM_MB").unwrap_or_else(|_| "0".to_string());
     println!("cargo:rustc-env=BENCH_PSRAM_MB={psram}");
-    // the commit, marked when the tracked tree had changes: a number belongs to the code that made it
+    // the commit, marked when what the binary is made of had changes: a number belongs to the code that made it (a
+    // README a collect regenerates is not that, so the check looks at SOURCES alone), and the stamp again whenever
+    // it can change -- a commit or checkout, the index, an edit to a source (any rerun-if line ends cargo's own scan
+    // of the package, so each one is named)
+    let top = output("git", &["rev-parse", "--show-toplevel"]).unwrap_or_else(|| "..".to_string());
     let commit = output("git", &["rev-parse", "--short=12", "HEAD"]).unwrap_or_else(|| "unknown".to_string());
-    let dirty = output("git", &["status", "--porcelain", "--untracked-files=no"]).is_some_and(|text| !text.is_empty());
+    let mut status = vec!["-C", &top, "status", "--porcelain", "--untracked-files=no", "--"];
+    status.extend(SOURCES);
+    let dirty = output("git", &status).is_some_and(|text| !text.is_empty());
     println!(
         "cargo:rustc-env=BENCH_COMMIT={commit}{}",
         if dirty { "-dirty" } else { "" }
     );
-    // the stamp again whenever it can change: a commit or checkout, the index, or an edit to any source the binary is
-    // made of (any rerun-if line ends cargo's own scan of the package, so each one is named)
-    if let Some(top) = output("git", &["rev-parse", "--show-toplevel"]) {
-        for path in [
-            ".git/logs/HEAD",
-            ".git/index",
-            "src/avionics/crates",
-            "src/avionics/bench/src",
-            "src/avionics/bench/variants",
-            "launches/20261205/TMS-8/tms8.config",
-        ] {
-            println!("cargo:rerun-if-changed={top}/{path}");
-        }
+    for path in [".git/logs/HEAD", ".git/index"].iter().chain(SOURCES.iter()) {
+        println!("cargo:rerun-if-changed={top}/{path}");
     }
     let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".to_string());
     let version = output(&rustc, &["-V"]).unwrap_or_else(|| "unknown".to_string());
