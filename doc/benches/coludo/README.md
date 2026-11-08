@@ -38,7 +38,7 @@ Latencies come as p50 / p99 / p99.9 / max / mean (µs); costs are the best of fi
 
 The variants live in `src/avionics/bench/variants/`: `p4-v1` (WaveShare v1.3, the flight configuration, the flight
 partition table: nvs, cfg and the ring stay as they are, `ota_1` is the scratch region), `p4-v3` and `p4-v3-zb` (silicon
-v3.x, 400 MHz), `c6`, `c6-16mb` and `c5` (the Seeed XIAO ESP32-C5). A new board kind is one `.env` and one `.defaults` file (chip, revision, flash
+v3.x, 400 MHz), `c6`, `c6-16mb`, `c5` and `c5-zcb` (the Seeed XIAO ESP32-C5). A new board kind is one `.env` and one `.defaults` file (chip, revision, flash
 size and table, console). PSRAM is found at run time and capped by `COLUDO_BENCH_PSRAM_MB` when set.
 
 A board's folder (`<chip>_<vendor>`) keeps every run: `<date>T<hhmmss>_<commit>_<variant>.csv` (`group;name;value;unit`) and
