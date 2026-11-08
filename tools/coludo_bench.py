@@ -290,9 +290,70 @@ def report(folder: str) -> str:
     return readme
 
 
+def instruction_sets(boards: dict[str, list[tuple[str, str, str, str]]], baseline: str) -> list[str]:
+    """The RISC-V boards' instruction probes (`rv_*`: an instruction of each extension, run or trapped) against
+    `baseline`'s, as a table: yes or no per extension, a difference marked + (runs what the baseline traps) or -
+    (traps what it runs), each board's differences in one row, its misa letters and core ids below; the baseline's
+    column first. Nothing when no board probed RISC-V; the first RISC-V board stands in for a baseline that did not."""
+    risc_v = [name for name, rows in boards.items() if any(row[0] == 'probe' and row[1][:3] == 'rv_' for row in rows)]
+    if not risc_v:
+        return []
+    if baseline not in risc_v:
+        baseline = risc_v[0]
+    names = [baseline] + [name for name in risc_v if name != baseline]
+    probes: list[str] = []
+    for name in names:
+        probes += [row[1] for row in boards[name] if row[0] == 'probe' and row[1][:3] == 'rv_' and row[1] not in probes]
+
+    def runs(name: str, probe: str) -> bool | None:
+        return {'pass': True, 'fail': False}.get(fact(boards[name], 'probe', probe))
+
+    def extension(probe: str) -> str:
+        letters = probe.split('_')[1]
+        return letters.upper() if len(letters) == 1 else letters.capitalize()
+
+    def differs(name: str, probe: str) -> bool:
+        mine, theirs = runs(name, probe), runs(baseline, probe)
+        return None not in (mine, theirs) and mine != theirs
+
+    def cell(name: str, probe: str) -> str:
+        mine = runs(name, probe)
+        if mine is None:
+            return '--'
+        word = 'yes' if mine else 'no'
+        return f'**{word} {"+" if mine else "-"}**' if differs(name, probe) else word
+
+    def differences(name: str) -> str:
+        if name == baseline:
+            return 'the baseline'
+        changes = [('+' if runs(name, probe) else '-') + extension(probe) for probe in probes if differs(name, probe)]
+        return ' '.join(changes) or 'the same'
+
+    def misa(name: str) -> str:
+        return next((row[3] for row in boards[name] if row[:2] == ('probe', 'misa')), '') or '--'
+
+    out = [
+        f'RISC-V instruction sets against `{baseline}`: the probe runs one instruction of each extension, and one that '
+        'traps is not there. **+** runs what the baseline traps, **-** traps what it runs.',
+        '',
+        '| extension | ' + ' | '.join(f'`{name}`' for name in names) + ' |',
+        '|---|' + '---|' * len(names),
+    ]
+    for probe in probes:
+        out.append(f'| {extension(probe)} (`{probe}`) | ' + ' | '.join(cell(name, probe) for name in names) + ' |')
+    out.append(f'| against `{baseline}` | ' + ' | '.join(differences(name) for name in names) + ' |')
+    out.append('| `misa` letters | ' + ' | '.join(misa(name) for name in names) + ' |')
+    cores = [
+        f'{fact(boards[name], "probe", "marchid") or "--"}, {fact(boards[name], "probe", "mimpid") or "--"}'
+        for name in names
+    ]
+    out.append('| `marchid`, `mimpid` | ' + ' | '.join(cores) + ' |')
+    return out
+
+
 def compare(root: str) -> str:
-    """The cross-check in root/README.md: every board's newest run side by side, the scores and the ranking; its
-    path."""
+    """The cross-check in root/README.md: every board's newest run side by side, the scores and the ranking, the
+    RISC-V boards' instruction sets against the reference's; its path."""
     boards = {}
     for name in sorted(os.listdir(root)):
         path = latest(os.path.join(root, name))
@@ -348,6 +409,9 @@ def compare(root: str) -> str:
         unit = next((row[3] for rows in boards.values() for row in rows if row[:2] == (group, metric)), '')
         cells = [fact(boards[name], group, metric) or '--' for name in names]
         out.append(f'| {group} `{metric}` | {unit} | ' + ' | '.join(cells) + ' |')
+    sets = instruction_sets(boards, reference_name)
+    if sets:
+        out += ['', *sets]
     out += ['', '| probe | ' + ' | '.join(f'`{name}`' for name in names) + ' |', '|---|' + '---|' * len(names)]
     probes = []
     for rows in boards.values():

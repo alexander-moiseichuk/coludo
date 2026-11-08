@@ -2458,9 +2458,11 @@ def test_coludo_bench_files_a_checked_run_and_scores_by_direction():
 
     reference = ['coludo_bench;meta;commit;aaaa;', 'coludo_bench;cpu;f32_add;20.000;ns',
                  'coludo_bench;memory;psram_read_4m;100.000;MB/s', 'coludo_bench;flight;tick_gliding_p99;50.000;us',
-                 'coludo_bench;probe;rv_zba_sh1add;fail;trapped']
+                 'coludo_bench;probe;misa;0x40901125;acfimux', 'coludo_bench;probe;rv_zba_sh1add;fail;trapped',
+                 'coludo_bench;probe;rv_f_fadd_s;pass;supported', 'coludo_bench;probe;rv_m_mul;pass;supported']
     faster = ['coludo_bench;meta;commit;bbbb;', 'coludo_bench;cpu;f32_add;10.000;ns',
-              'coludo_bench;flight;tick_gliding_p99;500.000;us', 'coludo_bench;probe;rv_zba_sh1add;pass;supported']
+              'coludo_bench;flight;tick_gliding_p99;500.000;us', 'coludo_bench;probe;rv_zba_sh1add;pass;supported',
+              'coludo_bench;probe;rv_f_fadd_s;fail;trapped', 'coludo_bench;probe;rv_m_mul;pass;supported']
     assert coludo_bench.dump_of(console(reference)) == reference
     # NEGATIVE: a changed byte or a wrong count files nothing
     damaged = console(reference)
@@ -2495,6 +2497,17 @@ def test_coludo_bench_files_a_checked_run_and_scores_by_direction():
             text = handle.read()
         assert '| cpu | 100 (1) | 200 (1) |' in text, text
         assert '| `rv_zba_sh1add` | fail | pass |' in text, text
+        # the instruction sets against the reference: what it gains (+) and lacks (-), and the same left unmarked
+        assert '| Zba (`rv_zba_sh1add`) | no | **yes +** |' in text, text
+        assert '| F (`rv_f_fadd_s`) | yes | **no -** |' in text, text
+        assert '| M (`rv_m_mul`) | yes | yes |' in text, text
+        assert '| against `esp32p4v1.3_WaveShare` | the baseline | +Zba -F |' in text, text
+        assert '| `misa` letters | acfimux | -- |' in text, text
+        # NEGATIVE: no board that probed RISC-V, no table; a baseline that did not gives way to the first that did
+        assert coludo_bench.instruction_sets({'host_x': [('cpu', 'f32_add', '1.000', 'ns')]}, 'host_x') == []
+        boards = {'host_x': [], 'b': [('probe', 'rv_m_mul', 'pass', 'supported')]}
+        sets = coludo_bench.instruction_sets(boards, 'host_x')
+        assert sets[2] == '| extension | `b` |' and sets[-3] == '| against `b` | the baseline |', sets
         with open(readme, 'a') as handle:
             handle.write('hand notes\n')
         coludo_bench.compare(root)
