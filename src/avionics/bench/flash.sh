@@ -20,7 +20,11 @@ refuse() {
     echo "$port: $*; nothing written" >&2
     exit 1
 }
-answer=$(esptool --chip "$mcu" --port "$port" --baud 115200 flash-id 2>&1 | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' || true)
+# esptool's flasher stub, unless the variant has the chip's ROM loader do it all (stub=no)
+loader=()
+[ "${stub:-yes}" = no ] && loader=(--no-stub)
+answer=$(esptool --chip "$mcu" --port "$port" --baud 115200 "${loader[@]}" flash-id 2>&1 |
+    sed 's/\x1b\[[0-9;]*[A-Za-z]//g' || true)
 found=$(sed -n 's/.*(revision v\([0-9]*\.[0-9]*\)).*/\1/p' <<< "$answer" | head -1)
 size=$(sed -n 's/.*Detected flash size: *\([0-9]*\)MB.*/\1/p' <<< "$answer" | head -1)
 [ -n "$found" ] || { echo "$answer" >&2; refuse "no $mcu answered (wrong chip, or not in download mode?)"; }
@@ -56,4 +60,4 @@ if [ -n "$otadata" ]; then
     writes+=("$otadata" "$work/otadata.bin")
 fi
 writes+=("$app" "$work/app.bin")
-esptool --chip "$mcu" --port "$port" --baud "${BAUD:-921600}" write-flash "${writes[@]}"
+esptool --chip "$mcu" --port "$port" --baud "${BAUD:-921600}" "${loader[@]}" write-flash "${writes[@]}"
