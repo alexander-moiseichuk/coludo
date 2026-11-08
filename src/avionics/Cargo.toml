@@ -41,6 +41,9 @@ sim_link = { path = "crates/sim_link" }
 beacon = { path = "crates/beacon" }
 parts = { path = "crates/parts" }
 logger = { path = "crates/logger" }
+coludo_bench = { path = "crates/coludo_bench", default-features = false }
+# the bench's transcendentals: one pure-Rust algorithm on every platform, a no_std one's too
+libm = "0.2"
 # the device traits the drivers are written over (I2c, SpiDevice, DelayNs); esp-idf-hal implements the same 1.0
 embedded-hal = "1"
 # the logging facade every crate logs through; the firmware installs the logger

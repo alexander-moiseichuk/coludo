@@ -1,0 +1,487 @@
+//! Coludo project, copyright under MIT license, Alexander Moiseichuk
+//!
+//! The flight code itself, on the TMS-8 launch config (launches/20261205/TMS-8): what a board runs at boot and on
+//! every tick, timed on whatever runs this suite, so a board's number moves when the code does.
+//!
+//! * the boot: the config's JSON parsed, its directory and the databoard's topology built, the control core set up;
+//! * the databoard: one push, and a read of a quantity two sources provide (TMS-8's accel: the LSM6DSO32 and the
+//!   BMI323), as the tick reads it;
+//! * one PID step, one mix of the three surfaces, one attitude filter step, a SENSORS frame encoded and decoded;
+//! * the whole control tick (crates/controller `ControlCore`: the attitude filter, the stage machine and the flight
+//!   law, in the board's order -- the SITL's code path, never a copy of it), held in each stage in flight order and
+//!   armed, fed SENSORS frames through the board's own `hitl` writers at the HITL host's 50 Hz on TMS-8's 100 Hz
+//!   tick. The frames are plausible, not flown: a tick's cost depends on which code runs, not on the trajectory.
+//!   Nothing is recorded (the SITL's rows); the codec group prices the recorder's framing.
+//!
+//! The clock here is the suite's [`Clock`], for the timing; the flight code runs on its own simulated time.
+
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
+use core::hint::black_box;
+
+use control::attitude::{Attitude, BIAS_SLOTS, Readings};
+use control::flight::FlightLaw;
+use control::guidance::{Heading, Landing};
+use control::mixer::Mixer;
+use control::navigation::Position;
+use control::pid::{ANTI_WINDUP_SHIFT, Gains, Pid};
+use controller::{ControlCore, FilterSetup, FlightSetup, HitlWriters, Hooks, SequencerSetup, Topology};
+use recorder::Rows;
+use sequencer::{FlightWord, Request, Stage};
+use serde_json::Value;
+use sim_link::Sensors;
+
+use crate::measure::{Clock, Samples, cost, cost_within};
+use crate::report::Report;
+
+/// The group every line here goes under.
+const GROUP: &str = "flight";
+
+/// The launch config the suite flies: the next launch's.
+pub const CONFIG: &str = include_str!("../../../../../launches/20261205/TMS-8/tms8.config");
+
+/// The clock at the first tick, µs: a board's boot (the SITL's 10 s), so no stamp is zero.
+const BOOT_US: u64 = 10_000_000;
+
+/// The launch point: the HPRC pad the TMS-8 config's launches are set at.
+const PAD: [f64; 2] = [25.514_379, -80.391_795];
+
+/// The ticks each stage is held for.
+const STAGE_TICKS: [(Stage, u32); 5] = [
+    (Stage::Setting, 1_000),
+    (Stage::Boosting, 300),
+    (Stage::Gliding, 2_000),
+    (Stage::Landing, 500),
+    (Stage::Done, 300),
+];
+
+/// Every case, in order: the boot, the parts, the whole tick.
+pub fn run<C: Clock>(clock: &C, report: &mut Report) {
+    let Some(document) = boot(clock, report) else {
+        return;
+    };
+    parts(clock, report, document);
+    if let Err(problem) = ticks(clock, report, document) {
+        report.note(&format!("flight: the control tick did not run: {problem}"));
+    }
+}
+
+/// The boot's work, timed: the parse, the topology, the control core. Returns the HITL document the ticks fly.
+fn boot<C: Clock>(clock: &C, report: &mut Report) -> Option<&'static Value> {
+    let parse = cost_within(clock, 20_000, &mut || {
+        let parsed: Result<Value, _> = serde_json::from_str(black_box(CONFIG));
+        let _ = black_box(parsed);
+    });
+    report.value(GROUP, "boot_config_parse", parse / 1000.0, "us");
+    let Ok(mut document) = serde_json::from_str::<Value>(CONFIG) else {
+        report.note("flight: the TMS-8 config does not parse");
+        return None;
+    };
+    report.meta("flight_config", "launches/20261205/TMS-8/tms8.config");
+    report.meta("flight_config_id", &board_config::config_id(&document));
+    let real: &'static Value = alloc::boxed::Box::leak(alloc::boxed::Box::new(document.clone()));
+    let topology = cost_within(clock, 20_000, &mut || {
+        black_box(up(real));
+    });
+    report.value(GROUP, "boot_topology", topology / 1000.0, "us");
+    // the HITL board: one `hitl` component, every sensor it simulates masked, as the SITL and a HITL board run
+    if let Some(components) = document["components"].as_array_mut() {
+        components.push(serde_json::json!({"name": "hitl", "activity": "hitl", "enabled": true}));
+    }
+    board_config::mask_simulated(&mut document);
+    Some(alloc::boxed::Box::leak(alloc::boxed::Box::new(document)))
+}
+
+/// The topology of `document` with every entry up (the board's bring-up when all its parts answer).
+fn up(document: &'static Value) -> Topology {
+    let entries = board_config::directory(document);
+    let table = controller::Table::new(
+        entries
+            .iter()
+            .map(|entry| (controller::candidate(document, entry), Ok(())))
+            .collect(),
+    );
+    controller::topology(&entries, &table).0
+}
+
+/// The parts on their own: the databoard, the PID, the mixer, the filter, the sim-link frame.
+fn parts<C: Clock>(clock: &C, report: &mut Report, document: &'static Value) {
+    databoard(clock, report);
+    let mut pid = Pid::new(
+        Gains {
+            proportional: 1.2,
+            integral: 0.1,
+            derivative: 0.05,
+        },
+        45.0,
+        45.0,
+        ANTI_WINDUP_SHIFT,
+    );
+    let mut error = 0.0f32;
+    let step = cost(clock, || {
+        error = if error > 10.0 { -10.0 } else { error + 0.37 };
+        black_box(pid.step(black_box(error), 0.01, Some(black_box(2.5))));
+    });
+    report.value(GROUP, "pid_step", step, "ns");
+    let mut mixer = Mixer::new(&document["fins"]["mixer"]);
+    let mix = cost(clock, || {
+        black_box(mixer.mix(black_box(3.5), black_box(-2.25), black_box(1.0)));
+    });
+    report.value(GROUP, "mixer_mix", mix, "ns");
+    filter(clock, report, document);
+    let frame = gliding(7, 2_000, 0);
+    let encode = cost(clock, || {
+        black_box(black_box(&frame).encode());
+    });
+    report.value(GROUP, "sim_link_encode", encode, "ns");
+    let bytes = frame.encode();
+    let decode = cost(clock, || {
+        let _ = black_box(Sensors::decode(black_box(&bytes)));
+    });
+    report.value(GROUP, "sim_link_decode", decode, "ns");
+}
+
+/// The databoard as the tick meets it: TMS-8's own `accel`, pushed by its LSM6DSO32 and read with the BMI323 beside
+/// it (the priority pick and the offset learning over two fresh sources).
+fn databoard<C: Clock>(clock: &C, report: &mut Report) {
+    let Ok(document) = serde_json::from_str::<Value>(CONFIG) else {
+        return;
+    };
+    let document: &'static Value = alloc::boxed::Box::leak(alloc::boxed::Box::new(document));
+    let topology: &'static Topology = alloc::boxed::Box::leak(alloc::boxed::Box::new(up(document)));
+    let Some(accel) = topology.vector("accel") else {
+        report.note("flight: the TMS-8 topology has no accel");
+        return;
+    };
+    let (Some(mut primary), Some(mut backup)) = (accel.writer("imu_lsm6dso32"), accel.writer("imu_bmi323")) else {
+        report.note("flight: accel lacks its two IMUs");
+        return;
+    };
+    let mut now_us = BOOT_US;
+    let push = cost(clock, || {
+        now_us += 1_250;
+        primary.push(black_box([1.0, 0.01, -0.02]), now_us);
+    });
+    report.value(GROUP, "databoard_push", push, "ns");
+    backup.push([0.99, 0.0, -0.01], now_us);
+    let read = cost(clock, || {
+        black_box(accel.read(black_box(now_us)));
+    });
+    report.value(GROUP, "databoard_read_2_sources", read, "ns");
+}
+
+/// One attitude filter step on fresh readings (TMS-8's `attitude` entry), in flight (no rest, a measured airspeed).
+fn filter<C: Clock>(clock: &C, report: &mut Report, document: &'static Value) {
+    let Some(entry) = board_config::directory(document)
+        .into_iter()
+        .find(|entry| entry.implementation == "attitude")
+    else {
+        report.note("flight: no attitude entry");
+        return;
+    };
+    let settings = control::attitude::Settings::from_json(&Value::Object(entry.fields.clone()));
+    let mut now_us = BOOT_US;
+    let mut attitude = Attitude::new(settings, now_us);
+    let mut angle = 0.0f32;
+    let step = cost(clock, || {
+        now_us += 20_000;
+        angle = if angle > 30.0 { -30.0 } else { angle + 0.5 };
+        let readings = Readings {
+            airspeed: Some(12.0),
+            ..Readings::from_marks(
+                Some([angle * 0.1, -1.5, 0.75]),
+                Some([0.05, -0.12, 0.98]),
+                Some([312.0, -45.0, -410.0]),
+            )
+        };
+        black_box(attitude.tick(now_us, black_box(&readings)));
+    });
+    report.value(GROUP, "attitude_step", step, "ns");
+}
+
+/// The bench's side of the control tick: the clock is the tick's simulated time, the mission a zone 400 m north of
+/// the pad, no drift, and the hooks only count.
+struct Bench {
+    /// The tick being run, µs.
+    now_us: u64,
+    /// The mission's landing zone.
+    landing: Landing,
+    /// The launch point.
+    launch: Position,
+    /// The fin commands handed on.
+    actuations: u32,
+}
+
+impl Hooks for Bench {
+    fn now_us(&mut self) -> u64 {
+        self.now_us
+    }
+
+    fn mission(&mut self) -> (Option<Landing>, Option<Position>) {
+        (Some(self.landing), Some(self.launch))
+    }
+
+    fn drift(&mut self) -> [f32; 2] {
+        [0.0; 2]
+    }
+
+    fn flight_flag(&mut self, _raised: bool) {}
+
+    fn moved(&mut self, _stage: Stage) {}
+
+    fn veto_edge(&mut self) {}
+
+    fn attitude(&mut self, _row: [i32; 6], _seeded: bool, _blind: bool) {}
+
+    fn fins(&mut self, angles: &[i32]) {
+        self.actuations += u32::from(!angles.is_empty());
+    }
+
+    fn vitals(&mut self, _law: &FlightLaw) {}
+}
+
+/// The control core of the HITL `document` on `topology`, as the SITL sets it up (no rows recorded).
+fn control_core(document: &'static Value, topology: &'static Topology, tick_us: u64) -> Result<ControlCore, String> {
+    let entries = board_config::directory(document);
+    let entry = |implementation: &str| entries.iter().find(|entry| entry.implementation == implementation);
+    let fields = |implementation: &str| {
+        entry(implementation)
+            .map(|entry| Value::Object(entry.fields.clone()))
+            .ok_or_else(|| format!("no enabled '{implementation}' entry"))
+    };
+    let sequencer = entry("sequencer").ok_or("no enabled 'sequencer' entry")?;
+    let settings = sequencer::Settings::from_config(&fields("sequencer")?).map_err(|error| error.to_string())?;
+    let filter = entry("attitude").map(|attitude| FilterSetup {
+        name: attitude.name,
+        settings: control::attitude::Settings::from_json(&Value::Object(attitude.fields.clone())),
+        rows: Rows::new(attitude.name, "row", None),
+        seed_biases: [None; BIAS_SLOTS],
+    });
+    Ok(ControlCore::new(
+        topology,
+        tick_us,
+        BOOT_US,
+        filter,
+        Some(SequencerSetup {
+            name: sequencer.name,
+            settings,
+            rows: Rows::new(sequencer.name, "record", None),
+            vetoes: Rows::new(sequencer.name, "vetoes", None),
+        }),
+        Some(FlightSetup {
+            entry: fields("flight")?,
+            fins: document["fins"].clone(),
+            rows: Rows::new("flight", "row", None),
+            seed_airspeed: None,
+        }),
+    ))
+}
+
+/// The whole control tick, held in each stage in flight order: per tick p50 .. max, the frame's publish, and how
+/// many ticks the law actuated in.
+fn ticks<C: Clock>(clock: &C, report: &mut Report, document: &'static Value) -> Result<(), String> {
+    let entries = board_config::directory(document);
+    let outcomes = entries
+        .iter()
+        .map(|entry| {
+            let outcome = if entry.implementation == "hitl" || entry.implementation == "attitude" {
+                Ok(())
+            } else {
+                Err("not on the bench".to_string())
+            };
+            (controller::candidate(document, entry), outcome)
+        })
+        .collect();
+    let table = controller::Table::new(outcomes);
+    let topology: &'static Topology =
+        alloc::boxed::Box::leak(alloc::boxed::Box::new(controller::topology(&entries, &table).0));
+    let tick_us = 1_000_000 / u64::from(board_config::schedule_hz(document).max(1));
+    let setup_start = clock.ticks();
+    let mut core = control_core(document, topology, tick_us)?;
+    let setup = clock.ticks().wrapping_sub(setup_start);
+    report.value(
+        GROUP,
+        "boot_control_core",
+        crate::measure::nanoseconds(clock, u64::from(setup)) / 1000.0,
+        "us",
+    );
+    let word = FlightWord::default();
+    let mut writer = word.writer().ok_or("the flight word's writer is taken")?;
+    writer.apply(Request::Arm).map_err(|problem| problem.to_string())?;
+    let mut writers = HitlWriters::new(topology, "hitl");
+    let pad = Position::from_degrees(PAD[0], PAD[1]);
+    let mut bench = Bench {
+        now_us: BOOT_US,
+        landing: Landing::new(
+            Position::from_degrees(PAD[0] + 0.0040, PAD[1] - 0.0005),
+            Position::from_degrees(PAD[0] + 0.0031, PAD[1] + 0.0005),
+            Heading::Circle,
+        ),
+        launch: pad,
+        actuations: 0,
+    };
+    let mut publish = Samples::new(clock.hertz(), 4_000);
+    let mut seq = 0u32;
+    for (stage, count) in STAGE_TICKS {
+        if stage != Stage::Setting {
+            writer
+                .apply(Request::Hold(stage))
+                .map_err(|problem| problem.to_string())?;
+        }
+        let actuated = bench.actuations;
+        let mut samples = Samples::new(clock.hertz(), count as usize);
+        for tick in 0..count {
+            let now_us = bench.now_us;
+            // the host's frames at 50 Hz: every other 100 Hz tick, before the tick that reads it
+            if tick % 2 == 0 {
+                seq = seq.wrapping_add(1);
+                let frame = sensors(stage, seq, ((now_us - BOOT_US) / 1000) as u32, tick);
+                let start = clock.ticks();
+                writers.publish(&frame, now_us);
+                publish.push(clock.ticks().wrapping_sub(start));
+            }
+            let done = writer.flight().stage == Stage::Done;
+            let start = clock.ticks();
+            core.tick(now_us, tick_us / 2, done, &mut writer, &mut bench);
+            samples.push(clock.ticks().wrapping_sub(start));
+            bench.now_us += tick_us;
+        }
+        samples.report(report, GROUP, &format!("tick_{}", stage.name().to_lowercase()));
+        let actuations = bench.actuations - actuated;
+        report.value(
+            GROUP,
+            &format!("tick_{}_actuated", stage.name().to_lowercase()),
+            f64::from(actuations),
+            "ticks",
+        );
+    }
+    publish.report(report, GROUP, "hitl_publish");
+    Ok(())
+}
+
+/// The frame the host would send in `stage`: frame `seq` at `ms` of simulated time, `tick` ticks into the stage.
+fn sensors(stage: Stage, seq: u32, ms: u32, tick: u32) -> Sensors {
+    let wobble = (tick % 17) as f32 * 0.01 - 0.08;
+    match stage {
+        Stage::Setting | Stage::Done => Sensors {
+            seq,
+            sim_time_ms: ms,
+            // on the rod, nose up: x forward reads the 1 g the rod holds against
+            accel: Some([1.0 + wobble * 0.1, 0.01, -0.02]),
+            rate: Some([0.1 + wobble, -0.05, 0.02]),
+            attitude: None,
+            mag: Some([312.0, -45.0, -410.0]),
+            altitude: Some(10.0 + wobble),
+            elevation: Some(wobble),
+            agl: Some(0.3),
+            airspeed: Some(0.0),
+            dynamic_pressure: Some(0.0),
+            position: Some([255_143_790, -803_917_950]),
+            speed: Some(0.1),
+            course: Some(0.0),
+        },
+        Stage::Boosting => {
+            let seconds = tick as f32 * 0.01;
+            Sensors {
+                seq,
+                sim_time_ms: ms,
+                accel: Some([8.0 + wobble, 0.2, -0.1]),
+                rate: Some([2.0 + wobble * 10.0, -1.0, 0.5]),
+                attitude: None,
+                mag: Some([300.0, -60.0, -400.0]),
+                altitude: Some(10.0 + 40.0 * seconds * seconds),
+                elevation: Some(40.0 * seconds * seconds),
+                agl: None,
+                airspeed: Some(20.0 + 40.0 * seconds),
+                dynamic_pressure: Some(500.0 + 1_000.0 * seconds),
+                position: Some([255_143_790 + tick as i32 * 2, -803_917_950]),
+                speed: Some(3.0 + 5.0 * seconds),
+                course: Some(5.0),
+            }
+        }
+        Stage::Gliding | Stage::Landing => gliding(seq, ms, tick),
+    }
+}
+
+/// A gliding frame: 12 m/s through the air, 1.5 m/s down, northward toward the zone.
+fn gliding(seq: u32, ms: u32, tick: u32) -> Sensors {
+    let wobble = (tick % 23) as f32 * 0.02 - 0.22;
+    let seconds = tick as f32 * 0.01;
+    Sensors {
+        seq,
+        sim_time_ms: ms,
+        accel: Some([0.05, -0.1 + wobble * 0.1, 0.98]),
+        rate: Some([1.5 + wobble * 5.0, -0.8, 2.0]),
+        attitude: None,
+        mag: Some([280.0, 90.0, -420.0]),
+        altitude: Some(160.0 - 1.5 * seconds),
+        elevation: Some(150.0 - 1.5 * seconds),
+        agl: if seconds > 90.0 { Some(4.0) } else { None },
+        airspeed: Some(12.0 + wobble),
+        dynamic_pressure: Some(88.0),
+        position: Some([
+            255_143_790 + (seconds * 99.0) as i32,
+            -803_917_950 + (seconds * 10.0) as i32,
+        ]),
+        speed: Some(11.0),
+        course: Some(5.0 + wobble * 3.0),
+    }
+}
+
+/// The ticks the suite runs, by stage (a test reads them).
+pub fn stage_ticks() -> Vec<(Stage, u32)> {
+    STAGE_TICKS.to_vec()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Instant;
+
+    /// The host's monotonic clock in nanoseconds.
+    struct Monotonic(Instant);
+
+    impl Clock for Monotonic {
+        fn ticks(&self) -> u32 {
+            self.0.elapsed().as_nanos() as u32
+        }
+
+        fn hertz(&self) -> u32 {
+            1_000_000_000
+        }
+    }
+
+    #[test]
+    fn the_whole_flight_group_runs_on_the_tms8_config() {
+        let mut lines: Vec<String> = Vec::new();
+        let mut sink = |line: &str| lines.push(line.to_string());
+        let mut report = Report::new(&mut sink);
+        run(&Monotonic(Instant::now()), &mut report);
+        let kept = report.lines().to_vec();
+        let has = |name: &str| {
+            kept.iter()
+                .any(|line| line.starts_with(&format!("coludo_bench;flight;{name};")))
+        };
+        for name in [
+            "boot_config_parse",
+            "pid_step",
+            "attitude_step",
+            "databoard_read_2_sources",
+        ] {
+            assert!(has(name), "{name} missing: {kept:#?}");
+        }
+        for (stage, _) in stage_ticks() {
+            let name = format!("tick_{}_p50", stage.name().to_lowercase());
+            assert!(has(&name), "{name} missing: {kept:#?}");
+        }
+        // NEGATIVE: no case was skipped with a note
+        assert!(!lines.iter().any(|line| line.contains(";note;")), "{lines:#?}");
+        // the law actuates the fins while gliding, armed (it is the stage that flies the mission)
+        let gliding = kept
+            .iter()
+            .find(|line| line.starts_with("coludo_bench;flight;tick_gliding_actuated;"))
+            .expect("the gliding actuations");
+        assert!(!gliding.contains(";0.000;"), "{gliding}");
+    }
+}

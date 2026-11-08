@@ -1,0 +1,60 @@
+//! Coludo project, copyright under MIT license, Alexander Moiseichuk
+//!
+//! coludo_bench on a host (Linux, any architecture): the portable suite and the flight code, a reference row for the
+//! cross-check (doc/benches/coludo). `cargo run --release -p coludo_bench > <host>.log`, then
+//! `tools/coludo_bench.py parse <host>.log`. A host has no flash or pacing cases: its runner is std alone.
+
+use std::time::Instant;
+
+use coludo_bench::report::Report;
+use coludo_bench::{Clock, SUITE_VERSION, codec, cpu, flight, memory};
+
+/// The monotonic clock in nanoseconds, wrapping at 2^32 (4.3 s: no run lasts that long).
+struct Monotonic(Instant);
+
+impl Clock for Monotonic {
+    fn ticks(&self) -> u32 {
+        self.0.elapsed().as_nanos() as u32
+    }
+
+    fn hertz(&self) -> u32 {
+        1_000_000_000
+    }
+}
+
+/// The DRAM the memory group gets: 64 MB, past any host's caches.
+const DRAM_BYTES: usize = 64 << 20;
+
+/// The CPU's model, as /proc/cpuinfo names it (the first `model name`, else `Model`, else `uarch`).
+fn cpu_model() -> String {
+    let text = std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
+    ["model name", "Model", "uarch"]
+        .iter()
+        .find_map(|key| {
+            text.lines()
+                .find(|line| line.starts_with(key))
+                .and_then(|line| line.split_once(':'))
+                .map(|(_, value)| value.trim().to_string())
+        })
+        .unwrap_or_else(|| "unknown".to_string())
+}
+
+fn main() {
+    let mut sink = |line: &str| println!("{line}");
+    let mut report = Report::new(&mut sink);
+    let clock = Monotonic(Instant::now());
+    report.meta("suite", SUITE_VERSION);
+    report.meta("platform", &format!("host-{}", std::env::consts::ARCH));
+    report.meta("chip", &cpu_model());
+    report.meta("os", std::env::consts::OS);
+    let cores = std::thread::available_parallelism().map_or(0, usize::from);
+    report.meta("cores", &cores.to_string());
+    report.meta("clock", "monotonic ns");
+    cpu::run(&clock, &mut report);
+    let mut dram = vec![0u32; DRAM_BYTES / 4];
+    memory::run(&clock, &mut report, "dram", &mut dram);
+    drop(dram);
+    codec::run(&clock, &mut report);
+    flight::run(&clock, &mut report);
+    report.dump();
+}
