@@ -134,6 +134,14 @@ pub fn finish() {
     });
 }
 
+/// Before a reboot on purpose (a panic, which prints why; the host's 1200-baud touch, which a flash follows): the
+/// crumb cleared, so the next boot -- most likely of another image -- starts fresh rather than skipping the case
+/// that was running as a hang it never had.
+pub fn abandon() {
+    // SAFETY: a plain write of the scratch register.
+    unsafe { registers().scratch0().write(|w| w.bits(0)) };
+}
+
 /// A fault: its PC into the crumb, then wait for the watchdog (fed no more) to reset the chip.
 #[cortex_m_rt::exception]
 unsafe fn HardFault(frame: &cortex_m_rt::ExceptionFrame) -> ! {

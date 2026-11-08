@@ -198,18 +198,22 @@ fn main() -> ! {
     report.note("done: the dump repeats every 30 s");
     loop {
         report.dump();
+        // a spin, not WFI: past the run no timer interrupt is armed, and an idle host raises no USB one, so a WFI
+        // would hold the next dump until the host happened to send something
         let start = micros();
         while micros().wrapping_sub(start) < DUMP_EVERY_US {
-            cortex_m::asm::wfi();
+            core::hint::spin_loop();
         }
     }
 }
 
-/// A panic prints where it was and reboots into BOOTSEL a second later, ready for the next flash.
+/// A panic prints where it was and reboots into BOOTSEL a second later, ready for the next flash (the guard's crumb
+/// cleared: the panic said what happened).
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
     let text = alloc::format!("coludo_bench;note;panic: {info}");
     console::line(&text);
+    guard::abandon();
     let start = micros();
     while micros().wrapping_sub(start) < 1_000_000 {}
     hal::reboot::reboot(

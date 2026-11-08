@@ -141,6 +141,7 @@ fn USBCTRL_IRQ() {
             let _ = port.serial.read(&mut sink);
         }
         if port.serial.line_coding().data_rate() == 1200 && !port.serial.dtr() {
+            crate::guard::abandon();
             hal::reboot::reboot(
                 hal::reboot::RebootKind::BootSel {
                     picoboot_disabled: false,

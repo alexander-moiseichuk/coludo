@@ -52,11 +52,14 @@ impl Scratch {
                 bench
             }
         };
+        if partition.is_null() {
+            return None;
+        }
         // SAFETY: the running partition is IDF's static record.
         let running = unsafe { sys::esp_ota_get_running_partition() };
-        // SAFETY: both are IDF's static partition records when not null.
+        // SAFETY: both are IDF's static partition records, `partition` not null here.
         let same = !running.is_null() && unsafe { (*running).address == (*partition).address };
-        (!partition.is_null() && !same).then_some(Scratch { partition })
+        (!same).then_some(Scratch { partition })
     }
 
     /// The partition's label, start address and size.

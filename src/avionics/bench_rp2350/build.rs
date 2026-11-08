@@ -27,7 +27,10 @@ fn main() {
     ] {
         println!("cargo:rerun-if-env-changed={variable}");
     }
-    let variant = std::env::var("COLUDO_BENCH_VARIANT").unwrap_or_else(|_| "rp2350b".to_string());
+    // the variant names the build: the tuned one by its feature, unless COLUDO_BENCH_VARIANT names it otherwise
+    let fast = std::env::var_os("CARGO_FEATURE_DCP_FAST_F64").is_some();
+    let variant = std::env::var("COLUDO_BENCH_VARIANT")
+        .unwrap_or_else(|_| if fast { "rp2350b-dcp" } else { "rp2350b" }.to_string());
     println!("cargo:rustc-env=BENCH_VARIANT={variant}");
     let commit = output("git", &["rev-parse", "--short=12", "HEAD"]).unwrap_or_else(|| "unknown".to_string());
     let dirty = output("git", &["status", "--porcelain", "--untracked-files=no"]).is_some_and(|text| !text.is_empty());
@@ -35,14 +38,22 @@ fn main() {
         "cargo:rustc-env=BENCH_COMMIT={commit}{}",
         if dirty { "-dirty" } else { "" }
     );
+    // the stamp again whenever it can change: a commit or checkout, the index, or an edit to any source the binary is
+    // made of (any rerun-if line ends cargo's own scan of the package, so each one is named)
     if let Some(top) = output("git", &["rev-parse", "--show-toplevel"]) {
-        println!("cargo:rerun-if-changed={top}/.git/logs/HEAD");
+        for path in [
+            ".git/logs/HEAD",
+            ".git/index",
+            "src/avionics/crates",
+            "src/avionics/bench_rp2350/src",
+        ] {
+            println!("cargo:rerun-if-changed={top}/{path}");
+        }
     }
     let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".to_string());
     let version = output(&rustc, &["-V"]).unwrap_or_else(|| "unknown".to_string());
     println!("cargo:rustc-env=BENCH_RUSTC={version}");
     let features = std::env::var("CARGO_CFG_TARGET_FEATURE").unwrap_or_default();
     println!("cargo:rustc-env=BENCH_TARGET_FEATURES={features}");
-    let fast = std::env::var_os("CARGO_FEATURE_DCP_FAST_F64").is_some();
     println!("cargo:rustc-env=BENCH_DCP_FAST_F64={fast}");
 }

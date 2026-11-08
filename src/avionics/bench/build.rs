@@ -39,8 +39,19 @@ fn main() {
         "cargo:rustc-env=BENCH_COMMIT={commit}{}",
         if dirty { "-dirty" } else { "" }
     );
+    // the stamp again whenever it can change: a commit or checkout, the index, or an edit to any source the binary is
+    // made of (any rerun-if line ends cargo's own scan of the package, so each one is named)
     if let Some(top) = output("git", &["rev-parse", "--show-toplevel"]) {
-        println!("cargo:rerun-if-changed={top}/.git/logs/HEAD");
+        for path in [
+            ".git/logs/HEAD",
+            ".git/index",
+            "src/avionics/crates",
+            "src/avionics/bench/src",
+            "src/avionics/bench/variants",
+            "launches/20261205/TMS-8/tms8.config",
+        ] {
+            println!("cargo:rerun-if-changed={top}/{path}");
+        }
     }
     let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".to_string());
     let version = output(&rustc, &["-V"]).unwrap_or_else(|| "unknown".to_string());
