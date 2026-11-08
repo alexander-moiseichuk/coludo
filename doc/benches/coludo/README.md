@@ -110,6 +110,18 @@ Each board's newest run, scored against **esp32p4v1.3_WaveShare** (= 100; more i
 
 Ranking of the boards by the portable score, the same code on every board, so it ranks the hardware. Flight (std boards only), storage and timing depend on the runner and its OS (a FreeRTOS task switch against a bare-metal loop), so they are compared in their rows, not ranked: 1. `esp32p4v3.2_WaveShare` 116, 2. `esp32p4v1.3_WaveShare` 100, 3. `rp2350b_SpotPear` 57, 4. `rp2350b_WeAct` 57, 5. `esp32c5_Seeed_XIAO` 48, 6. `esp32c6_WaveShare_4MB` 33, 7. `esp32c6_MuseLab_16MB` 33
 
+**Which board holds the coludo control loop**: the flight tick (the TMS-8 config, the real code, the sensors aside) paced by a hardware timer. A rate is held when no period was missed and the p99 from the timer interrupt to the end of the tick leaves at least 50% of the period free for what the bench does not run (the sensors, the recorder, the link).
+
+| board | clock | timer ISR to loop, p99 | tick p99, worst stage | 100 Hz: ISR-to-done p99 (of 10 ms), missed | 400 Hz: ISR-to-done p99 (of 2.5 ms), missed | holds 100 Hz | holds 400 Hz |
+|---|---:|---:|---:|---:|---:|---|---|
+| `esp32c5_Seeed_XIAO` | 240 MHz | 2.85 us | 427 us | 619 us (6%), 0 | 626 us (25%), 0 | **yes** | **yes** |
+| `esp32c6_MuseLab_16MB` | 160 MHz | 4.35 us | 743 us | 935 us (9%), 0 | 934 us (37%), 0 | **yes** | **yes** |
+| `esp32c6_WaveShare_4MB` | 160 MHz | 4.33 us | 742 us | 946 us (9%), 0 | 946 us (38%), 0 | **yes** | **yes** |
+| `esp32p4v1.3_WaveShare` | 360 MHz | 5.05 us | 61 us | 74 us (1%), 0 | 74 us (3%), 0 | **yes** | **yes** |
+| `esp32p4v3.2_WaveShare` | 400 MHz | 3.41 us | 55 us | 65 us (1%), 0 | 65 us (3%), 0 | **yes** | **yes** |
+| `rp2350b_SpotPear` | 150 MHz | 0.31 us | -- | -- | -- | not measured: no flight group | not measured: no flight group |
+| `rp2350b_WeAct` | 150 MHz | 0.31 us | -- | -- | -- | not measured: no flight group | not measured: no flight group |
+
 | metric | unit | `esp32c5_Seeed_XIAO` | `esp32c6_MuseLab_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `host_i7-1185G7_panda` | `rp2350b_SpotPear` | `rp2350b_WeAct` |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | meta `cpu_clock_measured` | MHz | 240.000 | 160.001 | 160.000 | 359.999 | 399.998 | -- | 149.999 | 150.000 |

@@ -81,6 +81,13 @@ CROSS_CHECK = (
     ('timing', 'notify_round_trip_cross_core_p50'),
     ('timing', 'mutex_lock_unlock'),
 )
+# the rates the ESP runners pace coludo's control loop at (the flight ticks at 100 Hz), and the most of a period the
+# loop may take at p99 for a rate to count as held: the rest is for what the bench does not run (the sensors, the
+# recorder, the link)
+CONTROL_RATES = (100, 400)
+CONTROL_SHARE = 0.5
+# the flight's stages, each with its whole-tick series in the flight group
+STAGES = ('setting', 'boosting', 'gliding', 'landing', 'done')
 
 
 def dump_of(lines: list[str]) -> list[str] | None:
@@ -290,6 +297,57 @@ def report(folder: str) -> str:
     return readme
 
 
+def control_table(boards: dict[str, list[tuple[str, str, str, str]]]) -> list[str]:
+    """Which boards hold coludo's control loop, as a table: per board (hosts aside) its measured clock, the timer
+    interrupt's wake of the loop (p99), the flight's whole tick at its worst stage (p99), and the loop paced at each
+    of CONTROL_RATES (the p99 from the timer's interrupt to the tick's end, its share of the period, the periods
+    missed), with a verdict per rate: held (nothing missed, the p99 within CONTROL_SHARE of the period), tight (over
+    it), missed, or not measured."""
+    out = [
+        '**Which board holds the coludo control loop**: the flight tick (the TMS-8 config, the real code, the sensors '
+        'aside) paced by a hardware timer. A rate is held when no period was missed and the p99 from the timer '
+        f'interrupt to the end of the tick leaves at least {1 - CONTROL_SHARE:.0%} of the period free for what the '
+        'bench does not run (the sensors, the recorder, the link).',
+        '',
+        '| board | clock | timer ISR to loop, p99 | tick p99, worst stage | '
+        + ' | '.join(f'{rate} Hz: ISR-to-done p99 (of {1000 / rate:g} ms), missed' for rate in CONTROL_RATES)
+        + ' | '
+        + ' | '.join(f'holds {rate} Hz' for rate in CONTROL_RATES)
+        + ' |',
+        '|---|---:|---:|---:|' + '---:|' * len(CONTROL_RATES) + '---|' * len(CONTROL_RATES),
+    ]
+    for name, rows in boards.items():
+        if name.startswith('host_'):
+            continue
+        clock = number(fact(rows, 'meta', 'cpu_clock_measured'))
+        wake = number(fact(rows, 'timing', 'gptimer_isr_to_task_p99') or fact(rows, 'timing', 'timer_isr_to_loop_p99'))
+        ticks = [tick for tick in (number(fact(rows, 'flight', f'tick_{stage}_p99')) for stage in STAGES) if tick]
+        cells = [
+            f'`{name}`',
+            f'{clock:.0f} MHz' if clock else '--',
+            f'{wake:.2f} us' if wake is not None else '--',
+            f'{max(ticks):.0f} us' if ticks else '--',
+        ]
+        verdicts = []
+        for rate in CONTROL_RATES:
+            period = 1e6 / rate
+            p99 = number(fact(rows, 'timing', f'control_{rate}hz_total_p99'))
+            missed = number(fact(rows, 'timing', f'control_{rate}hz_missed'))
+            if p99 is None or missed is None:
+                cells.append('--')
+                verdicts.append('not measured' if ticks else 'not measured: no flight group')
+                continue
+            cells.append(f'{p99:.0f} us ({p99 / period:.0%}), {missed:.0f}')
+            if missed > 0:
+                verdicts.append(f'no: {missed:.0f} missed')
+            elif p99 > CONTROL_SHARE * period:
+                verdicts.append('tight')
+            else:
+                verdicts.append('**yes**')
+        out.append('| ' + ' | '.join(cells + verdicts) + ' |')
+    return out
+
+
 def instruction_sets(boards: dict[str, list[tuple[str, str, str, str]]], baseline: str) -> list[str]:
     """The RISC-V boards' instruction probes (`rv_*`: an instruction of each extension, run or trapped) against
     `baseline`'s, as a table: yes or no per extension, a difference marked + (runs what the baseline traps) or -
@@ -402,6 +460,8 @@ def compare(root: str) -> str:
         '(std boards only), storage and timing depend on the runner and its OS (a FreeRTOS task switch against a '
         'bare-metal loop), so they are compared in their rows, not ranked: '
         + ', '.join(f'{index + 1}. `{name}` {portable[name][0]:.0f}' for index, name in enumerate(ranking)),
+        '',
+        *control_table(boards),
         '',
     ]
     out += ['| metric | unit | ' + ' | '.join(f'`{name}`' for name in names) + ' |', '|---|---|' + '---:|' * len(names)]

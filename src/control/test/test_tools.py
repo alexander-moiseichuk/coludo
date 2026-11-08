@@ -2508,6 +2508,21 @@ def test_coludo_bench_files_a_checked_run_and_scores_by_direction():
         boards = {'host_x': [], 'b': [('probe', 'rv_m_mul', 'pass', 'supported')]}
         sets = coludo_bench.instruction_sets(boards, 'host_x')
         assert sets[2] == '| extension | `b` |' and sets[-3] == '| against `b` | the baseline |', sets
+        # the control table: a rate held, one over half its period, one missed, a board without the flight group
+        held = [('meta', 'cpu_clock_measured', '160.000', 'MHz'), ('timing', 'gptimer_isr_to_task_p99', '4.330', 'us'),
+                ('flight', 'tick_gliding_p99', '700.000', 'us'), ('flight', 'tick_landing_p99', '740.000', 'us'),
+                ('timing', 'control_100hz_total_p99', '900.000', 'us'), ('timing', 'control_100hz_missed', '0.000', ''),
+                ('timing', 'control_400hz_total_p99', '1300.000', 'us'), ('timing', 'control_400hz_missed', '0.0', '')]
+        missed = [('flight', 'tick_gliding_p99', '700.000', 'us'), ('timing', 'control_100hz_total_p99', '900.0', 'us'),
+                  ('timing', 'control_100hz_missed', '2.000', 'wakes')]
+        bare = [('timing', 'timer_isr_to_loop_p99', '0.310', 'us')]
+        table = coludo_bench.control_table({'a': held, 'b': missed, 'c': bare, 'host_x': held})
+        assert table[4] == '| `a` | 160 MHz | 4.33 us | 740 us | 900 us (9%), 0 | 1300 us (52%), 0 | **yes** | tight |'
+        assert table[5] == '| `b` | -- | -- | 700 us | 900 us (9%), 2 | -- | no: 2 missed | not measured |', table
+        unmeasured = 'not measured: no flight group'
+        assert table[6] == f'| `c` | -- | 0.31 us | -- | -- | -- | {unmeasured} | {unmeasured} |', table
+        # NEGATIVE: a host is not a board to fly
+        assert len(table) == 7, table
         with open(readme, 'a') as handle:
             handle.write('hand notes\n')
         coludo_bench.compare(root)
