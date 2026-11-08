@@ -1,9 +1,9 @@
 //! Coludo project, copyright under MIT license, Alexander Moiseichuk
 //!
 //! The suite's clock on an ESP32: the core's cycle counter, calibrated against esp_timer over 100 ms -- `rdcycle` on
-//! the P4 (the user cycle CSR), the performance counter on the C6 (CSR 0x7e2, counting cycles once 0x7e0 and 0x7e1 say
-//! so, as IDF's own cycle count reads it). A counter that does not tick falls back to esp_timer's microseconds, and
-//! the probe says so (`cycle_counter` fail).
+//! the P4 and the C5 (the user cycle CSR), the performance counter on the C6 (CSR 0x7e2, counting cycles once 0x7e0
+//! and 0x7e1 say so), each as IDF's own cycle count reads it. A counter that does not tick falls back to esp_timer's
+//! microseconds, and the probe says so (`cycle_counter` fail).
 
 use coludo_bench::Clock;
 use esp_idf_svc::sys;
@@ -56,8 +56,8 @@ pub fn micros() -> i64 {
     unsafe { sys::esp_timer_get_time() }
 }
 
-/// The P4's cycle counter.
-#[cfg(bench_mcu = "esp32p4")]
+/// The P4's and the C5's cycle counter.
+#[cfg(any(bench_mcu = "esp32p4", bench_mcu = "esp32c5"))]
 #[inline(always)]
 pub(crate) fn read() -> u32 {
     let count: u32;
@@ -66,8 +66,8 @@ pub(crate) fn read() -> u32 {
     count
 }
 
-/// The P4 counts from reset.
-#[cfg(bench_mcu = "esp32p4")]
+/// The P4 and the C5 count from reset.
+#[cfg(any(bench_mcu = "esp32p4", bench_mcu = "esp32c5"))]
 fn enable() {}
 
 /// The C6's machine performance counter.
@@ -87,5 +87,5 @@ fn enable() {
     unsafe { core::arch::asm!("csrw 0x7e0, {0}", "csrw 0x7e1, {0}", in(reg) 1u32) };
 }
 
-#[cfg(not(any(bench_mcu = "esp32p4", bench_mcu = "esp32c6")))]
+#[cfg(not(any(bench_mcu = "esp32p4", bench_mcu = "esp32c5", bench_mcu = "esp32c6")))]
 compile_error!("coludo_bench_esp: build through bench/build.sh <variant> (MCU names the chip)");

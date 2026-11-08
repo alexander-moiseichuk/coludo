@@ -27,10 +27,10 @@ use crate::clock::micros;
 /// The group every line here goes under.
 const GROUP: &str = "timing";
 
-/// The core the flight's control thread runs on: core 1 of the P4, the C6's only one.
+/// The core the flight's control thread runs on: core 1 of the P4, the C5's or the C6's only one.
 #[cfg(bench_mcu = "esp32p4")]
 const FLIGHT_CORE: Core = Core::Core1;
-/// The core the flight's control thread runs on: core 1 of the P4, the C6's only one.
+/// The core the flight's control thread runs on: core 1 of the P4, the C5's or the C6's only one.
 #[cfg(not(bench_mcu = "esp32p4"))]
 const FLIGHT_CORE: Core = Core::Core0;
 

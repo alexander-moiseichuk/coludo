@@ -32,13 +32,13 @@ Latencies come as p50 / p99 / p99.9 / max / mean (µs); costs are the best of fi
 
 | platform | build | flash and collect |
 |---|---|---|
-| ESP32-P4, ESP32-C6 (ESP-IDF) | `src/avionics/bench/build.sh <variant>` (incremental, on panda), `bench/cheeta.sh <variant>` (a variant's first build, on cheeta in its `$HOME/tmp`) | `PORT=<by-id> bench/flash.sh <variant> <elf>`, then `tools/coludo_bench.py collect <port> doc/benches/coludo/<chip>_<vendor> --board <name>` |
+| ESP32-P4, ESP32-C5, ESP32-C6 (ESP-IDF) | `src/avionics/bench/build.sh <variant>` (incremental, on panda), `bench/cheeta.sh <variant>` (a variant's first build, on cheeta in its `$HOME/tmp`) | `PORT=<by-id> bench/flash.sh <variant> <elf>`, then `tools/coludo_bench.py collect <port> doc/benches/coludo/<chip>_<vendor> --board <name>` |
 | RP2350 (no_std) | `cd src/avionics/bench_rp2350 && cargo build --release` (`--features dcp-fast-f64`: the tuned build) | `bench_rp2350/flash.sh` (UF2 onto the BOOTSEL drive; hold BOOT at the first plug-in), then `collect` as above |
 | host (Linux) | `cargo run --release -p coludo_bench > <host>.log` | `tools/coludo_bench.py parse <host>.log doc/benches/coludo/host_<name> --board <name>` |
 
 The variants live in `src/avionics/bench/variants/`: `p4-v1` (WaveShare v1.3, the flight configuration, the flight
 partition table: nvs, cfg and the ring stay as they are, `ota_1` is the scratch region), `p4-v3` and `p4-v3-zb` (silicon
-v3.x, 400 MHz), `c6` and `c6-16mb`. A new board kind is one `.env` and one `.defaults` file (chip, revision, flash
+v3.x, 400 MHz), `c6`, `c6-16mb` and `c5` (the Seeed XIAO ESP32-C5). A new board kind is one `.env` and one `.defaults` file (chip, revision, flash
 size and table, console). PSRAM is found at run time and capped by `COLUDO_BENCH_PSRAM_MB` when set.
 
 A board's folder (`<chip>_<vendor>`) keeps every run: `<date>T<hhmmss>_<commit>_<variant>.csv` (`group;name;value;unit`) and
