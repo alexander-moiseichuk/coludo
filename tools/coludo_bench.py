@@ -41,6 +41,8 @@ LOWER = {'ns', 'us', 'ms'}
 # latency suffixes kept out of the scores
 UNSCORED = ('_p99', '_p999', '_max')
 GROUPS = ('cpu', 'memory', 'codec', 'flight', 'storage', 'timing')
+# the groups whose code is the same on every board (crates/coludo_bench): the ranking's
+PORTABLE = ('cpu', 'memory', 'codec')
 GENERATED_BEGIN = '<!-- coludo_bench: generated, tools/coludo_bench.py -->'
 GENERATED_END = '<!-- coludo_bench: end of the generated part -->'
 # the cross-check's rows: one line per question a hardware choice asks (group, name)
@@ -199,6 +201,11 @@ def scored(name: str, unit: str) -> bool:
     return (unit in HIGHER or unit in LOWER) and not name.endswith(UNSCORED)
 
 
+def geometric_mean(values: list[float]) -> float:
+    """The geometric mean of positive `values`."""
+    return math.exp(sum(math.log(value) for value in values) / len(values))
+
+
 def score(
     rows: list[tuple[str, str, str, str]], reference: list[tuple[str, str, str, str]], group: str
 ) -> tuple[float, int] | None:
@@ -298,20 +305,29 @@ def compare(root: str) -> str:
             if result is not None:
                 totals.setdefault(name, []).append(result[0])
         out.append(f'| {group} | ' + ' | '.join(cells) + ' |')
-    overall = {
-        name: math.exp(sum(math.log(value) for value in values) / len(values)) for name, values in totals.items()
-    }
+    overall = {name: geometric_mean(values) for name, values in totals.items()}
+    portable = {}
+    for name in names:
+        values = [result[0] for result in (score(boards[name], reference, group) for group in PORTABLE) if result]
+        if values:
+            portable[name] = (geometric_mean(values), len(values))
+    cells = [f'**{portable[name][0]:.0f}** ({portable[name][1]})' if name in portable else '--' for name in names]
+    out.append('| **portable** (cpu, memory, codec) | ' + ' | '.join(cells) + ' |')
     out.append(
-        '| **overall** (groups) | '
-        + ' | '.join(f'**{overall[name]:.0f}** ({len(totals[name])})' if name in overall else '--' for name in names)
+        '| overall (every group it has) | '
+        + ' | '.join(f'{overall[name]:.0f} ({len(totals[name])})' if name in overall else '--' for name in names)
         + ' |'
     )
     # a host is the reference a laptop gives, not a board to fly: in the table, out of the ranking
-    ranking = sorted((name for name in overall if not name.startswith('host_')), key=overall.get, reverse=True)
+    ranking = sorted(
+        (name for name in portable if not name.startswith('host_')), key=lambda name: portable[name][0], reverse=True
+    )
     out += [
         '',
-        'Ranking of the boards (overall, over the groups each has; `host_*` rows are references): '
-        + ', '.join(f'{index + 1}. `{name}` {overall[name]:.0f}' for index, name in enumerate(ranking)),
+        'Ranking of the boards by the portable score, the same code on every board, so it ranks the hardware. Flight '
+        '(std boards only), storage and timing depend on the runner and its OS (a FreeRTOS task switch against a '
+        'bare-metal loop), so they are compared in their rows, not ranked: '
+        + ', '.join(f'{index + 1}. `{name}` {portable[name][0]:.0f}' for index, name in enumerate(ranking)),
         '',
     ]
     out += ['| metric | unit | ' + ' | '.join(f'`{name}`' for name in names) + ' |', '|---|---|' + '---:|' * len(names)]

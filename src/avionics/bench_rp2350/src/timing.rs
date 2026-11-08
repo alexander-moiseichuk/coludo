@@ -4,8 +4,9 @@
 //! "task" is the main loop.
 //!  * `isr_entry`: a software interrupt (SW0) pended, the cycles until its handler runs;
 //!  * the timer-paced loop: TIMER0's alarm at 1 kHz, its ISR stamping the cycle counter and arming the next alarm on
-//!    the grid, the main loop asleep in WFI between -- `gptimer_isr_to_task` (here ISR to loop: the names match the ESP
-//!    runs' so the cross-check lines them up), `gptimer_1khz_lateness` against the grid, the wakes missed;
+//!    the grid, the main loop asleep in WFI between -- `timer_isr_to_loop`, `timer_1khz_lateness` against the grid, the
+//!    wakes missed (named apart from the ESP runs' `gptimer_isr_to_task`: a loop's wake is no RTOS task switch, and the
+//!    cross-check must not score one against the other);
 //!  * `fifo_round_trip_cross_core`: a word to core 1 through the SIO FIFO and back;
 //!  * an atomic add (LDREX/STREX), a critical section (interrupts off and the HAL's spin lock), the two clocks' reads.
 
@@ -180,7 +181,7 @@ fn pacing<C: Clock>(clock: &C, report: &mut Report) {
         timer.inte().modify(|read, w| w.bits(read.bits() & !1));
         NVIC::mask(pac::Interrupt::TIMER0_IRQ_0);
     }
-    lateness.report(report, GROUP, "gptimer_1khz_lateness");
-    wake.report(report, GROUP, "gptimer_isr_to_task");
-    report.value(GROUP, "gptimer_1khz_missed", f64::from(missed), "wakes");
+    lateness.report(report, GROUP, "timer_1khz_lateness");
+    wake.report(report, GROUP, "timer_isr_to_loop");
+    report.value(GROUP, "timer_1khz_missed", f64::from(missed), "wakes");
 }

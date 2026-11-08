@@ -175,7 +175,7 @@ fn main() -> ! {
     guard::case(&mut report, 0, |report| cpu::run(&clock, report));
     guard::case(&mut report, 1, |report| {
         // SAFETY: the memory group's buffer, borrowed once here.
-        memory::run(&clock, report, "sram", unsafe { &mut *core::ptr::addr_of_mut!(SRAM) });
+        memory::run(&clock, report, "internal", unsafe { &mut *core::ptr::addr_of_mut!(SRAM) });
     });
     guard::case(&mut report, 2, |report| codec::run(&clock, report));
     report.note("flight: not on this platform (its crates need std)");
