@@ -230,37 +230,43 @@ fn reads<C: Clock>(clock: &C, report: &mut Report) {
     report.value(GROUP, "flash_read_uncached", uncached, "MB/s");
 }
 
-/// The ring's appends into the blank span from 128 KB on: frames of 40-200 B at 8-aligned offsets, each a page
-/// program of 0xFF but the frame (two when it crosses a page), timed; then all read back uncached.
+/// The ring's frames, one after another: (offset, frame) for up to 1000 frames of 40-200 B at 8-aligned offsets from
+/// `base`, while they end before `end`; the same sequence every time, so the check regenerates them (1000 frames kept
+/// would be ~120 KB: past this heap).
+fn ring_frames(base: usize, end: usize) -> impl Iterator<Item = (usize, Vec<u8>)> {
+    let (mut offset, mut seed) = (base, 0x2545_F491u32);
+    (0..1_000u32).map_while(move |index| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let length = 40 + (seed >> 8) as usize % 161;
+        if offset + length > end {
+            return None;
+        }
+        let frame: Vec<u8> = (0..length).map(|byte| (byte as u32 ^ index) as u8).collect();
+        let at = offset;
+        offset = (offset + length + 7) & !7;
+        Some((at, frame))
+    })
+}
+
+/// The ring's appends into the blank span from 128 KB on: each a page program of 0xFF but the frame (two when it
+/// crosses a page), timed; then all read back uncached.
 fn frames(flash: &Flash, report: &mut Report) {
     const BASE: usize = 128 << 10;
     let mut samples = Samples::new(1_000_000, 1_000);
-    let mut written: Vec<(usize, Vec<u8>)> = Vec::with_capacity(1_000);
-    let (mut offset, mut seed) = (BASE, 0x2545_F491u32);
     let mut page = vec![0xFFu8; 512];
-    while written.len() < 1_000 {
-        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        let length = 40 + (seed >> 8) as usize % 161;
-        if offset + length > SPAN {
-            break;
-        }
-        let frame: Vec<u8> = (0..length)
-            .map(|byte| (byte as u32 ^ written.len() as u32) as u8)
-            .collect();
+    for (offset, frame) in ring_frames(BASE, SPAN) {
         let first = offset & !255;
-        let pages = if (offset + length - 1) / 256 > offset / 256 {
+        let pages = if (offset + frame.len() - 1) / 256 > offset / 256 {
             2
         } else {
             1
         };
         page.fill(0xFF);
-        page[offset - first..offset - first + length].copy_from_slice(&frame);
+        page[offset - first..offset - first + frame.len()].copy_from_slice(&frame);
         samples.push(flash.program(first, &page[..pages * 256]));
-        written.push((offset, frame));
-        offset = (offset + length + 7) & !7;
     }
     samples.report(report, GROUP, "flash_append_frame");
-    let intact = written.iter().all(|(offset, frame)| {
+    let intact = ring_frames(BASE, SPAN).all(|(offset, frame)| {
         frame.iter().enumerate().all(|(index, &byte)| {
             // SAFETY: a byte read inside the flash's uncached window.
             let read =

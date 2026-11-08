@@ -141,3 +141,18 @@ pub fn die(report: &mut Report, thermometer: Option<&Thermometer>, when: &str) {
     let celsius = thermometer.and_then(Thermometer::celsius).map_or(f64::NAN, f64::from);
     report.value("thermal", &format!("die_{when}"), celsius, "C");
 }
+
+/// The internal heap left at the end of the run, and its low-water mark: how near a small part came to running out
+/// (the C6's 512 KB holds the flight cases' config and the flash case's buffers at once).
+pub fn heap_left(report: &mut Report) {
+    let internal = sys::MALLOC_CAP_INTERNAL | sys::MALLOC_CAP_8BIT;
+    // SAFETY: plain heap queries.
+    let (free, lowest) = unsafe {
+        (
+            sys::heap_caps_get_free_size(internal),
+            sys::heap_caps_get_minimum_free_size(internal),
+        )
+    };
+    report.value("memory", "internal_heap_free_end", free as f64 / 1024.0, "KB");
+    report.value("memory", "internal_heap_lowest", lowest as f64 / 1024.0, "KB");
+}

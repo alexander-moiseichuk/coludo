@@ -52,6 +52,7 @@ fn main() {
     storage::run(&clock, &mut report);
     timing::run(&clock, &mut report);
     platform::die(&mut report, thermometer.as_ref(), "end");
+    platform::heap_left(&mut report);
     report.note("done: the dump repeats every 30 s");
     loop {
         report.dump();

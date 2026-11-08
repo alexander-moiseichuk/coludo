@@ -170,34 +170,41 @@ fn programs(scratch: &Scratch, report: &mut Report) -> u32 {
     failures
 }
 
-/// The ring's appends: up to 2000 frames of 40-200 B at 8-aligned offsets from 320 KB to the span's end (512 KB at
-/// most), each one program, timed; then read back, every byte checked.
-fn frames(scratch: &Scratch, report: &mut Report, span: usize) -> u32 {
-    const BASE: usize = FRAMES_AT;
-    let mut failures = 0u32;
-    let mut samples = Samples::new(1_000_000, 2_000);
-    let mut written: Vec<(usize, Vec<u8>)> = Vec::with_capacity(2_000);
-    let (mut offset, mut seed) = (BASE, 0x2545_F491u32);
-    for index in 0..2_000u32 {
+/// The ring's frames, one after another: (offset, frame) for up to 2000 frames of 40-200 B at 8-aligned offsets from
+/// `base`, while they end before `end`. The same sequence every time, so the check regenerates what the timed pass
+/// wrote rather than keeping it (2000 frames are ~240 KB: past a C6's heap beside the flight cases' config).
+fn ring_frames(base: usize, end: usize) -> impl Iterator<Item = (usize, Vec<u8>)> {
+    let (mut offset, mut seed) = (base, 0x2545_F491u32);
+    (0..2_000u32).map_while(move |index| {
         seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         let length = 40 + (seed >> 8) as usize % 161;
-        let frame: Vec<u8> = (0..length).map(|byte| (byte as u32 ^ index) as u8).collect();
-        if offset + length > span.min(BASE + (512 << 10)) {
-            break;
+        if offset + length > end {
+            return None;
         }
+        let frame: Vec<u8> = (0..length).map(|byte| (byte as u32 ^ index) as u8).collect();
+        let at = offset;
+        offset = (offset + length + 7) & !7;
+        Some((at, frame))
+    })
+}
+
+/// The ring's appends from 320 KB to the span's end (512 KB at most), each one program, timed; then read back, every
+/// byte checked.
+fn frames(scratch: &Scratch, report: &mut Report, span: usize) -> u32 {
+    let end = span.min(FRAMES_AT + (512 << 10));
+    let mut failures = 0u32;
+    let mut samples = Samples::new(1_000_000, 2_000);
+    for (offset, frame) in ring_frames(FRAMES_AT, end) {
         let (took, fine) = timed(|| scratch.program(offset, &frame));
         failures += u32::from(!fine);
         samples.push(took);
-        written.push((offset, frame));
-        offset = (offset + length + 7) & !7;
     }
     samples.report(report, GROUP, "flash_append_frame");
-    let mut intact = true;
     let mut back = vec![0u8; 256];
-    for (offset, frame) in &written {
+    let intact = ring_frames(FRAMES_AT, end).all(|(offset, frame)| {
         let piece = &mut back[..frame.len()];
-        intact &= scratch.read(*offset, piece) && piece == frame.as_slice();
-    }
+        scratch.read(offset, piece) && piece == frame.as_slice()
+    });
     report.value(GROUP, "flash_frames_intact", f64::from(u8::from(intact)), "bool");
     failures
 }
