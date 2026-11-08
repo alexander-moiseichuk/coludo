@@ -105,13 +105,26 @@ fn meta(report: &mut Report, system_mhz: u32) {
     report.meta("cpu_mhz_configured", &alloc::format!("{system_mhz}"));
 }
 
-/// The die in °C from the ADC's temperature sensor (the datasheet's 27 °C at 0.706 V, -1.721 mV/°C).
-fn die(report: &mut Report, adc: &mut hal::adc::Adc, sensor: Option<&mut hal::adc::TempSense>, when: &str) {
-    let celsius = sensor
-        .and_then(|sensor| adc.read(sensor).ok())
-        .map_or(f64::NAN, |raw: u16| {
-            27.0 - (f64::from(raw) * 3.3 / 4096.0 - 0.706) / 0.001_721
-        });
+/// The die in °C from the ADC's temperature sensor (the datasheet's 27 °C at 0.706 V, -1.721 mV/°C), read from the
+/// input it is on: 8 on the QFN80 RP2350B, 4 on the QFN60 RP2350A. rp235x-hal's TempSense reads input 4 always, so on
+/// a B package it read a floating pin (406 °C on the first WeAct run); the HAL's sensor only switches it on here.
+fn die(report: &mut Report, sensor_on: bool, when: &str) {
+    let celsius = if sensor_on {
+        // SAFETY: SYSINFO's package is read-only; the ADC is this function's (the HAL only powered it up).
+        let raw = unsafe {
+            let package = (*pac::SYSINFO::ptr()).package_sel().read().bits();
+            let input = if package & 1 == 0 { 8 } else { 4 };
+            let adc = &*pac::ADC::ptr();
+            adc.cs()
+                .modify(|_, w| w.ainsel().bits(input).ts_en().set_bit().start_once().set_bit());
+            let start = micros();
+            while !adc.cs().read().ready().bit_is_set() && micros().wrapping_sub(start) < 1_000 {}
+            adc.result().read().result().bits()
+        };
+        27.0 - (f64::from(raw) * 3.3 / 4096.0 - 0.706) / 0.001_721
+    } else {
+        f64::NAN
+    };
     report.value("thermal", &alloc::format!("die_{when}"), celsius, "C");
 }
 
@@ -143,8 +156,10 @@ fn main() -> ! {
     console::wait_for_host(15_000_000);
     core.DCB.enable_trace();
     core.DWT.enable_cycle_counter();
+    // the ADC powered and its temperature sensor switched on; `die` reads it from the package's input
     let mut adc = hal::adc::Adc::new(pac.ADC, &mut pac.RESETS);
-    let mut sensor = adc.take_temp_sensor();
+    let sensor = adc.take_temp_sensor();
+    let _adc = adc;
     let mut sink = |line: &str| console::line(line);
     let mut report = Report::new(&mut sink);
     guard::start(&mut report, watchdog);
@@ -156,9 +171,7 @@ fn main() -> ! {
     report.probe("cycle_counter", !clock.fallback, &rate);
     report.value("meta", "cpu_clock_measured", f64::from(clock.hertz()) / 1e6, "MHz");
     report.note("stage 2: the performance");
-    guard::case(&mut report, 11, |report| {
-        die(report, &mut adc, sensor.as_mut(), "start")
-    });
+    guard::case(&mut report, 11, |report| die(report, sensor.is_some(), "start"));
     guard::case(&mut report, 0, |report| cpu::run(&clock, report));
     guard::case(&mut report, 1, |report| {
         // SAFETY: the memory group's buffer, borrowed once here.
@@ -168,7 +181,7 @@ fn main() -> ! {
     report.note("flight: not on this platform (its crates need std)");
     storage::run(&clock, &mut report);
     timing::run(&clock, &mut report, pac.PSM, pac.PPB, pac.SIO);
-    guard::case(&mut report, 11, |report| die(report, &mut adc, sensor.as_mut(), "end"));
+    guard::case(&mut report, 11, |report| die(report, sensor.is_some(), "end"));
     guard::finish();
     report.note("done: the dump repeats every 30 s");
     loop {
