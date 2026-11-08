@@ -48,7 +48,6 @@ pub fn run(report: &mut Report) {
     );
     cores(report);
     report.fact("probe", "internal_ram", "520", "KB SRAM (512 striped + 2 x 4 direct)");
-    report.probe("psram", false, "not set up by this runner (QMI chip select 1)");
     // SAFETY: reads of the QMI's chip-select-0 read setup, which the bootrom wrote and nothing here changes yet.
     let (timing, command) = unsafe {
         (

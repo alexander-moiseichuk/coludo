@@ -19,6 +19,7 @@ extern crate alloc;
 mod console;
 mod guard;
 mod probe;
+mod qmi;
 mod storage;
 mod timing;
 
@@ -165,6 +166,8 @@ fn main() -> ! {
     guard::start(&mut report, watchdog);
     meta(&mut report, system_mhz);
     probe::run(&mut report);
+    qmi::probe_flash(&mut report);
+    let psram = qmi::psram(&mut report, system_mhz * 1_000_000);
     report.probe("temperature_sensor", sensor.is_some(), "ADC input, on-die");
     let clock = Cycles::new();
     let rate = alloc::format!("{:.1} MHz", f64::from(clock.hertz()) / 1e6);
@@ -175,8 +178,17 @@ fn main() -> ! {
     guard::case(&mut report, 0, |report| cpu::run(&clock, report));
     guard::case(&mut report, 1, |report| {
         // SAFETY: the memory group's buffer, borrowed once here.
-        memory::run(&clock, report, "internal", unsafe { &mut *core::ptr::addr_of_mut!(SRAM) });
+        memory::run(&clock, report, "internal", unsafe {
+            &mut *core::ptr::addr_of_mut!(SRAM)
+        });
     });
+    if let Some((bytes, _pin)) = psram {
+        guard::case(&mut report, 12, |report| {
+            // SAFETY: the PSRAM's window, set up and checked by qmi::psram, which nothing else uses.
+            let words = unsafe { core::slice::from_raw_parts_mut(qmi::PSRAM_BASE as *mut u32, bytes / 4) };
+            memory::run(&clock, report, "psram", words);
+        });
+    }
     guard::case(&mut report, 2, |report| codec::run(&clock, report));
     report.note("flight: not on this platform (its crates need std)");
     storage::run(&clock, &mut report);

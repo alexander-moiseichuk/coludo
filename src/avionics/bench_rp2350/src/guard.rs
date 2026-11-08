@@ -27,7 +27,7 @@ const MAGIC: u32 = 0xC01D_B350;
 const PERIOD_US: u32 = 8_000_000;
 
 /// The guarded cases, by index (at most 32: a bit each).
-pub const CASES: [&str; 12] = [
+pub const CASES: [&str; 13] = [
     "cpu",
     "memory",
     "codec",
@@ -40,6 +40,7 @@ pub const CASES: [&str; 12] = [
     "timing_fifo",
     "timing_costs",
     "thermal",
+    "memory_psram",
 ];
 
 /// The watchdog, fed from the console and the long loops.
