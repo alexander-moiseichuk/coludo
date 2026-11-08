@@ -32,7 +32,7 @@ Latencies come as p50 / p99 / p99.9 / max / mean (µs); costs are the best of fi
 
 | platform | build | flash and collect |
 |---|---|---|
-| ESP32-P4, ESP32-C5, ESP32-C6 (ESP-IDF) | `src/avionics/bench/build.sh <variant>` (incremental, on panda), `bench/cheeta.sh <variant>` (a variant's first build, on cheeta in its `$HOME/tmp`) | `PORT=<by-id> bench/flash.sh <variant> <elf>`, then `tools/coludo_bench.py collect <port> doc/benches/coludo/<chip>_<vendor> --board <name>` |
+| ESP32-P4, ESP32-C5, ESP32-C6 (ESP-IDF) | `src/avionics/bench/build.sh <variant>` (incremental, on panda), `bench/cheeta.sh <variant>` (a variant's first build, on cheeta in its `$HOME/tmp`) | `PORT=<by-id> bench/flash.sh <variant> <elf>` (a board on another partition table is refused with that table shown: `OVERWRITE=yes` once you have looked), then `tools/coludo_bench.py collect <port> doc/benches/coludo/<chip>_<vendor> --board <name>` |
 | RP2350 (no_std) | `cd src/avionics/bench_rp2350 && cargo build --release` (`--features dcp-fast-f64`: the tuned build) | `bench_rp2350/flash.sh` (UF2 onto the BOOTSEL drive; hold BOOT at the first plug-in), then `collect` as above |
 | host (Linux) | `cargo run --release -p coludo_bench > <host>.log` | `tools/coludo_bench.py parse <host>.log doc/benches/coludo/host_<name> --board <name>` |
 

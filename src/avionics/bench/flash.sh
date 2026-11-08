@@ -2,9 +2,15 @@
 # Coludo project, copyright under MIT license, Alexander Moiseichuk
 #
 # Flash coludo_bench: PORT=<the board's port, by id> flash.sh <variant> <elf>. The board is checked against the variant
-# before a byte is written -- the chip, its silicon revision (the P4's v1.x and v3.x builds are mutually exclusive) and
-# that its flash is at least the variant's -- then the steps ESP-IDF takes: esptool elf2image for the app, IDF's
-# gen_esp32part.py for the variant's table, and the bootloader esp-idf-sys built for this variant's sdkconfig.
+# before a byte is written -- the chip, its silicon revision (the P4's v1.x and v3.x builds are mutually exclusive),
+# that its flash is at least the variant's, and that it already holds the variant's partition table or none -- then
+# the steps ESP-IDF takes: esptool elf2image for the app, IDF's gen_esp32part.py for the variant's table, and the
+# bootloader esp-idf-sys built for this variant's sdkconfig.
+#
+# The table check guards what the run itself overwrites: the app slot, and the scratch region its flash cases erase.
+# Both are free only on a board already on this table; on another one they can hold data -- MicroPython's filesystem
+# past its app, a logger's records. Such a board is refused with its table printed, until OVERWRITE=yes says the
+# operator has looked (a board's first bench run over its factory app, say).
 #
 # Written: the bootloader, the table, an erased otadata (so the bootloader boots the first app slot) and the app into
 # that slot. Nothing else: on the WaveShare's flight table the settings (nvs, cfg), the panic log and the telemetry
@@ -48,6 +54,16 @@ image=(--flash-size "$flash_size" --elf-sha256-offset 0xb0)
 esptool --chip "$mcu" elf2image "${image[@]}" -o "$work/app.bin" "$elf" >/dev/null
 table=$here/$partitions
 python3 "$idf_path/components/partition_table/gen_esp32part.py" -q "$table" "$work/partitions.bin"
+# the board's own table: the variant's, byte for byte, or none (all erased); anything else only with OVERWRITE=yes
+esptool --chip "$mcu" --port "$port" --baud 115200 "${loader[@]}" read-flash 0x8000 0xc00 "$work/board.bin" \
+    > /dev/null 2>&1 || refuse "its partition table could not be read"
+if ! cmp -s "$work/board.bin" "$work/partitions.bin" && [ "$(tr -d '\377' < "$work/board.bin" | wc -c)" -gt 0 ]; then
+    echo "$port holds another partition table:" >&2
+    python3 "$idf_path/components/partition_table/gen_esp32part.py" -q "$work/board.bin" >&2 2> /dev/null ||
+        echo "(not one gen_esp32part.py reads)" >&2
+    [ "${OVERWRITE:-}" = yes ] ||
+        refuse "the run would overwrite its app slot and erase its scratch region; OVERWRITE=yes once you have looked"
+fi
 # the first app slot, and otadata when the table has one, from the table itself
 field() { awk -F, -v name="$1" -v column="$2" '$1 ~ "^"name {gsub(/ /, "", $column); print $column; exit}' "$table"; }
 app=$(field ota_0 4)
