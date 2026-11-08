@@ -1,0 +1,50 @@
+//! Coludo project, copyright under MIT license, Alexander Moiseichuk
+//!
+//! The ESP-IDF link arguments esp-idf-sys computed, the chip as a cfg (`bench_mcu`, from MCU, which bench/build.sh
+//! sets from the variant), and the facts a run reports about its own build: the variant, the commit, the compiler
+//! and the target features the code was produced with (stage 2 of doc/benches/coludo).
+
+use std::process::Command;
+
+/// One command's whole output, None when it did not run.
+fn output(program: &str, arguments: &[&str]) -> Option<String> {
+    let output = Command::new(program).args(arguments).output().ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).trim().to_string())
+}
+
+fn main() {
+    embuild::espidf::sysenv::output();
+    for variable in [
+        "MCU",
+        "COLUDO_BENCH_VARIANT",
+        "COLUDO_BENCH_PSRAM_MB",
+        "CARGO_ENCODED_RUSTFLAGS",
+    ] {
+        println!("cargo:rerun-if-env-changed={variable}");
+    }
+    let mcu = std::env::var("MCU").unwrap_or_default();
+    println!("cargo:rustc-cfg=bench_mcu=\"{mcu}\"");
+    println!("cargo:rustc-env=BENCH_MCU={mcu}");
+    let variant = std::env::var("COLUDO_BENCH_VARIANT").unwrap_or_else(|_| "unnamed".to_string());
+    println!("cargo:rustc-env=BENCH_VARIANT={variant}");
+    let psram = std::env::var("COLUDO_BENCH_PSRAM_MB").unwrap_or_else(|_| "0".to_string());
+    println!("cargo:rustc-env=BENCH_PSRAM_MB={psram}");
+    // the commit, marked when the tracked tree had changes: a number belongs to the code that made it
+    let commit = output("git", &["rev-parse", "--short=12", "HEAD"]).unwrap_or_else(|| "unknown".to_string());
+    let dirty = output("git", &["status", "--porcelain", "--untracked-files=no"]).is_some_and(|text| !text.is_empty());
+    println!(
+        "cargo:rustc-env=BENCH_COMMIT={commit}{}",
+        if dirty { "-dirty" } else { "" }
+    );
+    if let Some(top) = output("git", &["rev-parse", "--show-toplevel"]) {
+        println!("cargo:rerun-if-changed={top}/.git/logs/HEAD");
+    }
+    let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".to_string());
+    let version = output(&rustc, &["-V"]).unwrap_or_else(|| "unknown".to_string());
+    println!("cargo:rustc-env=BENCH_RUSTC={version}");
+    let features = std::env::var("CARGO_CFG_TARGET_FEATURE").unwrap_or_default();
+    println!("cargo:rustc-env=BENCH_TARGET_FEATURES={features}");
+}

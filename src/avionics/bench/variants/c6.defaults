@@ -1,0 +1,3 @@
+# The ESP32-C6 SuperMini: the console on the native USB, the 4 MB flash; no PSRAM.
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y

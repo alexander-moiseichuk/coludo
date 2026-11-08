@@ -1,0 +1,59 @@
+#!/bin/bash
+# Coludo project, copyright under MIT license, Alexander Moiseichuk
+#
+# Flash coludo_bench: PORT=<the board's port, by id> flash.sh <variant> <elf>. The board is checked against the variant
+# before a byte is written -- the chip, its silicon revision (the P4's v1.x and v3.x builds are mutually exclusive) and
+# that its flash is at least the variant's -- then the steps ESP-IDF takes: esptool elf2image for the app, IDF's
+# gen_esp32part.py for the variant's table, and the bootloader esp-idf-sys built for this variant's sdkconfig.
+#
+# Written: the bootloader, the table, an erased otadata (so the bootloader boots the first app slot) and the app into
+# that slot. Nothing else: on the WaveShare's flight table the settings (nvs, cfg), the panic log and the telemetry
+# ring stay as they are, and firmware/flash.sh puts the flight firmware back the same way.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+variant=${1:?usage: PORT=/dev/serial/by-id/... flash.sh <variant> <elf>}
+elf=${2:?usage: PORT=/dev/serial/by-id/... flash.sh <variant> <elf>}
+port=${PORT:?PORT names the board, by id (never probe every port: esptool resets what it reaches)}
+# shellcheck source=/dev/null
+source "$here/variants/$variant.env"
+refuse() {
+    echo "$port: $*; nothing written" >&2
+    exit 1
+}
+answer=$(esptool --chip "$mcu" --port "$port" --baud 115200 flash-id 2>&1 | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' || true)
+found=$(sed -n 's/.*(revision v\([0-9]*\.[0-9]*\)).*/\1/p' <<< "$answer" | head -1)
+size=$(sed -n 's/.*Detected flash size: *\([0-9]*\)MB.*/\1/p' <<< "$answer" | head -1)
+[ -n "$found" ] || { echo "$answer" >&2; refuse "no $mcu answered (wrong chip, or not in download mode?)"; }
+if [ "$revision" != any ] && [ "${found%%.*}" != "$revision" ]; then
+    refuse "$mcu revision v$found -- the $variant build is for v$revision.x"
+fi
+[ -n "$size" ] && [ "$size" -ge "${flash_size%MB}" ] || refuse "flash ${size:-unknown} MB -- the $variant table needs $flash_size"
+echo "$port: $mcu revision v$found, flash ${size} MB"
+build=$(dirname "$elf")
+idf_build=$(find "$build/build" -path '*esp-idf-sys*/out/build/bootloader/bootloader.bin' -printf '%T@ %p\n' |
+    sort -n | tail -1 | cut -d' ' -f2 | xargs -r dirname | xargs -r dirname)
+[ -n "$idf_build" ] || { echo "no bootloader.bin under $build/build -- build first" >&2; exit 1; }
+idf_path=$(grep -m1 '^IDF_PATH:' "$idf_build/CMakeCache.txt" 2>/dev/null | cut -d= -f2 || true)
+idf_path=${idf_path:-$HOME/.espressif/esp-idf/v5.5.5}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+image=(--flash-size "$flash_size" --elf-sha256-offset 0xb0)
+[ -n "$flash_mode" ] && image+=(--flash-mode "$flash_mode")
+[ -n "$flash_freq" ] && image+=(--flash-freq "$flash_freq")
+[ -n "$rev_min_full" ] && image+=(--min-rev-full "$rev_min_full" --max-rev-full "$rev_max_full")
+esptool --chip "$mcu" elf2image "${image[@]}" -o "$work/app.bin" "$elf" >/dev/null
+table=$here/$partitions
+python3 "$idf_path/components/partition_table/gen_esp32part.py" -q "$table" "$work/partitions.bin"
+# the first app slot, and otadata when the table has one, from the table itself
+field() { awk -F, -v name="$1" -v column="$2" '$1 ~ "^"name {gsub(/ /, "", $column); print $column; exit}' "$table"; }
+app=$(field ota_0 4)
+app=${app:-$(field factory 4)}
+[ -n "$app" ] || { echo "$table has no ota_0 or factory slot" >&2; exit 1; }
+writes=("$bootloader_offset" "$idf_build/bootloader/bootloader.bin" 0x8000 "$work/partitions.bin")
+otadata=$(field otadata 4)
+if [ -n "$otadata" ]; then
+    head -c $(($(field otadata 5))) /dev/zero | tr '\0' '\377' > "$work/otadata.bin"
+    writes+=("$otadata" "$work/otadata.bin")
+fi
+writes+=("$app" "$work/app.bin")
+esptool --chip "$mcu" --port "$port" --baud "${BAUD:-921600}" write-flash "${writes[@]}"

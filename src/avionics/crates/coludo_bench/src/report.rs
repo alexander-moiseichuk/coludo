@@ -16,6 +16,18 @@ use core::fmt::Write;
 /// Every line's first field.
 pub const TAG: &str = "coludo_bench";
 
+/// `text` fit for one CSV field: a `;` or a line break becomes a space, the ends trimmed.
+fn clean(text: &str) -> String {
+    let cleaned: String = text
+        .chars()
+        .map(|character| match character {
+            ';' | '\n' | '\r' => ' ',
+            other => other,
+        })
+        .collect();
+    cleaned.trim().into()
+}
+
 /// The lines of one run, and where they print.
 pub struct Report<'s> {
     /// The kept lines, each without its newline.
@@ -43,14 +55,18 @@ impl<'s> Report<'s> {
 
     /// A fact about the platform or the build: `text` (a `;` or a line break in it becomes a space).
     pub fn meta(&mut self, name: &str, text: &str) {
-        let clean: String = text
-            .chars()
-            .map(|character| match character {
-                ';' | '\n' | '\r' => ' ',
-                other => other,
-            })
-            .collect();
-        self.keep(format!("{TAG};meta;{name};{};", clean.trim()));
+        self.fact("meta", name, text, "");
+    }
+
+    /// One hardware probe of stage 1 (doc/benches/coludo "Two stages"): whether `name` holds on this board, and
+    /// how it was found (`supported`, `trapped`, `wrong-result`, a size).
+    pub fn probe(&mut self, name: &str, passed: bool, detail: &str) {
+        self.fact("probe", name, if passed { "pass" } else { "fail" }, detail);
+    }
+
+    /// A text `value` of `name` in `group`, with its `detail` in the unit field (each cleaned as [`Report::meta`]).
+    pub fn fact(&mut self, group: &str, name: &str, value: &str, detail: &str) {
+        self.keep(format!("{TAG};{group};{name};{};{}", clean(value), clean(detail)));
     }
 
     /// A line printed and not kept: progress, or a case skipped and why.
@@ -106,6 +122,24 @@ mod tests {
         let text = format!("{}\n{}\n", printed[0], printed[1]);
         let crc = recorder_wire::crc32(0, text.as_bytes());
         assert_eq!(printed[6], format!("coludo_bench;end;2;{crc:08x}"));
+    }
+
+    #[test]
+    fn a_probe_says_pass_or_fail_and_how() {
+        let mut printed: Vec<String> = Vec::new();
+        let mut sink = |line: &str| printed.push(line.to_string());
+        let mut report = Report::new(&mut sink);
+        report.probe("rv_zcb_c_zext_b", true, "supported");
+        report.probe("rv_zba_sh1add", false, "trapped");
+        report.fact("probe", "misa", "0x40101125", "acfimux");
+        assert_eq!(
+            report.lines(),
+            [
+                "coludo_bench;probe;rv_zcb_c_zext_b;pass;supported",
+                "coludo_bench;probe;rv_zba_sh1add;fail;trapped",
+                "coludo_bench;probe;misa;0x40101125;acfimux",
+            ]
+        );
     }
 
     #[test]

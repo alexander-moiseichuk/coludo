@@ -1,0 +1,30 @@
+[package]
+name = "coludo_bench_esp"
+description = "coludo_bench on ESP-IDF (doc/benches/coludo): the hardware probe, then the portable suite and the flight code, then the chip's own flash, PSRAM and pacing cases -- the ESP32-P4 (v1.x and v3.x builds) and the ESP32-C6, one variant file per board"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "coludo_bench"
+path = "src/main.rs"
+harness = false  # no libtest on a board
+
+[dependencies]
+coludo_bench = { workspace = true, features = ["flight"] }
+esp-idf-svc.workspace = true
+
+[build-dependencies]
+embuild.workspace = true
+
+[[package.metadata.esp-idf-sys.extra_components]]
+bindings_header = "bindings.h"
+
+# build.rs names the chip (`bench_mcu`, from the variant's MCU); esp-idf-sys hands every enabled sdkconfig option on as
+# an `esp_idf_<option>` cfg
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = [
+    'cfg(bench_mcu, values("esp32p4", "esp32c6", "esp32s3"))',
+    "cfg(esp_idf_spiram)",
+] }

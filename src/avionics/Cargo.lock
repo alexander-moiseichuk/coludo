@@ -294,6 +294,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "coludo_bench_esp"
+version = "0.1.0"
+dependencies = [
+ "coludo_bench",
+ "embuild",
+ "esp-idf-svc",
+]
+
+[[package]]
 name = "compile-fmt"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
