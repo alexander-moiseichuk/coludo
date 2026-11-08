@@ -4,12 +4,15 @@ The **taster** (WaveShare ESP32-P4-WIFI6, silicon v1.3, CH343 console 5B61091057
 fleet flies, built as the flight firmware is (`p4-v1`: 360 MHz, PSRAM at 200 MHz, code executing from PSRAM, the flight
 partition table, so its settings and ring stayed; it got its flight firmware back after each run).
 
-- The probe confirms isa.rs's finding of 10-05: M, A, F, Zcb and Zcmp run, while D, Zba, Zbb, Zbs, Zbc, Zbkb and Zicond trap.
+- The probe confirms isa.rs's finding of 10-05: M, A, F, Zcb and Zcmp run, while D, Zba, Zbb, Zbs, Zbc, Zbkb and
+  Zicond trap.
 - Against [avionics-20261005](../../avionics-20261005/README.md), the same board's figures: f32 add 22 ns, a PSRAM miss
-  467 ns, PSRAM copy 57 MB/s, a 64 KB erase ~110 ms, a 256 B program ~545 us, a std Mutex 4.2 us.
-- The whole control tick (TMS-8, armed, gliding) is 24 us mean, 61 us p99. Inside the flight's own pacing, a gptimer
-  ISR waking a priority-20 thread on core 1, the ISR-to-done time is 32 us p50 and 74-80 us p99 at 100 and 400 Hz, with
-  0 ticks missed. The wake alone is 5.0 us.
+  458 ns, PSRAM copy 57 MB/s, a 64 KB erase 110 ms, a 256 B program 551 us, a std Mutex 4.2 us.
+- The whole control tick (TMS-8, armed, GLIDING) is 38 us mean and 63 us p99 with a fresh frame, 12 and 20 us between
+  frames (suite 1 timed both as one series: 24 us mean). Inside the flight's own pacing, a gptimer ISR waking a
+  priority-20 thread on core 1, the ISR-to-done time is 48 us p50 and 76 us p99 with a frame (19 and 28 us between) at
+  100 and 400 Hz, with 0 ticks missed. The wake alone is 5.3-5.4 us; the 1 kHz ISR's lateness is 4 cycles p50, the
+  cold first ISR its max (0.54 us).
 
 <!-- coludo_bench: generated, tools/coludo_bench.py -->
 The latest run: [`2026-11-08T170142_08a3df0b00db_p4-v1.csv`](2026-11-08T170142_08a3df0b00db_p4-v1.csv) (console: [`2026-11-08T170142_08a3df0b00db_p4-v1.log`](2026-11-08T170142_08a3df0b00db_p4-v1.log)), board `taster`, variant `p4-v1`, commit `08a3df0b00db`.

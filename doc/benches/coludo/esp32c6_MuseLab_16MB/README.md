@@ -1,17 +1,23 @@
 # coludo_bench: esp32c6_MuseLab_16MB
 
 A **MuseLab ESP32-C6 dev kit with 16 MB of external flash** (ESP32-C6, QFN40, silicon v0.2, a CH343 on UART0:
-5B14061790). Built `c6-16mb`, its console on UART0 with the native USB as the secondary output.
+5B14061790, the one unit in all three suites). Built `c6-16mb`, its console on UART0 with the native USB as the
+secondary output.
 
-- The same chip as the 4 MB WaveShare: the probe and every compute, memory and timing figure agree to the third digit
-  (f32 add 365 ns, the control tick ~315 us mean, the 400 Hz loop's ISR-to-done 0.93 ms p99, 0 missed).
+- The same chip as the 4 MB WaveShare: the ISA and CSR probe rows are identical, the heap rows 2 KB smaller (461 KB
+  internal and 445 DMA against 463 and 447, in all three suites); the cpu figures and the SRAM's read, write and latency
+  agree to the third digit (f32 add 365 ns, 508 MB/s), the 400 Hz loop's ISR-to-done is 901 us p99 (893 there), 0
+  missed, and the 1 kHz lateness the same flat 5.5 us. The copies (memcpy, not scored) run 4-5% slower here in every
+  suite, and the stage ticks differ by up to 11% either way (GLIDING 523 us mean with a fresh frame, 525 there).
 - **The flash part is the difference.** Its external JEDEC 0x684018 against the 4 MB board's in-package 0x464016:
-  a programmed 64 KB block erases in 218 ms (87), a 4 KB sector in 28 ms (16), a 256 B page programs in 876 us (391),
-  the sustained program rate is 0.30 MB/s (0.71), and the ring's append is 502 us p50 (254). Reads are the same (6.2
-  MB/s). For the telemetry ring, the flash part matters more than the chip.
-- Against the C5 (`esp32c5_Seeed_XIAO`, 240 MHz) it stands as the 4 MB board does: the C5 is 1.5x on integer, SRAM
-  and codec work (the clock exactly), 1.59x on cpu, 1.39x on flight (1.53x with Zcb). The side-by-side is in the
-  [common README](../README.md#the-esp32-c5-against-the-esp32-c6).
+  a programmed 64 KB block erases in 210 ms (88), a 4 KB sector in 27 ms (16), a 256 B page programs in 886 us (390),
+  the sustained program rate is 0.30 MB/s (0.71), and the ring's append is 509 us p50 (254). Only a blank 4 KB sector
+  erases faster (0.71 ms against 2.1), and reads are about the same (6.2 MB/s against 6.3). For the telemetry ring,
+  the flash part matters more than the chip.
+- Against the C5 (`esp32c5_Seeed_XIAO`, 240 MHz; suite 3, against this board's own run) it stands as the 4 MB board
+  does: the C5 is 1.5x on integer, SRAM bandwidth and codec work (the clock exactly), 1.58x on cpu, 1.62x on memory,
+  1.33x on flight (1.45x with Zcb); only storage differs, 0.90x here against 0.63x on the 4 MB part. The side-by-side
+  is in the [common README](../README.md#the-esp32-c5-against-the-esp32-c6).
 
 <!-- coludo_bench: generated, tools/coludo_bench.py -->
 The latest run: [`2026-11-08T173228_9439d50c0a7e_c6-16mb.csv`](2026-11-08T173228_9439d50c0a7e_c6-16mb.csv) (console: [`2026-11-08T173228_9439d50c0a7e_c6-16mb.log`](2026-11-08T173228_9439d50c0a7e_c6-16mb.log)), board `c6_5B14061790`, variant `c6-16mb`, commit `9439d50c0a7e`.

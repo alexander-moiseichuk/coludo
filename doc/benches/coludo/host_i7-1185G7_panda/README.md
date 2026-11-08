@@ -2,7 +2,14 @@
 
 **panda** (ThinkPad T15 Gen 2i, i7-1185G7, the 28 W limit): the portable suite and the flight code on a laptop, as
 a reference for how far the boards are from one. It has no storage or timing group, and the cross-check keeps it out
-of the ranking.
+of the ranking; its `dram_*` rows share no name with a board's, so its portable score is cpu and codec alone.
+
+- Its read is one 32-bit load a word, the same code as the boards, while its write compiles to vector stores and its
+  copy is glibc's memcpy: at 4 KB the read's 36.4 GB/s against the write's 130.5 and the copy's 215.6 is those
+  instructions, not the cache (at 16 MB 14.7, 26.8 and 21.7 GB/s).
+- Found here: suite 1 read a buffer never written, the kernel's shared zero page in the cache (60.1 GB/s at 16 MB),
+  so since suite 2 the buffer is written once first; suite 3's first run went in `-dirty` over a regenerated board
+  README, so the host's stamp now counts only the binary's own sources (08a3df0b00db).
 
 <!-- coludo_bench: generated, tools/coludo_bench.py -->
 The latest run: [`2026-11-08T170005_08a3df0b00db_host-x86_64.csv`](2026-11-08T170005_08a3df0b00db_host-x86_64.csv) (console: [`2026-11-08T170005_08a3df0b00db_host-x86_64.log`](2026-11-08T170005_08a3df0b00db_host-x86_64.log)), board `panda`, variant `host-x86_64`, commit `08a3df0b00db`.

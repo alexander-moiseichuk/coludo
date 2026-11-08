@@ -8,12 +8,13 @@ framing, the CC protocol), not ported, so each rebuild measures the code as it s
 
 ## Two stages
 
-A run boots into the **probe** (stage 1): what the hardware really is, each item pass or fail. That covers the instruction
-set by executing each extension by its raw encoding (on the ESP32s a trap reboots into the next probe, and the results
-survive in RTC memory), the identity registers, the RAM, the PSRAM, the flash and the thermometer. Then it runs the
-**performance** (stage 2) with the code built as the variant says (`meta;target_features`). Each board's first
-build is conservative (the v1.3 P4's codegen), the probe says what more its silicon runs, and a tuned variant builds
-with it. For example, the v3.2 P4 passes Zba/Zbb/Zbs/Zbc and `p4-v3-zb` compiles them in.
+A run boots into the **probe** (stage 1): what the hardware really is, each item pass or fail. That covers the
+instruction set by executing each extension by its raw encoding (on the ESP32s a trap reboots into the next probe, and
+the results survive in RTC memory), the identity registers, the RAM, the PSRAM, the flash and the thermometer. Then it
+runs the **performance** (stage 2) with the code built as the variant says (`meta;target_features`). Each board's first
+build is conservative (the v1.3 P4's codegen on the P4s, the C6's on the C5 and the C6s), the probe says what more its
+silicon runs, and a tuned variant builds with it. For example, the v3.2 P4 passes Zba/Zbb/Zbs/Zbc and `p4-v3-zb`
+compiles them in.
 
 | group | what | where |
 |---|---|---|
@@ -42,56 +43,106 @@ v3.x, 400 MHz), `c6`, `c6-16mb`, `c5` and `c5-zcb` (the Seeed XIAO ESP32-C5). A 
 one `.defaults` file (chip, revision, flash size and table, console). PSRAM is found at run time and capped by
 `COLUDO_BENCH_PSRAM_MB` when set.
 
-A board's folder (`<chip>_<vendor>`) keeps every run: `<date>T<hhmmss>_<commit>_<variant>.csv` (`group;name;value;unit`) and
-the console log beside it, with its own README generated from the newest run (`tools/coludo_bench.py report <folder>`).
-A run carries its suite (`meta;suite`, `SUITE_VERSION` in the core crate): a changed case bumps it, and the cross-check takes each board's newest run of the reference's newest suite, naming the boards not yet run on it. The binaries stay in the build tree: rebuild at a run's commit to reproduce it. After a run, a flight board gets its
-flight firmware back (`firmware/flash.sh`).
+A board's folder (`<chip>_<vendor>`) keeps every run: `<date>T<hhmmss>_<commit>_<variant>.csv`
+(`group;name;value;unit`) and the console log beside it, with its own README generated from the newest run
+(`tools/coludo_bench.py report <folder>`). A run carries its suite (`meta;suite`, `SUITE_VERSION` in the core crate): a
+changed case bumps it, and the cross-check takes each board's newest run of the highest suite among the reference's
+runs, naming the boards not yet run on it. The binaries stay in the build tree: rebuild at a run's commit to
+reproduce it. After a run, a flight board gets its flight firmware back (`firmware/flash.sh`).
 
 ## The ESP32-C5 against the ESP32-C6
 
-The two small RISC-V chips side by side (2026-11-08): the C6 (`esp32c6_WaveShare_4MB`, 160 MHz) and the C5
-(`esp32c5_Seeed_XIAO`, 240 MHz), the C5 once with the C6's code (`c5`) and once with the Zcb it adds (`c5-zcb`).
-"Faster" is how many times the C6's speed (the geometric mean of the group's scored metrics); "per clock" divides
-the C5's 1.5x clock out.
+The two small RISC-V chips side by side on suite 3 (2026-11-08): the C6 (`esp32c6_WaveShare_4MB`, 160 MHz, unit
+DC:1E:D5:96:46:AC as in suite 1; suite 2's run was the spare 3C:84) and the C5 (`esp32c5_Seeed_XIAO`, 240 MHz), the
+C5 once with the C6's code (`c5`) and once with the Zcb it adds (`c5-zcb`). "Faster" is how many times the C6's speed
+(the geometric mean of the group's scored metrics; copies, the 1 kHz lateness, `_native` cases and p99 and worse are
+shown, not scored); "per clock" divides the C5's 1.5x clock out.
 
 | group (metrics) | `c5` faster | per clock | `c5-zcb` faster | per clock |
 |---|---:|---:|---:|---:|
-| cpu (18) | 1.59x | 1.06x | 1.59x | 1.06x |
-| memory, internal SRAM (7) | 1.50x | 1.00x | 1.50x | 1.00x |
-| codec (9) | 1.49x | 1.00x | 1.50x | 1.00x |
-| flight (22) | 1.39x | 0.93x | 1.53x | 1.02x |
-| timing (21) | 1.40x | 0.93x | 1.48x | 0.99x |
-| storage (13), the XIAO's flash part | 0.66x | -- | 0.66x | -- |
+| cpu (18) | 1.58x | 1.06x | 1.58x | 1.06x |
+| memory, internal SRAM (5) | 1.62x | 1.08x | 1.62x | 1.08x |
+| codec (9) | 1.49x | 0.99x | 1.50x | 1.00x |
+| flight (32) | 1.34x | 0.89x | 1.45x | 0.97x |
+| timing (29) | 1.53x | 1.02x | 1.51x | 1.00x |
+| storage (13), the XIAO's flash part | 0.63x | -- | 0.65x | -- |
 
 | metric | C6 | `c5` | `c5-zcb` |
 |---|---:|---:|---:|
 | clock | 160 MHz | 240 MHz | 240 MHz |
 | instructions against the P4 v1.3 | -F -Zcb -Zcmp | -F | -F |
-| f32 add, f64 divide (software) | 365, 2687 ns | 226, 1330 ns | 226, 1331 ns |
+| f32 add, f64 divide (software) | 365, 2041 ns | 226, 1094 ns | 226, 1093 ns |
+| SRAM read, write (64 KB); dependent load | 508, 508 MB/s; 18.9 ns | 764, 764 MB/s; 8.7 ns | 764, 764 MB/s; 8.7 ns |
 | attitude filter step | 176 us | 123 us | 123 us |
-| control tick: GLIDING mean, the worst stage's p99 | 325, 742 us | 214, 524 us | 169, 427 us |
-| 400 Hz loop: ISR-to-done p50, p99, missed | 161 us, 0.95 ms, 0 | 133 us, 0.66 ms, 0 | 122 us, 0.63 ms, 0 |
-| timer ISR to task, notify round trip | 4.33, 14.4 us | 2.85, 8.8 us | 2.86, 8.8 us |
-| internal heap: total, lowest | 464, 152 KB | 358, 43 KB | 358, 43 KB |
+| control tick, GLIDING mean: with a frame, between | 525, 67 us | 411, 57 us | 361, 57 us |
+| control tick with a frame, the worst stage's p99 | 698 us | 539 us | 492 us |
+| 400 Hz loop with a frame: ISR-to-done p50, p99, missed | 713, 893 us, 0 | 542, 668 us, 0 | 456, 596 us, 0 |
+| timer ISR to task, notify round trip | 4.33, 14.3 us | 2.86, 8.7 us | 2.74, 8.7 us |
+| internal heap: total, lowest | 464, 144 KB | 358, 39 KB | 358, 39 KB |
 | PSRAM beyond the cache: read, write | none | 25, 13.8 MB/s | 25, 13.8 MB/s |
-| portable score (the P4 v1.3 = 100) | 37 | 55 | 55 |
+| portable score (the P4 v1.3 = 100) | 38 | 54 | 55 |
 
-- Per clock the C5 core matches the C6 in integer, SRAM and codec work, so those scale by exactly the 1.5x clock;
-  only software float gains more (1.06x per clock over the cpu group, 1.2-1.35x in f32 divide, f64 add and divide).
-- The whole control tick scales less than its parts (0.93x per clock): it is bound by fetching its code from the
-  flash (80 MHz DIO on both) through the cache. The Zcb build ran it 1.2-1.6x faster with an app only 4.3 KB
-  smaller, so where the code lands in the cache likely counts for more than the instructions themselves.
-- Both hold the 400 Hz loop with nothing missed. The C5's tight spot is its 105 KB less SRAM: 43 KB left at the
-  lowest with the TMS-8 config loaded, before any Wi-Fi.
-- The storage row is the XIAO's flash part (JEDEC 0x852017: erase and program about half the C6's speed), not the C5.
+- Per clock the C5 core matches the C6 in integer and codec work (0.95-1.02x per clock in integer, 0.99-1.00x over
+  the codec), so those scale by the 1.5x clock, and software float gains more (1.06x per clock over the cpu group,
+  1.20-1.25x in f32 divide, f64 add and f64 divide; suite 1 timed the divides with an add on the chain).
+- SRAM read and write match per clock too (read equals write, 3.2 bytes a cycle on both), but a dependent load takes
+  2.1 cycles on the C5 against 3.0 on the C6 (1.44x per clock), so the SRAM group is 1.08x per clock. Suite 1's
+  1.00x, the C5 matching the C6 in SRAM, came from its cases, not the chips: 4 cycles a word to read or write and 7.1
+  a hop on its index chase, on both.
+- The whole control tick follows the build more than the core. With Zcb its steps with a frame run 1.46-1.71x the
+  C6's (means), as its parts do (1.41-1.80x), and the flight group is 0.97x per clock; with the C6's code 1.04-1.37x,
+  0.89x per clock. Zcb leaves every kernel, the SRAM and the codec at 1.00x of `c5` and the steps between at
+  0.85-1.01x, so the tick looks bound by fetching its code from the flash (80 MHz DIO on both) through the cache, and
+  where the code lands likely counts for more than the instructions themselves.
+- Both hold the 400 Hz loop with nothing missed, the C5 done at 24-27% of the period (ISR-to-done p99 with a frame),
+  the C6 at 36%. The C5's tight spot is its 105 KB less SRAM: 39 KB left at the lowest with the TMS-8 config loaded
+  (the C6's 144 KB), before any Wi-Fi.
+- The storage row is the XIAO's flash part (JEDEC 0x852017: 64 KB erases and programs at about half the C6's speed,
+  4 KB erases at 0.29x), not the C5.
+
+## Choosing a CPU for coludo
+
+coludo's floor: a board must hold the control loop at **200 Hz (5 ms)** at least, twice the flight's 100 Hz tick
+(the operator, 2026-11-08). It passes when no period is missed, the p99 from the timer interrupt to the end of the
+step is within half of 5 ms (the other half is for what the bench does not run: the sensors' bus time, the recorder,
+the link) and no step takes longer than 5 ms. A step costs the same at every rate (each board's p99 at 100 and 400
+Hz agree within a few percent), so the verdict follows from the paced runs; the max rate is the rate whose half
+period that p99 would just fill, and the margin, that rate over 200 Hz: the spare. The generated table under the
+cross-check applies the same rule to each board's newest run; this one is suite 3, 2026-11-08.
+
+| board | step p99 (with a frame) | of 5 ms | max rate | spare over 200 Hz | verdict |
+|---|---:|---:|---:|---:|---|
+| P4 v3.2, 400 MHz, FPU | 73 us | 1% | 6,865 Hz | 34x | pass (measured) |
+| P4 v1.3, 360 MHz, FPU | 76 us | 2% | 6,543 Hz | 33x | pass (measured) |
+| C5, 240 MHz, no FPU | 605 us | 12% | 827 Hz | 4.1x | pass (measured) |
+| C6, 160 MHz, no FPU (both boards) | 893-902 us | 18% | 555-560 Hz | 2.8x | pass (measured) |
+| RP2350B, 150 MHz, single-precision FPU | ~140-155 us | ~3% | ~3,300 Hz | ~16x | pass (estimated) |
+
+- **The RP2350B is estimated, not measured**: its runner is bare metal, and the flight code needs std. Across the
+  five ESP32s the step's p99 follows their float and integer kernels closely (a two-term fit lands within 6% of every
+  board), and against the P4 v1.3 the RP2350B is 1.84x slower in the f32 kernels and 1.8-2.0x in the codec's integer
+  work: both halves of the mix about alike, so its step is about 1.9x the P4's 76 us whatever the mix, ~140-155 us
+  (the fit: 141-147 us, 137-155 leaving any one board out). What the kernels cannot see is code fetch: they live in
+  the cache, the whole tick may not fit the RP2350's 16 KB XIP cache (the C5's tick is fetch-bound: a code layout moved
+  it 1.2-1.6x). At three times the estimate (~450 us, 9% of 5 ms) it still passes, with ~5.5x spare. Its loop wakes in
+  0.31 us from the timer interrupt, bare metal.
+- **The CPU is not what limits a cheaper board at 200 Hz.** Every chip measured clears the floor, the slowest (the
+  C6: 160 MHz, every float in software) with 2.8x spare. What runs out first elsewhere: internal RAM (the C5 keeps 39 KB
+  at the lowest with the TMS-8 config, before Wi-Fi), the sensors' bus time (not in the bench), the recorder's flash
+  write rate (the XIAO's part programs at half the C6's), and the USB path (the second SpotPear stayed silent behind a
+  hub). The float hardware is what sets the spare: the C5 and C6 pay a software call for every f32 operation.
+- **For the fleet**, the P4 v1.3 and v3.2 keep 33-34x spare, with the FPU, the PSRAM and the camera. For a
+  defeatured coludo, the C5 (4.1x, PSRAM, the least SRAM), the C6 (2.8x, no PSRAM, more SRAM) and the RP2350B (~16x
+  estimated, a hardware FPU, two cores, bare metal) all clear the floor; a new board is measured with the bench, and the
+  generated table gives its verdict and its spare.
 
 ## Cross-check
 
 The scores below compare each board with the WaveShare v1.3 P4 (the taster): 100 means the same, more is faster. A
 board's PSRAM is scored in its own row (`psram`), apart from the internal RAM every board has (`memory`). They
-are the geometric mean of the shared metrics per group, with p99 and worse reported but not scored. A board that lacks
-a group has no score there, and its overall score covers only its groups. Regenerate with
-`tools/coludo_bench.py compare`.
+are the geometric mean of the shared metrics per group, with p99 and worse, the copies, the `_native` cases and the
+1 kHz lateness reported but not scored. A board that lacks a group has no score there, and its overall score covers
+only its groups. Regenerate with `tools/coludo_bench.py compare`.
 
 <!-- coludo_bench: generated, tools/coludo_bench.py -->
 Each board's newest run of suite 3, scored against **esp32p4v1.3_WaveShare** (= 100; more is faster). Regenerate with `tools/coludo_bench.py compare`.
@@ -110,17 +161,17 @@ Each board's newest run of suite 3, scored against **esp32p4v1.3_WaveShare** (= 
 
 Ranking of the boards by the portable score, the same code on every board, so it ranks the hardware. Flight (std boards only), storage and timing depend on the runner and its OS (a FreeRTOS task switch against a bare-metal loop), so they are compared in their rows, not ranked: 1. `esp32p4v3.2_WaveShare` 115, 2. `esp32p4v1.3_WaveShare` 100, 3. `rp2350b_SpotPear` 58, 4. `rp2350b_WeAct` 56, 5. `esp32c5_Seeed_XIAO` 55, 6. `esp32c6_MuseLab_16MB` 38, 7. `esp32c6_WaveShare_4MB` 38
 
-**Which board holds the coludo control loop**: the flight tick (the TMS-8 config, the real code, the sensors aside) paced by a hardware timer. A rate is held when no period was missed and the p99 from the timer interrupt to the end of the tick leaves at least 50% of the period free for what the bench does not run (the sensors, the recorder, the link).
+**Which board can fly the coludo control loop.** coludo needs 200 Hz at least (5 ms): twice the flight's 100 Hz tick. The bench paces the flight tick (the TMS-8 config, the real code, the sensors aside) by a hardware timer at 100 and 400 Hz; a step costs the same at each, so the 200 Hz verdict follows from those runs. It passes when no period was missed, the p99 from the timer interrupt to the end of the step is within 50% of 5 ms (the rest is for what the bench does not run: the sensors, the recorder, the link) and no step took longer than 5 ms. The max rate is the rate whose 50% that p99 would just fill; the margin, it over 200 Hz: the spare a board has.
 
-| board | clock | timer ISR to loop, p99 | tick p99, worst stage | 100 Hz: ISR-to-done p99 (of 10 ms), missed | 400 Hz: ISR-to-done p99 (of 2.5 ms), missed | holds 100 Hz | holds 400 Hz |
-|---|---:|---:|---:|---:|---:|---|---|
-| `esp32c5_Seeed_XIAO` | 240 MHz | 2.90 us | 492 us | 605 us (6%), 0 | 596 us (24%), 0 | **yes** | **yes** |
-| `esp32c6_MuseLab_16MB` | 160 MHz | 4.35 us | 689 us | 902 us (9%), 0 | 901 us (36%), 0 | **yes** | **yes** |
-| `esp32c6_WaveShare_4MB` | 160 MHz | 4.33 us | 698 us | 893 us (9%), 0 | 893 us (36%), 0 | **yes** | **yes** |
-| `esp32p4v1.3_WaveShare` | 360 MHz | 4.90 us | 63 us | 76 us (1%), 0 | 76 us (3%), 0 | **yes** | **yes** |
-| `esp32p4v3.2_WaveShare` | 400 MHz | 3.42 us | 55 us | 73 us (1%), 0 | 67 us (3%), 0 | **yes** | **yes** |
-| `rp2350b_SpotPear` | 150 MHz | 0.31 us | -- | -- | -- | not measured: no flight group | not measured: no flight group |
-| `rp2350b_WeAct` | 150 MHz | 0.31 us | -- | -- | -- | not measured: no flight group | not measured: no flight group |
+| board | clock | timer ISR to loop, p99 | tick p99, worst stage | 100 Hz: ISR-to-done p99 (of 10 ms), missed | 400 Hz: ISR-to-done p99 (of 2.5 ms), missed | longest step | max rate | coludo 200 Hz |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| `esp32c5_Seeed_XIAO` | 240 MHz | 2.90 us | 492 us | 605 us (6%), 0 | 596 us (24%), 0 | 1552 us | 827 Hz | **pass**: 4.1x margin, the p99 12% of 5 ms |
+| `esp32c6_MuseLab_16MB` | 160 MHz | 4.35 us | 689 us | 902 us (9%), 0 | 901 us (36%), 0 | 1556 us | 555 Hz | **pass**: 2.8x margin, the p99 18% of 5 ms |
+| `esp32c6_WaveShare_4MB` | 160 MHz | 4.33 us | 698 us | 893 us (9%), 0 | 893 us (36%), 0 | 1538 us | 560 Hz | **pass**: 2.8x margin, the p99 18% of 5 ms |
+| `esp32p4v1.3_WaveShare` | 360 MHz | 4.90 us | 63 us | 76 us (1%), 0 | 76 us (3%), 0 | 211 us | 6,543 Hz | **pass**: 32.7x margin, the p99 2% of 5 ms |
+| `esp32p4v3.2_WaveShare` | 400 MHz | 3.42 us | 55 us | 73 us (1%), 0 | 67 us (3%), 0 | 191 us | 6,865 Hz | **pass**: 34.3x margin, the p99 1% of 5 ms |
+| `rp2350b_SpotPear` | 150 MHz | 0.31 us | -- | -- | -- | -- | -- | not measured: no flight group |
+| `rp2350b_WeAct` | 150 MHz | 0.31 us | -- | -- | -- | -- | -- | not measured: no flight group |
 
 | metric | unit | `esp32c5_Seeed_XIAO` | `esp32c6_MuseLab_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `host_i7-1185G7_panda` | `rp2350b_SpotPear` | `rp2350b_WeAct` |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|

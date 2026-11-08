@@ -1,16 +1,21 @@
 # coludo_bench: esp32p4v3.2_WaveShare
 
-A WaveShare ESP32-P4-WIFI6 on **silicon v3.2** (CH343 console 5CF7155896, one of the five shelved for the February
-v3 build). Its factory app was overwritten by the bench, and it holds the bench now. Built `p4-v3` (rev >= 3.1,
-400 MHz, PSRAM at 200 MHz like the v1.3, for a like-for-like row), then, per the probe, `p4-v3-zb`.
+A WaveShare ESP32-P4-WIFI6 on **silicon v3.2**: CH343 console 5CF7155896 (one of the five shelved for the February v3
+build) in suite 1, then 5CF7152891, a second unit of the same delivery that probes the same, in suites 2 and 3. The
+bench overwrote each one's WaveShare factory demo. Built `p4-v3` (rev >= 3.1, 400 MHz, PSRAM at 200 MHz like the
+v1.3, for a like-for-like row), then, per the probe, `p4-v3-zb`.
 
 - The probe finds `misa` gaining B (and N), and **Zba, Zbb, Zbs and Zbc running** (all trap on v1.3). Zbkb, Zicond
   and D still trap.
-- The newest run is the tuned one (`+zcb,+zba,+zbb,+zbs,+zbc`). Against the baseline run of the same day, bit-heavy
-  code gains 7-10% (CRC-32, the ring's chunk and block header, sim-link frames, a 16 KB pointer chase), and the control
-  tick gains about 2%: it is float-bound.
-- Beyond the 400/360 clock ratio, interrupts and task switches got faster: ISR-to-task 3.4 us against 5.0, and a
-  same-core notify round trip 10.7 us against 16.6.
+- The newest run is the tuned one (`+zcb,+zba,+zbb,+zbs,+zbc`). Against suite 3's baseline run (`p4-v3`, 17:24),
+  bit-heavy code gains 4-10% (CRC-32, the ring's chunk and block header, sim-link frames) and the ticks between frames
+  5-8%, while those with a fresh frame gain 0-1% from SETTING to LANDING: they are float-bound. The mixer loses 4%
+  (412 to 428 ns), in every suite. Suite 1's 16% on a 16 KB pointer chase was Zba on its index arithmetic; the
+  address chase reads 5.23 ns on both builds.
+- Like for like (`p4-v3` against the taster), the cpu group and the SRAM keep the 400/360 clock ratio exactly (1.11x),
+  the PSRAM beyond the cache only 1.03-1.07x (a miss 427 ns against 458). Beyond the ratio, interrupts and task
+  switches got faster (ISR-to-task 3.4 us against 4.9, a same-core notify round trip 10.7 us against 16.7, a std Mutex
+  2.2 us against 4.2), and so did the CC reply and parse and the config parse (1.35-1.41x).
 
 <!-- coludo_bench: generated, tools/coludo_bench.py -->
 The latest run: [`2026-11-08T172641_c9be398253d5_p4-v3-zb.csv`](2026-11-08T172641_c9be398253d5_p4-v3-zb.csv) (console: [`2026-11-08T172641_c9be398253d5_p4-v3-zb.log`](2026-11-08T172641_c9be398253d5_p4-v3-zb.log)), board `waveshare_v3.2_5CF7152891`, variant `p4-v3-zb`, commit `c9be398253d5`.

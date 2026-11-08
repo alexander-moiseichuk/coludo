@@ -9,18 +9,25 @@ need std; making them no_std is the defeaturing step a cheaper board needs).
   divide, sqrt and FMA, and no double precision. f64 is software unless the DCP coprocessor does it. The bootrom left
   flash XIP in EBh quad mode at clkdiv 3.
 - **Stage 2's tuned build is `rp2350b-dcp`** (`--features dcp-fast-f64`: f64 add and multiply on the DCP), the newest
-  run. f64 add 1041 -> 213 ns, mul 921 -> 327 ns, libm's f64 sin 15.6 -> 4.5 us, and its f32 sin (f64 inside) 11.8 -> 3.6
-  us. f32 is unchanged (add 47 ns, mul-add 143 MFLOPS).
-- **Bare-metal timing is its strength:** interrupt entry 0.13 us, timer ISR to the WFI loop 0.31 us, the cross-core FIFO
-  round trip 0.27 us, and the 1 kHz loop's lateness at most 5 us, with 0 missed. FreeRTOS on the P4 takes 3.4-5 us
-  from ISR to task.
-- Flash through the QMI: XIP reads at 22 MB/s (30 MB/s warm in the 16 KB cache). A 64 KB erase takes 72 ms, a 256 B
-  program 411 us, and the ring's append 382 us p50, with the frames intact. The bootrom's erase and program run from a
-  RAM routine with XIP off, and the QMI's read setup is written back after.
+  run. Against suite 3's `rp2350b` run: f64 add 1041 -> 213 ns, mul 921 -> 327 ns, libm's f64 sin 15.6 -> 4.5 us, its
+  f32 sin (f64 inside) 11.8 -> 3.6 us; f64 divide stays 1274.5 ns. f32 is unchanged (add 47 ns, mul-add 143 MFLOPS).
+- **The SRAM** (no cache in front of it) reads at 533 MB/s and writes at 548 at 64 KB, 3.55 and 3.65 bytes a cycle:
+  it keeps up with the core. A dependent load takes 13.5 ns, 2 cycles, at 16 and 256 KB alike. Suite 1 timed its
+  loops instead (200 and 343 MB/s) and its index chase (33.9 ns), suite 2's read its add a word (266 MB/s).
+- **Bare-metal timing, no scheduler:** interrupt entry 0.13 us, timer ISR to the WFI loop 0.31 us, the cross-core FIFO
+  round trip 0.27 us, and the 1 kHz loop's lateness at most 5 us (whole TIMER0 microseconds), with 0 missed. A loop's
+  wake is no task switch, so these do not compare with the ESP32s' FreeRTOS wakes: the cross-check's timing (71)
+  scores only the atomic add (51.7 ns, the P4 v1.3's 30.7) and the cycle-counter read (26.7 ns, 22.3).
+- Flash through the QMI: XIP reads at 22.2 MB/s cold and 21.8 uncached. A 4 KB block read again from the 16 KB cache,
+  which holds the running code too, reads at 209 MB/s here and at 111-329 in the other suite-2 and suite-3 runs: it
+  moves with the build (suite 1's warm read of 16 KB, 30-32 MB/s, never stayed in it). A 64 KB erase takes 72 ms, a
+  256 B program 414 us, and the ring's append 384 us p50, with the frames intact. The bootrom's erase and program run
+  from a RAM routine with XIP off, and the QMI's read setup is written back after.
 - **The PSRAM** is found by its id on XIP_CS1's pins (GPIO0 here), set up as the WeAct guide's MicroPython does (QPI,
-  EBh reads, 38h writes, 75 MHz at 150 MHz), and checked by a pattern across all 8 MB. It reads at 28 MB/s past the
-  16 KB XIP cache (which it shares with the flash), writes at 9.6 MB/s and copies at 4.7 MB/s, with a miss latency of
-  489 ns: the P4's PSRAM misses take as long (467 ns), but stream 3.7x faster (104 MB/s).
+  EBh reads, 38h writes, 75 MHz at 150 MHz), and checked by a pattern across all 8 MB. Past the 16 KB XIP cache
+  (which it shares with the flash) it reads at 30.4 MB/s, writes at 9.67 MB/s and copies at 4.6 MB/s, with a miss
+  latency of 463 ns (suite 1, its loop and index chase: 28.0 MB/s, 489 ns). The P4 v1.3's PSRAM misses take about
+  as long (458 ns), but its reads stream 4.2x faster (126 MB/s) and its writes 9x (87.7 MB/s).
 - Found on the way: the first run wedged in the ring appends, its USB dead; the run under the watchdog crumb did not
   repeat it, and the guard now survives a hang or a fault anyway. Also rp235x-hal's TempSense reads ADC input 4, a
   floating pin on the QFN80 (406 C): the sensor is input 8 there.

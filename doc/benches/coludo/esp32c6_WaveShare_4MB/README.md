@@ -1,22 +1,29 @@
 # coludo_bench: esp32c6_WaveShare_4MB
 
-A **WaveShare ESP32-C6** (ESP32-C6FH4: 4 MB in-package flash, silicon v0.2, USB console DC:1E:D5:96:46:AC): one
-RV32IMAC core at 160 MHz, no FPU, 512 KB SRAM, no PSRAM. Built `c6`.
+A **WaveShare ESP32-C6** (ESP32-C6FH4: 4 MB in-package flash, silicon v0.2): one RV32IMAC core at 160 MHz, no FPU,
+512 KB SRAM, no PSRAM. Built `c6`. Suites 1 and 3 ran on the unit with USB console DC:1E:D5:96:46:AC, suite 2 on
+DC:1E:D5:96:3C:84, a spare from the same delivery (its `ESP32-C6-Pico-DemoTest` overwritten) that probes the same.
 
-- The probe finds `misa` `acimnux`: M and A run, while F, D, every Zb*, Zicond, Zcb and Zcmp trap. Every float is software.
+- The probe finds `misa` `acimnux`: M and A run, while F, D, every Zb*, Zicond, Zcb and Zcmp trap. Every float is
+  software.
 - f32 add is 365 ns (the P4's 22 ns), mul-add throughput 3 MFLOPS (331), and the attitude filter's step 176 us (9).
-  The whole control tick is 325 us mean, 0.74 ms p99.
-- **The coludo control loop still holds 400 Hz**: ISR-to-done 161 us p50 and 0.95 ms p99, with 0 missed at both
-  100 and 400 Hz. That is under 40% of a 2.5 ms period at p99, the sensors aside. It is a candidate for a defeatured
-  coludo; the heap's low-water mark was 152 KB with the TMS-8 config loaded.
-- Its flash erases and programs faster than the P4's GD part (64 KB 87 ms, 256 B 391 us) but reads at half the rate.
+  The GLIDING tick is 525 us mean, 684 us p99 with a fresh frame, and 67 us mean, 104 us p99 between frames.
+- **The coludo control loop still holds 400 Hz**: ISR-to-done 713 us p50 and 893 us p99 on the ticks with a frame
+  (85 and 127 us between), with 0 missed at both 100 and 400 Hz. That is 36% of a 2.5 ms period at p99, the sensors
+  aside. Suite 1's one series over both kinds (the tick 325 us mean, the loop 161 us p50) sat between the two. It is
+  a candidate for a defeatured coludo; the heap's low-water mark is 144 KB with the TMS-8 config loaded.
+- Its flash erases and programs faster than the P4's GD part (64 KB 88 ms against 110, 256 B 390 us against 551) but
+  reads at about half the rate (6.3 MB/s against 11.7).
+- The 1 kHz lateness (shown, not scored) is a flat 5.5 us (5.49 p50, 5.50 max) here and on the MuseLab, where the P4s
+  and the C5 read 0.01-0.09 us p50: one ISR sits 5.5 us ahead of all the others, an offset, not jitter.
 - Two fixes came from this board: the flight cases now share one parsed config (copies per case ran a 512 KB part out
   of heap), and the ring check regenerates its frames instead of keeping them.
-- **Against the C5** (`esp32c5_Seeed_XIAO`, 240 MHz, the same code): the C5 core matches this one per clock in
-  integer, SRAM and codec work, so it is 1.5x on those, 1.59x on cpu (software float gains a little more), 1.39x on
-  the flight group (1.53x built with the Zcb this core lacks), with the 400 Hz loop at 0.66 ms p99 against 0.95. This
-  board keeps 105 KB more SRAM (152 KB left at the lowest against 43). The side-by-side is in the
-  [common README](../README.md#the-esp32-c5-against-the-esp32-c6).
+- **Against the C5** (`esp32c5_Seeed_XIAO`, 240 MHz, the same code; suite 3): the C5 core matches this one per clock
+  in integer, SRAM bandwidth and codec work, so it is 1.5x on those, 1.58x on cpu (software float gains a little
+  more), 1.62x on memory (its address chase is about 2 cycles a hop against 3: 8.7 ns against 18.9) and 1.34x on the
+  flight group (1.45x built with the Zcb this core lacks), with the 400 Hz loop's ISR-to-done at 668 us p99 (596 with
+  Zcb) against 893. This board keeps 105 KB more SRAM (144 KB left at the lowest against 39). The side-by-side is in
+  the [common README](../README.md#the-esp32-c5-against-the-esp32-c6).
 
 <!-- coludo_bench: generated, tools/coludo_bench.py -->
 The latest run: [`2026-11-08T173237_9439d50c0a7e_c6.csv`](2026-11-08T173237_9439d50c0a7e_c6.csv) (console: [`2026-11-08T173237_9439d50c0a7e_c6.log`](2026-11-08T173237_9439d50c0a7e_c6.log)), board `waveshare_c6_dc1ed59646ac`, variant `c6`, commit `9439d50c0a7e`.

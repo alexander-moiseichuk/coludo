@@ -1,17 +1,29 @@
 # coludo_bench: rp2350b_SpotPear
 
-A **SpotPear RP2350B** board (QFN80, chip id c247ca91b321275b from OTP) with **8 MB PSRAM on GPIO19** (its schematic's
-PSRAM CSn) and 16 MB flash: the same chip, the same flash part (JEDEC 0x204018) and the same PSRAM part (id 0x5D 0x46,
-an ESP-PSRAM64H) as the [WeAct](../rp2350b_WeAct/README.md), with the same runner and builds (`rp2350b`, then the
-DCP-tuned `rp2350b-dcp`, the newest run).
+Two **SpotPear RP2350B** units (QFN80, chip ids from OTP): c247ca91b321275b ran suite 1, 32a729db853e4661 suite 3
+(no SpotPear run of suite 2 is filed). Each has **8 MB PSRAM on GPIO19** (its schematic's PSRAM CSn) and 16 MB flash:
+the same chip, the same flash part (JEDEC 0x204018) and the same PSRAM part (id 0x5D 0x46, an ESP-PSRAM64H) as the
+[WeAct](../rp2350b_WeAct/README.md), with the same runner (no_std: no flight group, bare-metal timings) and builds
+(`rp2350b`, then the DCP-tuned `rp2350b-dcp`, the newest run).
 
-- Within 3% of the WeAct on every compute, memory and timing case, and its PSRAM figures equal to the third digit
-  (read 28 MB/s, write 9.6, copy 4.7, miss 489 ns): the chip and the parts decide those. The PSRAM search found it on
-  GPIO19 where the WeAct's is on GPIO0, with no build-time setting.
-- A programmed 4 KB sector erases in 13.6 ms against the WeAct's 10.5 ms on the same flash part: unit-to-unit spread
-  of NOR erase, not a different chip (64 KB blocks 74 against 73 ms; programs and reads equal).
-- The die ran cooler: 27 C against the WeAct's 37 C, on the same bench and suite.
-- Its first two runs were withdrawn (the board was reset meanwhile) and rerun untouched; the reruns matched them.
+- On one binary the two boards are one: 034cb53478cb's two builds, here and on the WeAct, agree within 2% on every cpu,
+  memory, codec and timing case short of the p99.9 and max tails, and the newest runs' PSRAM to the third digit (read
+  30.34 against 30.35 MB/s, write 9.668 against 9.670, copy 4.635 on both, miss 463.4 against 463.1 ns): the chip and
+  the parts decide those. The PSRAM search found it on GPIO19 where the WeAct's is on GPIO0, with no build-time setting.
+- The cross-check's portable 58 against the WeAct's 56 is the builds', not the boards', all in the codec:
+  `cc_parse_command` took 56.7 us in this run (f77623ab4734's DCP build) against 116.8-121.4 us in the five other
+  suite-3 runs on both boards, this board's overwrite build of the same commit among them; `classify_wrapped_row`
+  13.8 us in both boards' runs of 034cb53478cb's DCP build (the WeAct's newest among them) against 12.3 in the other
+  four. The warm 4 KB XIP read moves by build too: 268 MB/s here, 197 in the overwrite build.
+- A programmed 4 KB sector erases in 11.7 ms against the WeAct's 10.5 ms, and took 12.9-13.6 ms on c247ca91b321275b in
+  suite 1: the same flash part, so unit-to-unit spread of NOR erase, not a different chip (64 KB blocks 74.0 against
+  72.2 ms, blank sectors 2.02 against 2.08 ms, 256 B programs 415 against 414 us, cold reads 22.2 MB/s on both).
+- The die: c247ca91b321275b ended suite 1 at 27 C against the WeAct's 37 C minutes before; 32a729db853e4661 ends
+  suite 3 at 35.6 C against the WeAct's 37.9 C. The 10 C was that unit's, not the design's.
+- c247ca91b321275b's first two runs were withdrawn (the board was reset meanwhile) and rerun untouched; the reruns
+  matched them. 32a729db853e4661 stayed silent on a hub port and ran on a direct one; its first suite-3 runs refused
+  the flash cases over foreign data at 2 MB, then an `rp2350b-overwrite` run erased it (the operator said test
+  devices' data may go), and the normal DCP run accepted the bench's own state.
 
 <!-- coludo_bench: generated, tools/coludo_bench.py -->
 The latest run: [`2026-11-08T173908_f77623ab4734_rp2350b-dcp.csv`](2026-11-08T173908_f77623ab4734_rp2350b-dcp.csv) (console: [`2026-11-08T173908_f77623ab4734_rp2350b-dcp.log`](2026-11-08T173908_f77623ab4734_rp2350b-dcp.log)), board `spotpear_32a729db853e4661`, variant `rp2350b-dcp`, commit `f77623ab4734`.
