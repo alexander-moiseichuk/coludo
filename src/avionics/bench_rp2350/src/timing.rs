@@ -20,6 +20,7 @@ use hal::multicore::{Multicore, Stack};
 use hal::pac::{self, interrupt};
 
 use crate::console::micros;
+use crate::guard;
 
 /// The group every line here goes under.
 const GROUP: &str = "timing";
@@ -50,8 +51,15 @@ static CORE1_STACK: Stack<1024> = Stack::new();
 
 /// Every timing case. Core 1 starts here (after the flash cases: it runs from flash).
 pub fn run<C: Clock>(clock: &C, report: &mut Report, psm: pac::PSM, ppb: pac::PPB, sio: pac::SIO) {
-    isr_entry(clock, report);
-    pacing(clock, report);
+    guard::case(report, 7, |report| isr_entry(clock, report));
+    guard::case(report, 8, |report| pacing(clock, report));
+    guard::case(report, 9, |report| fifo(clock, report, psm, ppb, sio));
+    guard::case(report, 10, |report| costs(clock, report));
+}
+
+/// The SIO FIFO round trip to core 1, which echoes every word (core 1 starts here: after the flash cases, as it runs
+/// from flash).
+fn fifo<C: Clock>(clock: &C, report: &mut Report, psm: pac::PSM, ppb: pac::PPB, sio: pac::SIO) {
     let mut psm = psm;
     let mut ppb = ppb;
     let mut sio = hal::Sio::new(sio);
@@ -82,6 +90,10 @@ pub fn run<C: Clock>(clock: &C, report: &mut Report, psm: pac::PSM, ppb: pac::PP
     } else {
         report.note("timing: core 1 did not start");
     }
+}
+
+/// An atomic add, a critical section, the two clocks' reads.
+fn costs<C: Clock>(clock: &C, report: &mut Report) {
     let counter = AtomicU32::new(0);
     let add = cost(clock, || {
         counter.fetch_add(1, Ordering::Relaxed);
@@ -149,6 +161,7 @@ fn pacing<C: Clock>(clock: &C, report: &mut Report) {
     let mut wake = Samples::new(clock.hertz(), WAKES);
     let (mut seen, mut missed) = (ALARMS.load(Ordering::Relaxed), 0u32);
     while lateness.len() < WAKES {
+        guard::feed();
         cortex_m::asm::wfi();
         let count = ALARMS.load(Ordering::Relaxed);
         if count == seen {

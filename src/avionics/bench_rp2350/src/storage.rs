@@ -21,6 +21,7 @@ use coludo_bench::{Clock, Report, Samples};
 use rp235x_hal as hal;
 
 use crate::console::micros;
+use crate::guard;
 use crate::probe::QMI;
 
 /// The group every line here goes under.
@@ -178,19 +179,28 @@ pub fn run<C: Clock>(clock: &C, report: &mut Report) {
     );
     let flash = Flash::new();
     let pattern: Vec<u8> = (0..4096u32).map(|index| (index * 11 + 5) as u8).collect();
-    // every timed erase from the same state: the span erased and then programmed in full, untimed
-    flash.erase(0, SPAN);
-    for offset in (0..SPAN).step_by(4096) {
-        flash.program(offset, &pattern);
-    }
-    reads(clock, report);
+    guard::case(report, 3, |report| {
+        // every timed erase from the same state: the span erased and then programmed in full, untimed
+        flash.erase(0, SPAN);
+        for offset in (0..SPAN).step_by(4096) {
+            flash.program(offset, &pattern);
+        }
+        reads(clock, report);
+    });
+    guard::case(report, 4, |report| erases(&flash, report, &pattern));
+    guard::case(report, 5, |report| programs(&flash, report, &pattern));
+    guard::case(report, 6, |report| frames(&flash, report));
+}
+
+/// Programmed 64 KB blocks, then sixteen programmed 4 KB sectors, then the same sixteen blank, each erase timed.
+fn erases(flash: &Flash, report: &mut Report, pattern: &[u8]) {
     let mut blocks = Samples::new(1_000_000, 4);
     for block in 0..SPAN / (64 << 10) {
         blocks.push(flash.erase(block * (64 << 10), 64 << 10));
     }
     blocks.report(report, GROUP, "flash_erase_64k");
     for offset in (0..16 * 4096).step_by(4096) {
-        flash.program(offset, &pattern);
+        flash.program(offset, pattern);
     }
     for name in ["flash_erase_4k", "flash_erase_4k_blank"] {
         let mut sectors = Samples::new(1_000_000, 16);
@@ -199,6 +209,10 @@ pub fn run<C: Clock>(clock: &C, report: &mut Report) {
         }
         sectors.report(report, GROUP, name);
     }
+}
+
+/// 256 pages of 256 B, each program timed, then the sustained rate of 4 KB programs.
+fn programs(flash: &Flash, report: &mut Report, pattern: &[u8]) {
     let mut pages = Samples::new(1_000_000, 256);
     for page in 0..256 {
         pages.push(flash.program(page * 256, &pattern[..256]));
@@ -206,7 +220,7 @@ pub fn run<C: Clock>(clock: &C, report: &mut Report) {
     pages.report(report, GROUP, "flash_program_256");
     let start = micros();
     for block in 0..16 {
-        flash.program((64 << 10) + block * 4096, &pattern);
+        flash.program((64 << 10) + block * 4096, pattern);
     }
     let took = micros().wrapping_sub(start).max(1);
     report.value(
@@ -215,7 +229,6 @@ pub fn run<C: Clock>(clock: &C, report: &mut Report) {
         (16 * 4096) as f64 / f64::from(took),
         "MB/s",
     );
-    frames(&flash, report);
 }
 
 /// The XIP read rates over the programmed span: cold through the cache, warm (16 KB twice), and uncached.
@@ -254,7 +267,11 @@ fn frames(flash: &Flash, report: &mut Report) {
     const BASE: usize = 128 << 10;
     let mut samples = Samples::new(1_000_000, 1_000);
     let mut page = vec![0xFFu8; 512];
-    for (offset, frame) in ring_frames(BASE, SPAN) {
+    for (index, (offset, frame)) in ring_frames(BASE, SPAN).enumerate() {
+        guard::feed();
+        if index % 200 == 0 {
+            report.note(&alloc::format!("storage: frame {index} at 0x{offset:x}"));
+        }
         let first = offset & !255;
         let pages = if (offset + frame.len() - 1) / 256 > offset / 256 {
             2

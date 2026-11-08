@@ -17,6 +17,7 @@
 extern crate alloc;
 
 mod console;
+mod guard;
 mod probe;
 mod storage;
 mod timing;
@@ -146,6 +147,7 @@ fn main() -> ! {
     let mut sensor = adc.take_temp_sensor();
     let mut sink = |line: &str| console::line(line);
     let mut report = Report::new(&mut sink);
+    guard::start(&mut report, watchdog);
     meta(&mut report, system_mhz);
     probe::run(&mut report);
     report.probe("temperature_sensor", sensor.is_some(), "ADC input, on-die");
@@ -154,17 +156,20 @@ fn main() -> ! {
     report.probe("cycle_counter", !clock.fallback, &rate);
     report.value("meta", "cpu_clock_measured", f64::from(clock.hertz()) / 1e6, "MHz");
     report.note("stage 2: the performance");
-    die(&mut report, &mut adc, sensor.as_mut(), "start");
-    cpu::run(&clock, &mut report);
-    // SAFETY: the memory group's buffer, borrowed once here.
-    memory::run(&clock, &mut report, "sram", unsafe {
-        &mut *core::ptr::addr_of_mut!(SRAM)
+    guard::case(&mut report, 11, |report| {
+        die(report, &mut adc, sensor.as_mut(), "start")
     });
-    codec::run(&clock, &mut report);
+    guard::case(&mut report, 0, |report| cpu::run(&clock, report));
+    guard::case(&mut report, 1, |report| {
+        // SAFETY: the memory group's buffer, borrowed once here.
+        memory::run(&clock, report, "sram", unsafe { &mut *core::ptr::addr_of_mut!(SRAM) });
+    });
+    guard::case(&mut report, 2, |report| codec::run(&clock, report));
     report.note("flight: not on this platform (its crates need std)");
     storage::run(&clock, &mut report);
     timing::run(&clock, &mut report, pac.PSM, pac.PPB, pac.SIO);
-    die(&mut report, &mut adc, sensor.as_mut(), "end");
+    guard::case(&mut report, 11, |report| die(report, &mut adc, sensor.as_mut(), "end"));
+    guard::finish();
     report.note("done: the dump repeats every 30 s");
     loop {
         report.dump();

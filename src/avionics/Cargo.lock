@@ -372,6 +372,7 @@ dependencies = [
  "cortex-m-rt",
  "critical-section",
  "embedded-alloc",
+ "fugit",
  "rp235x-hal",
  "usb-device",
  "usbd-serial",

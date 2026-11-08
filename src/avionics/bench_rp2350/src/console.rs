@@ -97,8 +97,9 @@ pub fn wait_for_host(timeout_us: u32) {
     }
 }
 
-/// One line to the host, `\r\n` after it.
+/// One line to the host, `\r\n` after it (and the watchdog fed: a run that prints is alive).
 pub fn line(text: &str) {
+    crate::guard::feed();
     write(text.as_bytes());
     write(b"\r\n");
 }

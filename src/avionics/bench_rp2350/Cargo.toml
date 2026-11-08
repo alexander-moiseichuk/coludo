@@ -18,6 +18,7 @@ cortex-m = "0.7"
 cortex-m-rt = "0.7"
 critical-section = "1.2"
 embedded-alloc = "0.7"
+fugit = "0.3"
 rp235x-hal = { version = "0.4", features = ["binary-info", "critical-section-impl", "rt"] }
 usb-device = "0.3"
 usbd-serial = "0.2"
