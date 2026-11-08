@@ -12,6 +12,11 @@ RV32IMAC core at 160 MHz, no FPU, 512 KB SRAM, no PSRAM. Built `c6`.
 - Its flash erases and programs faster than the P4's GD part (64 KB 87 ms, 256 B 391 us) but reads at half the rate.
 - Two fixes came from this board: the flight cases now share one parsed config (copies per case ran a 512 KB part out
   of heap), and the ring check regenerates its frames instead of keeping them.
+- **Against the C5** (`esp32c5_Seeed_XIAO`, 240 MHz, the same code): the C5 core matches this one per clock in
+  integer, SRAM and codec work, so it is 1.5x on those, 1.58x on cpu (software float gains a little more), 1.39x on
+  the flight group (1.53x built with the Zcb this core lacks), with the 400 Hz loop at 0.66 ms p99 against 0.95. This
+  board keeps 105 KB more SRAM (152 KB left at the lowest against 43). The side-by-side is in the
+  [common README](../README.md#the-esp32-c5-against-the-esp32-c6).
 
 <!-- coludo_bench: generated, tools/coludo_bench.py -->
 The latest run: [`2026-11-08T1341_4070fa5724a6.csv`](2026-11-08T1341_4070fa5724a6.csv) (console: [`2026-11-08T1341_4070fa5724a6.log`](2026-11-08T1341_4070fa5724a6.log)), board `waveshare_c6_dc1ed59646ac`, variant `c6`, commit `4070fa5724a6`.
