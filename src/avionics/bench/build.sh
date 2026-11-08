@@ -3,7 +3,8 @@
 #
 # Build coludo_bench for one board kind: build.sh <variant> [cargo build arguments]. variants/<variant>.env names the
 # chip (MCU), the Rust target and its codegen features; variants/<variant>.defaults the sdkconfig lines on top of
-# sdkconfig.defaults. Each variant builds in its own target dir, src/avionics/target/bench-<variant>, a link to
+# sdkconfig.defaults (variants/<defaults>.defaults when the env names another variant's, as p4-v3-zb takes p4-v3's).
+# Each variant builds in its own target dir, src/avionics/target/bench-<variant>, a link to
 # ~/build/bench-<variant> on the local disk (esp-idf-sys finds the workspace from the target dir, so the link stays
 # inside it), so switching variants never rebuilds another's ESP-IDF.
 #
@@ -22,7 +23,7 @@ settings="$here/variants/$variant.env"
 source "$settings"
 export PATH=$HOME/.cargo/bin:$PATH
 export MCU=$mcu COLUDO_BENCH_VARIANT=$variant
-export ESP_IDF_SDKCONFIG_DEFAULTS="$here/sdkconfig.defaults;$here/variants/$variant.defaults"
+export ESP_IDF_SDKCONFIG_DEFAULTS="$here/sdkconfig.defaults;$here/variants/${defaults:-$variant}.defaults"
 features=${COLUDO_BENCH_TARGET_FEATURES:-$target_features}
 flags="--cfg espidf_time64"
 [ -n "$features" ] && flags="$flags -C target-feature=$features"
