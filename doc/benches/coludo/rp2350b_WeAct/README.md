@@ -21,7 +21,7 @@ its flight group (the flight crates need std; making them no_std is the defeatur
   floating pin on the QFN80 (406 C): the sensor is input 8 there.
 
 <!-- coludo_bench: generated, tools/coludo_bench.py -->
-The latest run: [`2026-11-08T144527_85fba40417b0-dirty_rp2350b-dcp.csv`](2026-11-08T144527_85fba40417b0-dirty_rp2350b-dcp.csv) (console: [`2026-11-08T144527_85fba40417b0-dirty_rp2350b-dcp.log`](2026-11-08T144527_85fba40417b0-dirty_rp2350b-dcp.log)), board `weact`, variant `rp2350b-dcp`, commit `85fba40417b0-dirty`.
+The latest run: [`2026-11-08T144613_10fb2fe4d31d_rp2350b-dcp.csv`](2026-11-08T144613_10fb2fe4d31d_rp2350b-dcp.csv) (console: [`2026-11-08T144613_10fb2fe4d31d_rp2350b-dcp.log`](2026-11-08T144613_10fb2fe4d31d_rp2350b-dcp.log)), board `weact`, variant `rp2350b-dcp`, commit `10fb2fe4d31d`.
 
 | probe | result | detail |
 |---|---|---|
@@ -48,7 +48,7 @@ The latest run: [`2026-11-08T144527_85fba40417b0-dirty_rp2350b-dcp.csv`](2026-11
 | `suite` | 1  |
 | `platform` | rp2350b-dcp  |
 | `mcu` | rp2350  |
-| `commit` | 85fba40417b0-dirty  |
+| `commit` | 10fb2fe4d31d  |
 | `rustc` | rustc 1.101.0-nightly (282215592 2026-10-04)  |
 | `target_features` | acquire-release,dsp,fpregs,mclass,thumb-mode,thumb2,v5te,v6,v6k,v6m,v6t2,v7,v8m,v8m.main,vfp2sp  |
 | `cores` | 2  |
@@ -60,22 +60,22 @@ The latest run: [`2026-11-08T144527_85fba40417b0-dirty_rp2350b-dcp.csv`](2026-11
 | metric | value | unit |
 |---|---:|---|
 | `i32_add_xor_shift` | 151.078 | MOPS |
-| `i32_mul_add` | 118.699 | MOPS |
+| `i32_mul_add` | 118.700 | MOPS |
 | `i32_div` | 93.373 | ns |
-| `i64_mul` | 106.727 | ns |
-| `i64_div` | 220.220 | ns |
+| `i64_mul` | 106.726 | ns |
+| `i64_div` | 220.219 | ns |
 | `f32_add` | 46.682 | ns |
 | `f32_mul` | 46.682 | ns |
 | `f32_div` | 160.096 | ns |
 | `f32_mul_add` | 142.907 | MFLOPS |
-| `f32_sqrt_libm` | 533.584 | ns |
-| `f32_sin_libm` | 3615.030 | ns |
-| `f32_atan2_libm` | 593.758 | ns |
-| `f64_add` | 213.434 | ns |
+| `f32_sqrt_libm` | 526.917 | ns |
+| `f32_sin_libm` | 3615.024 | ns |
+| `f32_atan2_libm` | 593.757 | ns |
+| `f64_add` | 213.433 | ns |
 | `f64_mul` | 326.867 | ns |
-| `f64_div` | 1441.474 | ns |
-| `f64_sqrt_libm` | 1201.145 | ns |
-| `f64_sin_libm` | 4491.403 | ns |
+| `f64_div` | 1441.471 | ns |
+| `f64_sqrt_libm` | 1194.476 | ns |
+| `f64_sin_libm` | 4491.396 | ns |
 | `crc32_16k` | 19.298 | MB/s |
 
 **memory**
@@ -83,12 +83,12 @@ The latest run: [`2026-11-08T144527_85fba40417b0-dirty_rp2350b-dcp.csv`](2026-11
 | metric | value | unit |
 |---|---:|---|
 | `internal_offered` | 256.000 | KB |
-| `internal_read_4k` | 198.595 | MB/s |
-| `internal_write_4k` | 338.608 | MB/s |
+| `internal_read_4k` | 198.591 | MB/s |
+| `internal_write_4k` | 338.609 | MB/s |
 | `internal_copy_4k` | 167.627 | MB/s |
-| `internal_read_64k` | 199.875 | MB/s |
-| `internal_write_64k` | 342.544 | MB/s |
-| `internal_copy_64k` | 171.187 | MB/s |
+| `internal_read_64k` | 199.874 | MB/s |
+| `internal_write_64k` | 342.539 | MB/s |
+| `internal_copy_64k` | 171.183 | MB/s |
 | `internal_latency_16k` | 33.889 | ns |
 | `internal_latency_256k` | 33.889 | ns |
 
@@ -96,50 +96,50 @@ The latest run: [`2026-11-08T144527_85fba40417b0-dirty_rp2350b-dcp.csv`](2026-11
 
 | metric | value | unit |
 |---|---:|---|
-| `row_13_cells` | 35653.307 | ns |
-| `wrap_row` | 8221.296 | ns |
-| `classify_wrapped_row` | 12333.428 | ns |
-| `chunk_200b` | 12981.319 | ns |
-| `chunk_200b_decode` | 10246.894 | ns |
-| `block_header_encode` | 4397.067 | ns |
-| `block_header_decode` | 7946.817 | ns |
-| `cc_build_reply` | 80359.524 | ns |
-| `cc_parse_command` | 62244.538 | ns |
+| `row_13_cells` | 35739.919 | ns |
+| `wrap_row` | 8166.674 | ns |
+| `classify_wrapped_row` | 12329.139 | ns |
+| `chunk_200b` | 12940.049 | ns |
+| `chunk_200b_decode` | 10244.065 | ns |
+| `block_header_encode` | 4409.313 | ns |
+| `block_header_decode` | 7934.800 | ns |
+| `cc_build_reply` | 80372.734 | ns |
+| `cc_parse_command` | 67239.431 | ns |
 
 **storage**
 
 | metric | value | unit |
 |---|---:|---|
 | `scratch` | 0x200000 | 256 KB |
-| `flash_read_xip_cold` | 22.180 | MB/s |
-| `flash_read_xip_warm_16k` | 30.449 | MB/s |
-| `flash_read_uncached` | 21.754 | MB/s |
-| `flash_erase_64k_p50` | 72295.000 | us |
-| `flash_erase_64k_p99` | 73505.000 | us |
-| `flash_erase_64k_p999` | 73505.000 | us |
-| `flash_erase_64k_max` | 75743.000 | us |
-| `flash_erase_64k_mean` | 73093.250 | us |
-| `flash_erase_4k_p50` | 10541.000 | us |
-| `flash_erase_4k_p99` | 11424.000 | us |
-| `flash_erase_4k_p999` | 11424.000 | us |
-| `flash_erase_4k_max` | 12399.000 | us |
-| `flash_erase_4k_mean` | 10631.312 | us |
-| `flash_erase_4k_blank_p50` | 2089.000 | us |
-| `flash_erase_4k_blank_p99` | 2111.000 | us |
-| `flash_erase_4k_blank_p999` | 2111.000 | us |
-| `flash_erase_4k_blank_max` | 2206.000 | us |
-| `flash_erase_4k_blank_mean` | 2094.375 | us |
+| `flash_read_xip_cold` | 22.205 | MB/s |
+| `flash_read_xip_warm_16k` | 32.356 | MB/s |
+| `flash_read_uncached` | 21.862 | MB/s |
+| `flash_erase_64k_p50` | 72324.000 | us |
+| `flash_erase_64k_p99` | 73247.000 | us |
+| `flash_erase_64k_p999` | 73247.000 | us |
+| `flash_erase_64k_max` | 75775.000 | us |
+| `flash_erase_64k_mean` | 73182.000 | us |
+| `flash_erase_4k_p50` | 10513.000 | us |
+| `flash_erase_4k_p99` | 11450.000 | us |
+| `flash_erase_4k_p999` | 11450.000 | us |
+| `flash_erase_4k_max` | 12397.000 | us |
+| `flash_erase_4k_mean` | 10619.438 | us |
+| `flash_erase_4k_blank_p50` | 2101.000 | us |
+| `flash_erase_4k_blank_p99` | 2117.000 | us |
+| `flash_erase_4k_blank_p999` | 2117.000 | us |
+| `flash_erase_4k_blank_max` | 2199.000 | us |
+| `flash_erase_4k_blank_mean` | 2094.312 | us |
 | `flash_program_256_p50` | 413.000 | us |
-| `flash_program_256_p99` | 423.000 | us |
-| `flash_program_256_p999` | 424.000 | us |
-| `flash_program_256_max` | 478.000 | us |
-| `flash_program_256_mean` | 412.324 | us |
+| `flash_program_256_p99` | 422.000 | us |
+| `flash_program_256_p999` | 473.000 | us |
+| `flash_program_256_max` | 500.000 | us |
+| `flash_program_256_mean` | 412.215 | us |
 | `flash_program_rate` | 0.913 | MB/s |
 | `flash_append_frame_p50` | 383.000 | us |
-| `flash_append_frame_p99` | 583.000 | us |
-| `flash_append_frame_p999` | 589.000 | us |
-| `flash_append_frame_max` | 655.000 | us |
-| `flash_append_frame_mean` | 447.667 | us |
+| `flash_append_frame_p99` | 582.000 | us |
+| `flash_append_frame_p999` | 593.000 | us |
+| `flash_append_frame_max` | 656.000 | us |
+| `flash_append_frame_mean` | 447.514 | us |
 | `flash_frames_intact` | 1.000 | bool |
 
 **timing**
@@ -149,33 +149,33 @@ The latest run: [`2026-11-08T144527_85fba40417b0-dirty_rp2350b-dcp.csv`](2026-11
 | `isr_entry_p50` | 0.133 | us |
 | `isr_entry_p99` | 0.133 | us |
 | `isr_entry_p999` | 0.133 | us |
-| `isr_entry_max` | 2.667 | us |
+| `isr_entry_max` | 2.333 | us |
 | `isr_entry_mean` | 0.136 | us |
 | `timer_1khz_lateness_p50` | 0.000 | us |
 | `timer_1khz_lateness_p99` | 0.000 | us |
 | `timer_1khz_lateness_p999` | 0.000 | us |
-| `timer_1khz_lateness_max` | 5.000 | us |
+| `timer_1khz_lateness_max` | 6.000 | us |
 | `timer_1khz_lateness_mean` | 0.001 | us |
 | `timer_isr_to_loop_p50` | 0.307 | us |
 | `timer_isr_to_loop_p99` | 0.307 | us |
 | `timer_isr_to_loop_p999` | 0.307 | us |
-| `timer_isr_to_loop_max` | 2.680 | us |
+| `timer_isr_to_loop_max` | 3.480 | us |
 | `timer_isr_to_loop_mean` | 0.307 | us |
 | `timer_1khz_missed` | 0.000 | wakes |
 | `fifo_round_trip_cross_core_p50` | 0.273 | us |
 | `fifo_round_trip_cross_core_p99` | 0.273 | us |
 | `fifo_round_trip_cross_core_p999` | 0.273 | us |
-| `fifo_round_trip_cross_core_max` | 5.800 | us |
-| `fifo_round_trip_cross_core_mean` | 0.275 | us |
+| `fifo_round_trip_cross_core_max` | 5.793 | us |
+| `fifo_round_trip_cross_core_mean` | 0.274 | us |
 | `atomic_fetch_add` | 51.716 | ns |
-| `critical_section` | 187.002 | ns |
-| `timer_read` | 40.010 | ns |
+| `critical_section` | 186.981 | ns |
+| `timer_read` | 40.021 | ns |
 | `cycle_read` | 26.672 | ns |
 
 **thermal**
 
 | metric | value | unit |
 |---|---:|---|
-| `die_start` | 35.565 | C |
-| `die_end` | 36.501 | C |
+| `die_start` | 36.033 | C |
+| `die_end` | 36.033 | C |
 <!-- coludo_bench: end of the generated part -->
