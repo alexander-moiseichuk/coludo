@@ -1,0 +1,7 @@
+# coludo_bench's RP2350 build (Arm cores): cortex-m-rt's link.x with memory.x (build.rs copies it). Host crates do not
+# read this. Flash with ./flash.sh (UF2 onto the BOOTSEL drive; no picotool needed).
+[build]
+target = "thumbv8m.main-none-eabihf"
+
+[target."thumbv8m.main-none-eabihf"]
+rustflags = ["-C", "link-arg=--nmagic", "-C", "link-arg=-Tlink.x", "-C", "target-cpu=cortex-m33"]

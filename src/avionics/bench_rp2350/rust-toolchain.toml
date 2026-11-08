@@ -1,0 +1,4 @@
+# The firmware's nightly; the Arm target ships prebuilt core and alloc (no build-std).
+[toolchain]
+channel = "nightly"
+targets = ["thumbv8m.main-none-eabihf"]
