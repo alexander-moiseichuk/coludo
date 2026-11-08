@@ -29,12 +29,14 @@ refuse() {
 # esptool's flasher stub, unless the variant has the chip's ROM loader do it all (stub=no). A ROM-only chip also stays
 # in its ROM loader from the first session to the last (no reset into the app between them): the XIAO C5's
 # USB-Serial/JTAG wedged, stub or none, when the second session reset it while the first one's reset had the app
-# booting. `held` keeps the ROM loader up after a session, `kept` joins the one up.
-loader=() held=() kept=()
+# booting. `held` keeps the ROM loader up after a session, `kept` joins the one up, and `leave` ends the last with
+# a watchdog reset: a plain RTS reset there brought the C5 straight back to download mode, silent.
+loader=() held=() kept=() leave=()
 if [ "${stub:-yes}" = no ]; then
     loader=(--no-stub)
     held=(--after no-reset)
     kept=(--before no-reset)
+    leave=(--after watchdog-reset)
 fi
 answer=$(esptool --chip "$mcu" --port "$port" --baud 115200 "${loader[@]}" "${held[@]}" flash-id 2>&1 |
     sed 's/\x1b\[[0-9;]*[A-Za-z]//g' || true)
@@ -83,4 +85,5 @@ if [ -n "$otadata" ]; then
     writes+=("$otadata" "$work/otadata.bin")
 fi
 writes+=("$app" "$work/app.bin")
-esptool --chip "$mcu" --port "$port" --baud "${BAUD:-921600}" "${loader[@]}" "${kept[@]}" write-flash "${writes[@]}"
+esptool --chip "$mcu" --port "$port" --baud "${BAUD:-921600}" "${loader[@]}" "${kept[@]}" "${leave[@]}" write-flash \
+    "${writes[@]}"
