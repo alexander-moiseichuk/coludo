@@ -2,11 +2,12 @@
 //!
 //! Timings as the flight firmware meets them (doc/benches/avionics-20261005 B5, V5): the tick is a gptimer alarm
 //! whose ISR notifies the control thread on its own core at priority 20 (D5), so the cases are that loop --
-//!  * empty at 1 kHz: how late each wake is against the ideal grid, the ISR-to-task latency, the wakes missed;
+//!  * empty at 1 kHz: how late each ISR enters against the alarm's grid (in cycles, the earliest at zero), the
+//!    ISR-to-task latency, the wakes missed;
 //!  * with the whole control tick in it (`control_<rate>hz`: coludo_bench's FlightLoop, TMS-8 held in GLIDING, armed,
-//!    a SENSORS frame published every other tick) at TMS-8's 100 Hz and at 400 Hz: the wake, the job's own work and
-//!    the ISR-to-done latency, p50 to max, and the ticks missed -- how tight a control loop the board holds, the
-//!    sensors aside.
+//!    a SENSORS frame published every other tick) at TMS-8's 100 Hz and at 400 Hz: the wake, then the job's own work
+//!    and the ISR-to-done latency, p50 to max, apart for the steps with a frame and those between, and the ticks
+//!    missed -- how tight a control loop the board holds, the sensors aside.
 //!
 //! Then the costs between threads: a task-notify round trip on one core (two task switches and two notifies) and, on
 //! the dual-core P4, across; a yield with nothing else ready; an atomic add; a std Mutex; the two clocks' reads.
@@ -221,7 +222,7 @@ impl Drop for Alarm {
 
 /// What the paced loop measured.
 struct Paced {
-    /// Each wake's lateness against the grid anchored at the first, µs.
+    /// Each ISR's entry against the alarm's grid, the earliest at zero, cycles.
     lateness: Samples,
     /// Each wake's delay after its ISR, cycles.
     wake: Samples,
@@ -230,37 +231,73 @@ struct Paced {
 }
 
 /// `wakes` wakes of a gptimer alarm every `period_us` (created on this thread, so its interrupt is on this core), the
-/// cycle counter running at `hertz`.
+/// cycle counter running at `hertz`. The lateness is each ISR's own stamp against the grid, in cycles: whole µs off
+/// esp_timer, anchored at the first wake and floored at zero, reported 0 on every board, the first wake being the
+/// slowest (cold) and so hiding every later one.
 fn paced(period_us: u64, wakes: usize, hertz: u32) -> Result<Paced, sys::EspError> {
     let alarm = Alarm::start(period_us)?;
-    let mut lateness = Samples::new(1_000_000, wakes);
     let mut wake = Samples::new(hertz, wakes);
-    let (mut first, mut count, mut missed) = (None, 0i64, 0u32);
-    while lateness.len() < wakes {
+    // at each wake: the alarms since the first ISR, and the cycles since it
+    let mut entries: Vec<(u32, u32)> = Vec::with_capacity(wakes);
+    let (mut first, mut count, mut missed) = (None, 0u32, 0u32);
+    while entries.len() < wakes {
         let pending = wait_notified();
         let woke = crate::clock::read();
-        let now = micros();
         if pending == 0 {
             continue;
         }
-        wake.push(woke.wrapping_sub(ALARM_TICKS.load(Ordering::Relaxed)));
+        let stamp = ALARM_TICKS.load(Ordering::Relaxed);
+        wake.push(woke.wrapping_sub(stamp));
         missed += pending - 1;
-        count += i64::from(pending);
-        let anchor: i64 = *first.get_or_insert(now);
-        lateness.push((now - anchor - (count - 1) * period_us as i64).max(0) as u32);
+        count += pending;
+        let first: u32 = *first.get_or_insert(stamp);
+        entries.push((count - 1, stamp.wrapping_sub(first)));
     }
     drop(alarm);
-    Ok(Paced { lateness, wake, missed })
+    Ok(Paced {
+        lateness: lateness(&entries, hertz),
+        wake,
+        missed,
+    })
 }
 
-/// What the control loop measured, each in cycles.
+/// Each ISR entry's lateness (`entries`: the alarms since the first ISR, the cycles since it) on the grid through the
+/// first and the last, the earliest at zero, as samples at `hertz`. The grid's period is the run's own: the counter's
+/// calibration is good to ~10 ppm, 50 µs over the 5 s, which would read as a lateness growing all run long.
+fn lateness(entries: &[(u32, u32)], hertz: u32) -> Samples {
+    let mut samples = Samples::new(hertz, entries.len());
+    let Some(&(alarms, cycles)) = entries.last() else {
+        return samples;
+    };
+    if alarms == 0 {
+        return samples;
+    }
+    let period = f64::from(cycles) / f64::from(alarms);
+    let offsets: Vec<f64> = entries
+        .iter()
+        .map(|&(alarms, cycles)| f64::from(cycles) - period * f64::from(alarms))
+        .collect();
+    let earliest = offsets.iter().copied().fold(f64::INFINITY, f64::min);
+    for offset in offsets {
+        samples.push((offset - earliest).round() as u32);
+    }
+    samples
+}
+
+/// What the control loop measured, each in cycles; the job and its total apart for the steps with a fresh frame (its
+/// publish, and the tick the attitude filter steps on) and the steps between (the tick alone), as the flight group's
+/// ticks are: one series over both put its p50 on the edge between them.
 struct Controlled {
     /// From the ISR to the woken task.
     wake: Samples,
-    /// The job: the frame (when due) and the control tick.
-    work: Samples,
-    /// From the ISR to the job's end.
-    total: Samples,
+    /// The job on a step with a frame: the frame's publish and the control tick.
+    frame_work: Samples,
+    /// From the ISR to the end of a step with a frame.
+    frame_total: Samples,
+    /// The job on a step between frames: the control tick.
+    between_work: Samples,
+    /// From the ISR to the end of a step between frames.
+    between_total: Samples,
     /// The wakes missed (notifications that piled up behind a long job).
     missed: u32,
 }
@@ -283,8 +320,16 @@ fn control_loop(report: &mut Report, hertz: u32, rate: u64, wakes: usize) {
     match spawned.map(std::thread::JoinHandle::join) {
         Ok(Ok(Ok(mut figures))) => {
             figures.wake.report(report, GROUP, &format!("{name}_wake"));
-            figures.work.report(report, GROUP, &format!("{name}_work"));
-            figures.total.report(report, GROUP, &format!("{name}_total"));
+            figures.frame_work.report(report, GROUP, &format!("{name}_frame_work"));
+            figures
+                .frame_total
+                .report(report, GROUP, &format!("{name}_frame_total"));
+            figures
+                .between_work
+                .report(report, GROUP, &format!("{name}_between_work"));
+            figures
+                .between_total
+                .report(report, GROUP, &format!("{name}_between_total"));
             report.value(GROUP, &format!("{name}_missed"), f64::from(figures.missed), "wakes");
         }
         Ok(Ok(Err(problem))) => report.note(&format!("timing: {name}: {problem}")),
@@ -300,23 +345,31 @@ fn controlled(rate: u64, wakes: usize, hertz: u32) -> Result<Controlled, String>
     let alarm = Alarm::start(1_000_000 / rate).map_err(|error| error.to_string())?;
     let mut figures = Controlled {
         wake: Samples::new(hertz, wakes),
-        work: Samples::new(hertz, wakes),
-        total: Samples::new(hertz, wakes),
+        frame_work: Samples::new(hertz, wakes / 2 + 1),
+        frame_total: Samples::new(hertz, wakes / 2 + 1),
+        between_work: Samples::new(hertz, wakes / 2 + 1),
+        between_total: Samples::new(hertz, wakes / 2 + 1),
         missed: 0,
     };
-    while figures.work.len() < wakes {
+    while figures.wake.len() < wakes {
         let pending = wait_notified();
         let woke = crate::clock::read();
         if pending == 0 {
             continue;
         }
         let stamp = ALARM_TICKS.load(Ordering::Relaxed);
+        let fresh = flight.frame_due();
         flight.step();
         let done = crate::clock::read();
         figures.missed += pending - 1;
         figures.wake.push(woke.wrapping_sub(stamp));
-        figures.work.push(done.wrapping_sub(woke));
-        figures.total.push(done.wrapping_sub(stamp));
+        let (work, total) = if fresh {
+            (&mut figures.frame_work, &mut figures.frame_total)
+        } else {
+            (&mut figures.between_work, &mut figures.between_total)
+        };
+        work.push(done.wrapping_sub(woke));
+        total.push(done.wrapping_sub(stamp));
     }
     drop(alarm);
     Ok(figures)

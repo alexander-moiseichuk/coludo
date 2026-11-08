@@ -2549,6 +2549,26 @@ def test_coludo_bench_files_a_checked_run_and_scores_by_direction():
         # a case the guard skipped is in the board's README, not silently absent
         assert '**guard**' in board_text, board_text
         assert '| `storage_erase` | skipped | did not finish on an earlier boot |' in board_text, board_text
+    # suites: the cross-check takes the reference's newest suite, and leaves out a board not yet run on it (a changed
+    # case is not the same metric)
+    with tempfile.TemporaryDirectory() as root:
+        old = ['coludo_bench;meta;suite;1;', 'coludo_bench;meta;commit;aaaa;', 'coludo_bench;cpu;f32_add;20.000;ns']
+        new = ['coludo_bench;meta;suite;2;', 'coludo_bench;meta;commit;bbbb;', 'coludo_bench;cpu;f32_add;10.000;ns']
+        when = coludo_bench.datetime.datetime(2026, 11, 8, 19, 5)
+        taster = os.path.join(root, 'esp32p4v1.3_WaveShare')
+        coludo_bench.file_run(console(old), taster, 'taster', when)
+        coludo_bench.file_run(console(new), taster, 'taster', when.replace(hour=20))
+        coludo_bench.file_run(console(old), os.path.join(root, 'esp32c6_WaveShare_4MB'), 'c6', when)
+        coludo_bench.file_run(console(new), os.path.join(root, 'esp32c5_Seeed_XIAO'), 'c5', when)
+        with open(coludo_bench.compare(root)) as handle:
+            text = handle.read()
+        assert 'newest run of suite 2' in text and 'Not yet run on suite 2' in text, text
+        assert '`esp32c6_WaveShare_4MB`.' in text and '| `esp32c6_WaveShare_4MB`' not in text, text
+        # the reference is scored on its suite-2 run: the C5's 10 ns against its 10 ns is 100, not 200
+        assert '| cpu | 100 (1) | 100 (1) |' in text, text
+        # NEGATIVE: the older suite's run is still there to pick by suite
+        assert coludo_bench.latest(taster, '1').endswith('T190500_aaaa_unknown.csv')
+        assert coludo_bench.latest(taster, '3') is None
 
 
 test_coludo_bench_files_a_checked_run_and_scores_by_direction()

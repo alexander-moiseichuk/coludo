@@ -447,8 +447,10 @@ impl FlightLoop {
     }
 }
 
-/// The whole control tick, held in each stage in flight order: per tick p50 .. max, the frame's publish, and how
-/// many ticks the law actuated in.
+/// The whole control tick, held in each stage in flight order, as two series: the ticks with a fresh frame (the
+/// attitude filter steps on those, every 20 ms, and the wind with its ground stamp) and the ticks between (the law
+/// alone), each p50 .. max; the frame's publish; and how many ticks the law actuated in. One series over both put
+/// its p50 on the very edge between them (exactly half of each), and noise picked the side run to run.
 fn ticks<C: Clock>(clock: &C, report: &mut Report) -> Result<(), String> {
     let setup_start = clock.ticks();
     let mut flight = FlightLoop::new()?;
@@ -459,19 +461,27 @@ fn ticks<C: Clock>(clock: &C, report: &mut Report) -> Result<(), String> {
     for (stage, count) in STAGE_TICKS {
         flight.hold(stage)?;
         let actuated = flight.actuations();
-        let mut samples = Samples::new(clock.hertz(), count as usize);
+        let mut framed = Samples::new(clock.hertz(), count as usize / 2 + 1);
+        let mut between = Samples::new(clock.hertz(), count as usize / 2 + 1);
         for _ in 0..count {
-            if flight.frame_due() {
+            let fresh = flight.frame_due();
+            if fresh {
                 let start = clock.ticks();
                 flight.publish();
                 publish.push(clock.ticks().wrapping_sub(start));
             }
             let start = clock.ticks();
             flight.tick();
-            samples.push(clock.ticks().wrapping_sub(start));
+            let took = clock.ticks().wrapping_sub(start);
+            if fresh {
+                framed.push(took);
+            } else {
+                between.push(took);
+            }
         }
         let name = stage.name().to_lowercase();
-        samples.report(report, GROUP, &format!("tick_{name}"));
+        framed.report(report, GROUP, &format!("tick_{name}_frame"));
+        between.report(report, GROUP, &format!("tick_{name}_between"));
         let actuations = flight.actuations() - actuated;
         report.value(GROUP, &format!("tick_{name}_actuated"), f64::from(actuations), "ticks");
     }
@@ -616,8 +626,13 @@ mod tests {
             assert!(has(name), "{name} missing: {kept:#?}");
         }
         for (stage, _) in stage_ticks() {
-            let name = format!("tick_{}_p50", stage.name().to_lowercase());
-            assert!(has(&name), "{name} missing: {kept:#?}");
+            for series in ["frame", "between"] {
+                let name = format!("tick_{}_{series}_p50", stage.name().to_lowercase());
+                assert!(has(&name), "{name} missing: {kept:#?}");
+            }
+            // NEGATIVE: no series over both kinds of tick is left
+            let mixed = format!("tick_{}_p50", stage.name().to_lowercase());
+            assert!(!has(&mixed), "{mixed} still reported: {kept:#?}");
         }
         // NEGATIVE: no case was skipped with a note
         assert!(!lines.iter().any(|line| line.contains(";note;")), "{lines:#?}");

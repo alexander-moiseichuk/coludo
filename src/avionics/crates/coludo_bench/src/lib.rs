@@ -31,5 +31,8 @@ pub mod report;
 pub use measure::{Clock, Samples, cost};
 pub use report::Report;
 
-/// The suite's version: a new case or a changed one bumps it, so the cross-check compares like with like.
-pub const SUITE_VERSION: &str = "1";
+/// The suite's version: a new case or a changed one bumps it, so the cross-check compares like with like. 2
+/// (2026-11-08): memory read and write unrolled, the latency chase on addresses, divide and sqrt without an add on
+/// their chains, the flight's tick as two series (with a fresh frame, and between), the ESP32s' 1 kHz lateness
+/// against the earliest ISR in cycles, the RP2350's warm XIP read on 4 KB.
+pub const SUITE_VERSION: &str = "2";

@@ -5,8 +5,8 @@
 //! lies past the image and inside the flash, and reads blank or starts with the pattern an earlier run leaves there;
 //! anything else may be another program's data (the WeAct guide's MicroPython keeps its filesystem from 2 MB), and
 //! the cases are skipped with the reason, unless the build says to erase it (COLUDO_BENCH_FLASH_OVERWRITE=1). Then:
-//!  * XIP reads: the region through the cache (cold), a 16 KB block again (warm: the 16 KB XIP cache), and through the
-//!    uncached alias;
+//!  * XIP reads: the region through the cache (cold), a 4 KB block again (warm: inside the 16 KB XIP cache, which the
+//!    loop's own code shares), and through the uncached alias;
 //!  * the bootrom's erase and program, as the ESP runs time theirs: programmed 64 KB blocks, programmed and blank 4 KB
 //!    sectors, 256 B pages, the sustained rate, and the ring's frames of 40-200 B at 8-byte-aligned offsets -- each one
 //!    page program of 0xFF but the frame (NOR only clears bits, so a page takes several such programs, as the ring's
@@ -316,14 +316,15 @@ fn programs(flash: &Flash, report: &mut Report, pattern: &[u8]) {
     );
 }
 
-/// The XIP read rates over the programmed span: cold through the cache, warm (16 KB twice), and uncached.
+/// The XIP read rates over the programmed span: cold through the cache, warm (4 KB twice: a block as large as the
+/// cache never stays in it), and uncached.
 fn reads<C: Clock>(clock: &C, report: &mut Report) {
     let cached = XIP_BASE + SCRATCH as usize;
     let (cold, _) = read_rate(clock, cached, SPAN);
     report.value(GROUP, "flash_read_xip_cold", cold, "MB/s");
-    let _ = sum(cached, 16 << 10);
-    let (warm, _) = read_rate(clock, cached, 16 << 10);
-    report.value(GROUP, "flash_read_xip_warm_16k", warm, "MB/s");
+    let _ = sum(cached, 4 << 10);
+    let (warm, _) = read_rate(clock, cached, 4 << 10);
+    report.value(GROUP, "flash_read_xip_warm_4k", warm, "MB/s");
     let (uncached, _) = read_rate(clock, XIP_NOCACHE + SCRATCH as usize, SPAN);
     report.value(GROUP, "flash_read_uncached", uncached, "MB/s");
 }

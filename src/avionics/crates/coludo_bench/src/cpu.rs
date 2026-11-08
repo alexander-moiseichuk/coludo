@@ -88,7 +88,9 @@ fn floats<C: Clock>(clock: &C, report: &mut Report) {
         cost(clock, || product = black_box(product * growth)),
         "ns",
     );
-    let divide = cost(clock, || value = black_box(1.0 / black_box(value + 1.5)));
+    // the op alone on the chain, no add beside it (on a core without the type, an add is a whole software call):
+    // 1/x swings between two values, and sqrt settles on 1, which it still computes in full
+    let divide = cost(clock, || value = black_box(1.0 / black_box(value)));
     report.value(GROUP, "f32_div", divide, "ns");
     let mut lanes: [f32; CHAINS] = core::array::from_fn(|lane| 1.0 + lane as f32 * 0.01);
     let multiply_add = cost(clock, || {
@@ -105,7 +107,7 @@ fn floats<C: Clock>(clock: &C, report: &mut Report) {
         millions(ROUNDS * CHAINS * 2, multiply_add),
         "MFLOPS",
     );
-    let sqrt = cost(clock, || value = black_box(libm::sqrtf(black_box(value + 2.0))));
+    let sqrt = cost(clock, || value = black_box(libm::sqrtf(black_box(value))));
     report.value(GROUP, "f32_sqrt_libm", sqrt, "ns");
     let sin = cost(clock, || value = black_box(libm::sinf(black_box(value))));
     report.value(GROUP, "f32_sin_libm", sin, "ns");
@@ -113,7 +115,7 @@ fn floats<C: Clock>(clock: &C, report: &mut Report) {
     report.value(GROUP, "f32_atan2_libm", atan2, "ns");
     #[cfg(feature = "flight")]
     {
-        let sqrt = cost(clock, || value = black_box(black_box(value + 2.0).sqrt()));
+        let sqrt = cost(clock, || value = black_box(black_box(value).sqrt()));
         report.value(GROUP, "f32_sqrt_native", sqrt, "ns");
         let sin = cost(clock, || value = black_box(black_box(value).sin()));
         report.value(GROUP, "f32_sin_native", sin, "ns");
@@ -145,9 +147,10 @@ fn doubles<C: Clock>(clock: &C, report: &mut Report) {
         cost(clock, || product = black_box(product * growth)),
         "ns",
     );
-    let divide = cost(clock, || value = black_box(1.0 / black_box(value + 1.5)));
+    // as f32: the op alone on the chain
+    let divide = cost(clock, || value = black_box(1.0 / black_box(value)));
     report.value(GROUP, "f64_div", divide, "ns");
-    let sqrt = cost(clock, || value = black_box(libm::sqrt(black_box(value + 2.0))));
+    let sqrt = cost(clock, || value = black_box(libm::sqrt(black_box(value))));
     report.value(GROUP, "f64_sqrt_libm", sqrt, "ns");
     let sin = cost(clock, || value = black_box(libm::sin(black_box(value))));
     report.value(GROUP, "f64_sin_libm", sin, "ns");

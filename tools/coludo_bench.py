@@ -69,6 +69,11 @@ CROSS_CHECK = (
     ('flight', 'databoard_read_2_sources'),
     ('flight', 'pid_step'),
     ('flight', 'attitude_step'),
+    # suite 2 on: the ticks with a fresh frame and those between; suite 1: one series over both
+    ('flight', 'tick_setting_frame_mean'),
+    ('flight', 'tick_gliding_frame_mean'),
+    ('flight', 'tick_gliding_frame_p99'),
+    ('flight', 'tick_gliding_between_mean'),
     ('flight', 'tick_setting_mean'),
     ('flight', 'tick_gliding_mean'),
     ('flight', 'tick_gliding_p99'),
@@ -191,10 +196,15 @@ def collect(port: str, timeout: float) -> list[str]:
     raise TimeoutError(f'{port}: no complete dump within {timeout:.0f} s')
 
 
-def latest(folder: str) -> str | None:
-    """The newest run's CSV in `folder` (by name: <date>T<hhmmss>_...), or None."""
+def latest(folder: str, suite: str | None = None) -> str | None:
+    """The newest run's CSV in `folder` (by name: <date>T<hhmmss>_...), of `suite` when given (its meta;suite), or
+    None."""
     runs = sorted(name for name in os.listdir(folder) if name.endswith('.csv')) if os.path.isdir(folder) else []
-    return os.path.join(folder, runs[-1]) if runs else None
+    for name in reversed(runs):
+        path = os.path.join(folder, name)
+        if suite is None or fact(read_run(path), 'meta', 'suite') == suite:
+            return path
+    return None
 
 
 def read_run(path: str) -> list[tuple[str, str, str, str]]:
@@ -330,7 +340,9 @@ def control_table(boards: dict[str, list[tuple[str, str, str, str]]]) -> list[st
             continue
         clock = number(fact(rows, 'meta', 'cpu_clock_measured'))
         wake = number(fact(rows, 'timing', 'gptimer_isr_to_task_p99') or fact(rows, 'timing', 'timer_isr_to_loop_p99'))
-        ticks = [tick for tick in (number(fact(rows, 'flight', f'tick_{stage}_p99')) for stage in STAGES) if tick]
+        # the flight's ticks with a fresh frame (suite 2 on), else the one series over both (suite 1)
+        series = [f'tick_{stage}_frame_p99' for stage in STAGES] + [f'tick_{stage}_p99' for stage in STAGES]
+        ticks = [tick for tick in (number(fact(rows, 'flight', name)) for name in series) if tick]
         cells = [
             f'`{name}`',
             f'{clock:.0f} MHz' if clock else '--',
@@ -340,7 +352,11 @@ def control_table(boards: dict[str, list[tuple[str, str, str, str]]]) -> list[st
         verdicts = []
         for rate in CONTROL_RATES:
             period = 1e6 / rate
-            p99 = number(fact(rows, 'timing', f'control_{rate}hz_total_p99'))
+            # the steps with a frame, the longer ones (suite 2 on), else every step (suite 1)
+            p99 = number(
+                fact(rows, 'timing', f'control_{rate}hz_frame_total_p99')
+                or fact(rows, 'timing', f'control_{rate}hz_total_p99')
+            )
             missed = number(fact(rows, 'timing', f'control_{rate}hz_missed'))
             if p99 is None or missed is None:
                 cells.append('--')
@@ -419,21 +435,32 @@ def instruction_sets(boards: dict[str, list[tuple[str, str, str, str]]], baselin
 
 
 def compare(root: str) -> str:
-    """The cross-check in root/README.md: every board's newest run side by side, the scores and the ranking, the
-    RISC-V boards' instruction sets against the reference's; its path."""
+    """The cross-check in root/README.md: every board's newest run of the reference's suite side by side (a board not
+    yet run on that suite is named, its older numbers left out: a changed case is not the same metric), the scores and
+    the ranking, the control loop each holds, the RISC-V boards' instruction sets against the reference's; its
+    path."""
+    folders = [name for name in sorted(os.listdir(root)) if latest(os.path.join(root, name)) is not None]
+    if not folders:
+        raise ValueError(f'{root}: no board has a run')
+    reference_name = next((name for name in REFERENCE if name in folders), folders[0])
+    suite = fact(read_run(latest(os.path.join(root, reference_name))), 'meta', 'suite')
     boards = {}
-    for name in sorted(os.listdir(root)):
-        path = latest(os.path.join(root, name))
+    for name in folders:
+        path = latest(os.path.join(root, name), suite)
         if path is not None:
             boards[name] = read_run(path)
-    if not boards:
-        raise ValueError(f'{root}: no board has a run')
-    reference_name = next((name for name in REFERENCE if name in boards), next(iter(boards)))
+    behind = [name for name in folders if name not in boards]
     reference = boards[reference_name]
     names = list(boards)
     out = [
-        f"Each board's newest run, scored against **{reference_name}** (= 100; more is faster). "
-        'Regenerate with `tools/coludo_bench.py compare`.',
+        f"Each board's newest run of suite {suite or '?'}, scored against **{reference_name}** (= 100; more is "
+        'faster). Regenerate with `tools/coludo_bench.py compare`.'
+        + (
+            f' Not yet run on suite {suite or "?"} (their older runs measure some cases differently, so they are '
+            'left out): ' + ', '.join(f'`{name}`' for name in behind) + '.'
+            if behind
+            else ''
+        ),
         '',
     ]
     totals = {}
@@ -483,7 +510,9 @@ def compare(root: str) -> str:
     for group, metric in CROSS_CHECK:
         unit = next((row[3] for rows in boards.values() for row in rows if row[:2] == (group, metric)), '')
         cells = [fact(boards[name], group, metric) or '--' for name in names]
-        out.append(f'| {group} `{metric}` | {unit} | ' + ' | '.join(cells) + ' |')
+        # a row no board here has (another suite's name) is left out
+        if any(cell != '--' for cell in cells):
+            out.append(f'| {group} `{metric}` | {unit} | ' + ' | '.join(cells) + ' |')
     sets = instruction_sets(boards, reference_name)
     if sets:
         out += ['', *sets]

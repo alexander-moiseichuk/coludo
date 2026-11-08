@@ -44,6 +44,9 @@ pub fn run<C: Clock>(clock: &C, report: &mut Report, kind: &str, buffer: &mut [u
         (buffer.len() * 4) as f64 / 1024.0,
         "KB",
     );
+    // every word written once first: a host maps a calloc'd buffer it never wrote to its one shared zero page, so a
+    // read of it would time that page in the cache, not the RAM
+    black_box(&mut *buffer).fill(0x5A5A_5A5A);
     for size in SIZES {
         let words = size / 4;
         if words > buffer.len() {
@@ -73,20 +76,32 @@ fn rate(bytes: usize, nanoseconds: f64) -> f64 {
     bytes as f64 * 1e3 / nanoseconds
 }
 
-/// Read (a sum of every word) and write (a fill) of `words`.
+/// Words a pass of the read and the write takes at once: the loop's own instructions a small share of each pass.
+const UNROLL: usize = 8;
+
+/// Read (every word summed, into UNROLL independent sums) and write (a fill, UNROLL words a pass) of `words`. One
+/// word a pass timed the loop instead of the RAM: every ESP32 read and wrote cache-resident sizes at exactly 4
+/// cycles a word, its SRAM, cache and PSRAM alike.
 fn bandwidth<C: Clock>(clock: &C, report: &mut Report, kind: &str, size: usize, words: &mut [u32]) {
     let label = size_label(size);
     let read = cost_within(clock, BUDGET_US, &mut || {
-        let sum = black_box(&*words)
-            .iter()
-            .fold(0u32, |sum, &word| sum.wrapping_add(word));
-        black_box(sum);
+        let mut sums = [0u32; UNROLL];
+        let (blocks, _) = black_box(&*words).as_chunks::<UNROLL>();
+        for block in blocks {
+            for (sum, &word) in sums.iter_mut().zip(block) {
+                *sum = sum.wrapping_add(word);
+            }
+        }
+        black_box(sums);
     });
     report.value(GROUP, &format!("{kind}_read_{label}"), rate(size, read), "MB/s");
     let mut pattern = 0x5A5A_5A5Au32;
     let write = cost_within(clock, BUDGET_US, &mut || {
         pattern = pattern.rotate_left(1);
-        black_box(&mut *words).fill(pattern);
+        let (blocks, _) = black_box(&mut *words).as_chunks_mut::<UNROLL>();
+        for block in blocks {
+            *block = [pattern; UNROLL];
+        }
     });
     report.value(GROUP, &format!("{kind}_write_{label}"), rate(size, write), "MB/s");
 }
@@ -105,23 +120,48 @@ fn copy<C: Clock>(clock: &C, report: &mut Report, kind: &str, size: usize, words
     );
 }
 
-/// Nanoseconds per dependent load over `words`: every line's first word holds the next line's index, one random cycle
-/// through all of them (Sattolo's shuffle), so each load waits on the one before and no prefetcher guesses it.
+/// Nanoseconds per dependent load over `words`: every line starts with the address of the next line, one random cycle
+/// through all of them (Sattolo's shuffle), so each load waits on the one before, no prefetcher guesses it, and a hop
+/// is that one load. An index there cost a scale, a bounds check and an add a hop besides: at a cache-resident size
+/// those were most of the time, and one Zba instruction a cycle of it.
 fn latency<C: Clock>(clock: &C, words: &mut [u32]) -> f64 {
     let lines = words.len() / LINE_WORDS;
     if lines < 2 {
         return f64::NAN;
     }
-    chain(words, lines);
-    let mut cursor = 0u32;
+    let mut cursor = addresses(words, lines);
     let nanoseconds = cost_within(clock, BUDGET_US, &mut || {
         // a dozen loads a call, so the loop's own cost is a small part of each
         for _ in 0..12 {
-            cursor = words[cursor as usize * LINE_WORDS];
+            // SAFETY: `addresses` left every line's first slot holding the address of a line's first slot in
+            // `words`, which this closure borrows for as long as it runs.
+            cursor = unsafe { cursor.read() } as *const usize;
         }
     });
     black_box(cursor);
     nanoseconds / 12.0
+}
+
+/// The chase over the `lines` lines of `words` as addresses: line i's first slot (a `usize`, the words' alignment
+/// enough on the 32-bit boards and checked on a host) holds the address of the next line's; the first line's.
+fn addresses(words: &mut [u32], lines: usize) -> *const usize {
+    assert!(
+        (words.as_ptr() as usize).is_multiple_of(align_of::<usize>()),
+        "the chase needs its buffer aligned for an address"
+    );
+    chain(words, lines);
+    let base = words.as_mut_ptr();
+    for line in 0..lines {
+        // SAFETY: both offsets are line starts inside `words`, a line (64 bytes) holds a usize, and line `line`'s
+        // index is read before its slot is written; a line is written only once.
+        unsafe {
+            let next = *base.add(line * LINE_WORDS) as usize;
+            base.add(line * LINE_WORDS)
+                .cast::<usize>()
+                .write(base.add(next * LINE_WORDS) as usize);
+        }
+    }
+    base as *const usize
 }
 
 /// Writes one random cycle through the `lines` lines of `words`: line i's first word names the next line.
@@ -157,6 +197,40 @@ mod tests {
             assert_eq!(cursor, 0, "the cycle closes after {lines} lines");
             // NEGATIVE: no line is skipped
             assert!(seen.iter().all(|&visited| visited));
+        }
+    }
+
+    #[test]
+    fn the_address_chase_visits_every_line_once_before_it_comes_back() {
+        for lines in [2usize, 3, 64, 1000] {
+            let mut words = alloc::vec![0u32; lines * LINE_WORDS];
+            let first = addresses(&mut words, lines);
+            let base = words.as_ptr() as usize;
+            let mut seen = alloc::vec![false; lines];
+            let mut cursor = first;
+            for _ in 0..lines {
+                let line = (cursor as usize - base) / (LINE_WORDS * 4);
+                assert_eq!(
+                    (cursor as usize - base) % (LINE_WORDS * 4),
+                    0,
+                    "a hop lands on a line's start"
+                );
+                assert!(!seen[line], "line {line} visited twice in {lines}");
+                seen[line] = true;
+                // SAFETY: the chase's own slots, inside `words`.
+                cursor = unsafe { cursor.read() } as *const usize;
+            }
+            assert_eq!(cursor, first, "the cycle closes after {lines} lines");
+            // NEGATIVE: no line is skipped
+            assert!(seen.iter().all(|&visited| visited));
+        }
+    }
+
+    #[test]
+    fn the_unrolled_passes_cover_every_word() {
+        // the sizes are whole 32-byte blocks, so the unrolled read and write leave no tail behind
+        for size in SIZES {
+            assert!((size / 4).is_multiple_of(UNROLL), "{size} B is whole passes");
         }
     }
 
