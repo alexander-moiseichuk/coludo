@@ -2569,6 +2569,33 @@ def test_coludo_bench_files_a_checked_run_and_scores_by_direction():
         # NEGATIVE: the older suite's run is still there to pick by suite
         assert coludo_bench.latest(taster, '1').endswith('T190500_aaaa_unknown.csv')
         assert coludo_bench.latest(taster, '3') is None
+        # NEGATIVE: a reproduced suite-1 run, the newest by time, does not turn the cross-check back
+        coludo_bench.file_run(console(old), taster, 'taster', when.replace(hour=21))
+        assert coludo_bench.newest_suite(taster) == '2'
+        with open(coludo_bench.compare(root)) as handle:
+            assert 'newest run of suite 2' in handle.read()
+    # suite 2's control names: the frame steps' total and the frame ticks, ahead of suite 1's when a run has both
+    framed = [('timing', 'control_100hz_frame_total_p99', '800.0', 'us'), ('timing', 'control_100hz_missed', '0.0', ''),
+              ('timing', 'control_100hz_total_p99', '9000.0', 'us'),
+              ('flight', 'tick_gliding_frame_p99', '600.0', 'us'), ('flight', 'tick_gliding_between_p99', '90.0', 'us')]
+    row = coludo_bench.control_table({'d': framed})[4]
+    assert row == '| `d` | -- | -- | 600 us | 800 us (8%), 0 | -- | **yes** | not measured |', row
+    # the ranking's positive side: complete boards rank, an incomplete one is named apart, a host is in neither;
+    # and a cross-check row no board has is left out while one a single board has stays
+    with tempfile.TemporaryDirectory() as root:
+        full = ['coludo_bench;meta;commit;cccc;', 'coludo_bench;cpu;f32_add;20.000;ns',
+                'coludo_bench;memory;internal_read_64k;100.000;MB/s', 'coludo_bench;codec;row_13_cells;50.000;ns']
+        when = coludo_bench.datetime.datetime(2026, 11, 8, 19, 5)
+        for name, lines in (('esp32p4v1.3_WaveShare', full), ('esp32c6_x', full), ('host_z', full),
+                            ('rp2350b_y', full[:2] + ['coludo_bench;timing;mutex_lock_unlock;10.000;ns'])):
+            coludo_bench.file_run(console(lines), os.path.join(root, name), name, when)
+        with open(coludo_bench.compare(root)) as handle:
+            text = handle.read()
+        ranking = next(line for line in text.splitlines() if line.startswith('Ranking of the boards'))
+        assert '1. `esp32c6_x` 100' in ranking and '2. `esp32p4v1.3_WaveShare` 100' in ranking, ranking
+        assert 'Not ranked, a portable group missing from the run: `rp2350b_y` (memory, codec)' in ranking, ranking
+        assert 'host_z' not in ranking, ranking
+        assert '| timing `mutex_lock_unlock` |' in text and '| flight `tick_setting_mean` |' not in text, text
 
 
 test_coludo_bench_files_a_checked_run_and_scores_by_direction()

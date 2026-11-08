@@ -213,8 +213,9 @@ fn read_rate<C: Clock>(clock: &C, address: usize, bytes: usize) -> (f64, u32) {
 }
 
 /// Why the scratch region may not be erased on a flash of `capacity` bytes, or None when it may: past the image,
-/// inside the flash (and the bootrom's reach), and blank or starting with the 256 B `pattern` the program case leaves
-/// there -- unless the build said to erase whatever it holds.
+/// inside the flash (and the bootrom's reach), and blank or holding only what the cases leave there (each 4 KB
+/// sector of its first half blank or starting with the 256 B `pattern`) -- unless the build said to erase whatever
+/// it holds.
 fn refusal(capacity: Option<usize>, pattern: &[u8]) -> Option<String> {
     let image_end = (&raw const __flash_binary_end) as usize - XIP_BASE;
     let (start, end) = (SCRATCH as usize, SCRATCH as usize + SPAN);
@@ -235,11 +236,16 @@ fn refusal(capacity: Option<usize>, pattern: &[u8]) -> Option<String> {
     }
     // SAFETY: reads inside the flash's uncached window, the region inside the flash.
     let word = |offset: usize| unsafe { core::ptr::read_volatile((XIP_NOCACHE + start + offset) as *const u32) };
-    let ours = || {
+    // the bench's own: every 4 KB sector of the span's first half blank or starting with the pattern -- the only
+    // states the read, erase and program cases leave there, even cut off half way (by the guard's watchdog, the
+    // 1200-baud touch of a flash, an unplug); the second half holds the ring's frames
+    let sector = |at: usize| {
         (0..256)
             .step_by(4)
-            .all(|offset| word(offset).to_le_bytes() == pattern[offset..offset + 4])
+            .all(|offset| word(at + offset).to_le_bytes() == pattern[offset..offset + 4])
+            || (0..4096).step_by(4).all(|offset| word(at + offset) == u32::MAX)
     };
+    let ours = || (0..SPAN / 2).step_by(4096).all(sector);
     let blank = || (0..SPAN).step_by(4).all(|offset| word(offset) == u32::MAX);
     (!OVERWRITE && !ours() && !blank()).then(|| {
         alloc::format!(

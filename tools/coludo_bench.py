@@ -207,6 +207,15 @@ def latest(folder: str, suite: str | None = None) -> str | None:
     return None
 
 
+def newest_suite(folder: str) -> str:
+    """The highest suite among `folder`'s runs (meta;suite as a number), so a reproduced run of an older suite never
+    turns the cross-check back; the newest run's when none is a number."""
+    runs = sorted(name for name in os.listdir(folder) if name.endswith('.csv')) if os.path.isdir(folder) else []
+    suites = [fact(read_run(os.path.join(folder, name)), 'meta', 'suite') for name in runs]
+    numbered = [suite for suite in suites if suite.isdigit()]
+    return max(numbered, key=int) if numbered else (suites[-1] if suites else '')
+
+
 def read_run(path: str) -> list[tuple[str, str, str, str]]:
     """A filed run's rows."""
     with open(path, newline='') as handle:
@@ -443,7 +452,7 @@ def compare(root: str) -> str:
     if not folders:
         raise ValueError(f'{root}: no board has a run')
     reference_name = next((name for name in REFERENCE if name in folders), folders[0])
-    suite = fact(read_run(latest(os.path.join(root, reference_name))), 'meta', 'suite')
+    suite = newest_suite(os.path.join(root, reference_name))
     boards = {}
     for name in folders:
         path = latest(os.path.join(root, name), suite)

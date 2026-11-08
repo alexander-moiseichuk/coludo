@@ -20,11 +20,11 @@ with it. For example, the v3.2 P4 passes Zba/Zbb/Zbs/Zbc and `p4-v3-zb` compiles
 | probe | ISA extensions (RISC-V by trap, Arm by ID registers), chip and revision, RAM, PSRAM, flash, cycle counter, thermometer | runner |
 | meta | variant, commit, compiler, target features, IDF, clocks (configured, measured) | runner |
 | cpu | i32/i64/f32/f64 latency, integer and f32 throughput (16 chains), libm and native sqrt/sin/atan2, CRC-32 | core |
-| memory | read and write (eight words a pass) and copy from 4 KB to 16 MB, and dependent-load latency (an address chase, one load a hop), on each RAM (internal SRAM, PSRAM) | core over runner buffers |
+| memory | read (a load a word, nothing else) and write (eight words a pass) and copy from 4 KB to 16 MB, and dependent-load latency (an address chase, one load a hop), on each RAM (internal SRAM, PSRAM) | core over runner buffers |
 | codec | recorder row + CRC wrapper, flash-ring chunk + block header, CC reply and parse (the no_std crates) | core |
 | flight | config parse and topology, databoard push/read, PID, mixer, attitude step, sim-link frames, the whole control tick in each stage, the ticks with a fresh frame and those between apart (needs std) | core |
 | storage | flash erase (programmed 64 KB and 4 KB blocks, blank 4 KB), 256 B program, sustained rate, the ring's 40-200 B appends, reads | runner |
-| timing | interrupt-to-task wake, a 1 kHz timer loop's lateness (each ISR against the alarm's grid, in cycles); on the ESP32s the control tick inside the flight's own pacing at 100 and 400 Hz (wake, then work and ISR-to-done apart for the steps with a frame and those between, missed), task switches (notify round trips), yield, atomics, locks | runner |
+| timing | interrupt-to-task wake, a 1 kHz timer loop's lateness (each ISR against a least-squares grid of them all, in cycles); on the ESP32s the control tick inside the flight's own pacing at 100 and 400 Hz (wake, then work and ISR-to-done apart for the steps with a frame and those between, missed), task switches (notify round trips), yield, atomics, locks | runner |
 
 Latencies come as p50 / p99 / p99.9 / max / mean (µs); costs are the best of five runs, loop and call included.
 

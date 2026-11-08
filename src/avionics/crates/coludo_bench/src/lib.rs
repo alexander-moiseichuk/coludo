@@ -34,5 +34,7 @@ pub use report::Report;
 /// The suite's version: a new case or a changed one bumps it, so the cross-check compares like with like. 2
 /// (2026-11-08): memory read and write unrolled, the latency chase on addresses, divide and sqrt without an add on
 /// their chains, the flight's tick as two series (with a fresh frame, and between), the ESP32s' 1 kHz lateness
-/// against the earliest ISR in cycles, the RP2350's warm XIP read on 4 KB.
-pub const SUITE_VERSION: &str = "2";
+/// against the earliest ISR in cycles, the RP2350's warm XIP read on 4 KB. 3 (2026-11-08, after a review of 2): the
+/// memory read a load a word and nothing else (2's add a word held it at 1.74 bytes a cycle on every core), the ESP32s'
+/// lateness grid a least-squares line (2's line through the first, cold, ISR made every sample a ramp).
+pub const SUITE_VERSION: &str = "3";

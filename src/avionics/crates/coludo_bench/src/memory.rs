@@ -79,20 +79,20 @@ fn rate(bytes: usize, nanoseconds: f64) -> f64 {
 /// Words a pass of the read and the write takes at once: the loop's own instructions a small share of each pass.
 const UNROLL: usize = 8;
 
-/// Read (every word summed, into UNROLL independent sums) and write (a fill, UNROLL words a pass) of `words`. One
-/// word a pass timed the loop instead of the RAM: every ESP32 read and wrote cache-resident sizes at exactly 4
-/// cycles a word, its SRAM, cache and PSRAM alike.
+/// Read (a load of every word, UNROLL a pass, the values left unused) and write (a fill, UNROLL words a pass) of
+/// `words`: each pass nothing but its loads or stores and the loop's two instructions, so where the RAM keeps up it
+/// is the RAM that shows. One word a pass (suite 1) timed the loop, every ESP32 at exactly 4 cycles a word; an add a
+/// word beside each load (suite 2) still did, every core reading at 1.74 bytes a cycle, half its write.
 fn bandwidth<C: Clock>(clock: &C, report: &mut Report, kind: &str, size: usize, words: &mut [u32]) {
     let label = size_label(size);
     let read = cost_within(clock, BUDGET_US, &mut || {
-        let mut sums = [0u32; UNROLL];
         let (blocks, _) = black_box(&*words).as_chunks::<UNROLL>();
         for block in blocks {
-            for (sum, &word) in sums.iter_mut().zip(block) {
-                *sum = sum.wrapping_add(word);
+            for word in block {
+                // SAFETY: a live word of the buffer; volatile, so the load stays though its value goes unused.
+                let _ = unsafe { core::ptr::read_volatile(word) };
             }
         }
-        black_box(sums);
     });
     report.value(GROUP, &format!("{kind}_read_{label}"), rate(size, read), "MB/s");
     let mut pattern = 0x5A5A_5A5Au32;

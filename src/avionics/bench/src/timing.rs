@@ -250,8 +250,9 @@ fn paced(period_us: u64, wakes: usize, hertz: u32) -> Result<Paced, sys::EspErro
         wake.push(woke.wrapping_sub(stamp));
         missed += pending - 1;
         count += pending;
-        let first: u32 = *first.get_or_insert(stamp);
-        entries.push((count - 1, stamp.wrapping_sub(first)));
+        // alarms and cycles both from the first wake's own ISR (the first take may hold more than one alarm)
+        let (first_stamp, first_count): (u32, u32) = *first.get_or_insert((stamp, count));
+        entries.push((count - first_count, stamp.wrapping_sub(first_stamp)));
     }
     drop(alarm);
     Ok(Paced {
@@ -261,18 +262,27 @@ fn paced(period_us: u64, wakes: usize, hertz: u32) -> Result<Paced, sys::EspErro
     })
 }
 
-/// Each ISR entry's lateness (`entries`: the alarms since the first ISR, the cycles since it) on the grid through the
-/// first and the last, the earliest at zero, as samples at `hertz`. The grid's period is the run's own: the counter's
+/// Each ISR entry's lateness (`entries`: the alarms since the first ISR, the cycles since it) on the grid fitted to
+/// them all, the earliest at zero, as samples at `hertz`. The grid's period is the run's own: the counter's
 /// calibration is good to ~10 ppm, 50 µs over the 5 s, which would read as a lateness growing all run long.
 fn lateness(entries: &[(u32, u32)], hertz: u32) -> Samples {
     let mut samples = Samples::new(hertz, entries.len());
-    let Some(&(alarms, cycles)) = entries.last() else {
-        return samples;
-    };
-    if alarms == 0 {
+    // the grid a least-squares line through every entry: a line through the first and the last made the first ISR's
+    // own lateness (it is cold, the slowest) a ramp under all the others; here it is that one sample's
+    let count = entries.len() as f64;
+    let (alarms_mean, cycles_mean) = entries.iter().fold((0.0, 0.0), |(alarms, cycles), &(alarm, cycle)| {
+        (alarms + f64::from(alarm) / count, cycles + f64::from(cycle) / count)
+    });
+    let (mut covariance, mut variance) = (0.0, 0.0);
+    for &(alarm, cycle) in entries {
+        let across = f64::from(alarm) - alarms_mean;
+        covariance += across * (f64::from(cycle) - cycles_mean);
+        variance += across * across;
+    }
+    if variance == 0.0 {
         return samples;
     }
-    let period = f64::from(cycles) / f64::from(alarms);
+    let period = covariance / variance;
     let offsets: Vec<f64> = entries
         .iter()
         .map(|&(alarms, cycles)| f64::from(cycles) - period * f64::from(alarms))
