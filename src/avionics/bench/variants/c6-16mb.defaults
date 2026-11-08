@@ -1,3 +1,6 @@
-# The ESP32-C6 with 16 MB flash: the console on the native USB, no PSRAM.
-CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+# The ESP32-C6 with 16 MB flash: the console on UART0 (its dev kit's CH343 bridge), with the native USB as the secondary
+# output (IDF's default beside a UART console), so a board on either port prints the run; no PSRAM.
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_UART_BAUDRATE=115200
+CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG=y
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
