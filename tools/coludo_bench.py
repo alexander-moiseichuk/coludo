@@ -91,6 +91,8 @@ CROSS_CHECK = (
 # recorder, the link)
 CONTROL_RATES = (100, 400)
 CONTROL_SHARE = 0.5
+# the least rate a board must hold to fly coludo: twice the flight's 100 Hz tick (the operator, 2026-11-08)
+COLUDO_FLOOR = 200
 # the flight's stages, each with its whole-tick series in the flight group
 STAGES = ('setting', 'boosting', 'gliding', 'landing', 'done')
 
@@ -333,23 +335,28 @@ def report(folder: str) -> str:
 
 
 def control_table(boards: dict[str, list[tuple[str, str, str, str]]]) -> list[str]:
-    """Which boards hold coludo's control loop, as a table: per board (hosts aside) its measured clock, the timer
-    interrupt's wake of the loop (p99), the flight's whole tick at its worst stage (p99), and the loop paced at each
-    of CONTROL_RATES (the p99 from the timer's interrupt to the tick's end, its share of the period, the periods
-    missed), with a verdict per rate: held (nothing missed, the p99 within CONTROL_SHARE of the period), tight (over
-    it), missed, or not measured."""
+    """Which boards can fly coludo's control loop, as a table: per board (hosts aside) its measured clock, the timer
+    interrupt's wake of the loop (p99), the flight's whole tick at its worst stage (p99), the loop paced at each of
+    CONTROL_RATES (the p99 from the timer's interrupt to the tick's end, its share of the period, the periods missed),
+    the longest step, the most a loop could be paced at with that p99 in CONTROL_SHARE of the period, and the verdict
+    against coludo's floor, COLUDO_FLOOR Hz: nothing missed, the p99 within CONTROL_SHARE of its period, no step over
+    the period. The step costs the same at every rate measured, so the floor's verdict follows from them."""
+    floor = 1e6 / COLUDO_FLOOR
+    rates = ' and '.join(str(rate) for rate in CONTROL_RATES)
     out = [
-        '**Which board holds the coludo control loop**: the flight tick (the TMS-8 config, the real code, the sensors '
-        'aside) paced by a hardware timer. A rate is held when no period was missed and the p99 from the timer '
-        f'interrupt to the end of the tick leaves at least {1 - CONTROL_SHARE:.0%} of the period free for what the '
-        'bench does not run (the sensors, the recorder, the link).',
+        f'**Which board can fly the coludo control loop.** coludo needs {COLUDO_FLOOR} Hz at least '
+        f"({floor / 1000:g} ms): twice the flight's 100 Hz tick. The bench paces the flight tick (the TMS-8 config, "
+        f'the real code, the sensors aside) by a hardware timer at {rates} Hz; a step costs the same at each, so the '
+        f'{COLUDO_FLOOR} Hz verdict follows from those runs. It passes when no '
+        f'period was missed, the p99 from the timer interrupt to the end of the step is within '
+        f'{CONTROL_SHARE:.0%} of {floor / 1000:g} ms (the rest is for what the bench does not run: the sensors, the '
+        f'recorder, the link) and no step took longer than {floor / 1000:g} ms. The max rate is the rate whose '
+        f'{CONTROL_SHARE:.0%} that p99 would just fill; the margin, it over {COLUDO_FLOOR} Hz: the spare a board has.',
         '',
         '| board | clock | timer ISR to loop, p99 | tick p99, worst stage | '
         + ' | '.join(f'{rate} Hz: ISR-to-done p99 (of {1000 / rate:g} ms), missed' for rate in CONTROL_RATES)
-        + ' | '
-        + ' | '.join(f'holds {rate} Hz' for rate in CONTROL_RATES)
-        + ' |',
-        '|---|---:|---:|---:|' + '---:|' * len(CONTROL_RATES) + '---|' * len(CONTROL_RATES),
+        + f' | longest step | max rate | coludo {COLUDO_FLOOR} Hz |',
+        '|---|---:|---:|---:|' + '---:|' * len(CONTROL_RATES) + '---:|---:|---|',
     ]
     for name, rows in boards.items():
         if name.startswith('host_'):
@@ -365,7 +372,7 @@ def control_table(boards: dict[str, list[tuple[str, str, str, str]]]) -> list[st
             f'{wake:.2f} us' if wake is not None else '--',
             f'{max(ticks):.0f} us' if ticks else '--',
         ]
-        verdicts = []
+        p99s, longest, missed_any = [], [], 0.0
         for rate in CONTROL_RATES:
             period = 1e6 / rate
             # the steps with a frame, the longer ones (suite 2 on), else every step (suite 1)
@@ -373,19 +380,37 @@ def control_table(boards: dict[str, list[tuple[str, str, str, str]]]) -> list[st
                 fact(rows, 'timing', f'control_{rate}hz_frame_total_p99')
                 or fact(rows, 'timing', f'control_{rate}hz_total_p99')
             )
+            step = number(
+                fact(rows, 'timing', f'control_{rate}hz_frame_total_max')
+                or fact(rows, 'timing', f'control_{rate}hz_total_max')
+            )
             missed = number(fact(rows, 'timing', f'control_{rate}hz_missed'))
             if p99 is None or missed is None:
                 cells.append('--')
-                verdicts.append('not measured' if ticks else 'not measured: no flight group')
                 continue
             cells.append(f'{p99:.0f} us ({p99 / period:.0%}), {missed:.0f}')
-            if missed > 0:
-                verdicts.append(f'no: {missed:.0f} missed')
-            elif p99 > CONTROL_SHARE * period:
-                verdicts.append('tight')
+            p99s.append(p99)
+            missed_any += missed
+            if step is not None:
+                longest.append(step)
+        if not p99s:
+            cells += ['--', '--', 'not measured' if ticks else 'not measured: no flight group']
+        else:
+            worst = max(p99s)
+            top = CONTROL_SHARE * 1e6 / worst
+            cells.append(f'{max(longest):.0f} us' if longest else '--')
+            cells.append(f'{top:,.0f} Hz')
+            if missed_any > 0:
+                cells.append(f'**fail**: {missed_any:.0f} missed')
+            elif worst > CONTROL_SHARE * floor:
+                cells.append(f'**fail**: p99 {worst / floor:.0%} of {floor / 1000:g} ms')
+            elif longest and max(longest) > floor:
+                cells.append(f'**fail**: a step of {max(longest) / 1000:.1f} ms')
             else:
-                verdicts.append('**yes**')
-        out.append('| ' + ' | '.join(cells + verdicts) + ' |')
+                cells.append(
+                    f'**pass**: {top / COLUDO_FLOOR:.1f}x margin, the p99 {worst / floor:.0%} of {floor / 1000:g} ms'
+                )
+        out.append('| ' + ' | '.join(cells) + ' |')
     return out
 
 

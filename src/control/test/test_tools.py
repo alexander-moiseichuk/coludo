@@ -2535,10 +2535,11 @@ def test_coludo_bench_files_a_checked_run_and_scores_by_direction():
                   ('timing', 'control_100hz_missed', '2.000', 'wakes')]
         bare = [('timing', 'timer_isr_to_loop_p99', '0.310', 'us')]
         table = coludo_bench.control_table({'a': held, 'b': missed, 'c': bare, 'host_x': held})
-        assert table[4] == '| `a` | 160 MHz | 4.33 us | 740 us | 900 us (9%), 0 | 1300 us (52%), 0 | **yes** | tight |'
-        assert table[5] == '| `b` | -- | -- | 700 us | 900 us (9%), 2 | -- | no: 2 missed | not measured |', table
+        assert table[4] == ('| `a` | 160 MHz | 4.33 us | 740 us | 900 us (9%), 0 | 1300 us (52%), 0 | -- | 385 Hz | '
+                            '**pass**: 1.9x margin, the p99 26% of 5 ms |'), table
+        assert table[5] == '| `b` | -- | -- | 700 us | 900 us (9%), 2 | -- | -- | 556 Hz | **fail**: 2 missed |', table
         unmeasured = 'not measured: no flight group'
-        assert table[6] == f'| `c` | -- | 0.31 us | -- | -- | -- | {unmeasured} | {unmeasured} |', table
+        assert table[6] == f'| `c` | -- | 0.31 us | -- | -- | -- | -- | -- | {unmeasured} |', table
         # NEGATIVE: a host is not a board to fly
         assert len(table) == 7, table
         with open(readme, 'a') as handle:
@@ -2583,7 +2584,14 @@ def test_coludo_bench_files_a_checked_run_and_scores_by_direction():
               ('timing', 'control_100hz_total_p99', '9000.0', 'us'),
               ('flight', 'tick_gliding_frame_p99', '600.0', 'us'), ('flight', 'tick_gliding_between_p99', '90.0', 'us')]
     row = coludo_bench.control_table({'d': framed})[4]
-    assert row == '| `d` | -- | -- | 600 us | 800 us (8%), 0 | -- | **yes** | not measured |', row
+    assert row == ('| `d` | -- | -- | 600 us | 800 us (8%), 0 | -- | -- | 625 Hz | '
+                   '**pass**: 3.1x margin, the p99 16% of 5 ms |'), row
+    # NEGATIVE: coludo's 200 Hz floor fails on a p99 over half its 5 ms, and on one step longer than the 5 ms
+    slow = [('timing', 'control_100hz_frame_total_p99', '3000.0', 'us'), ('timing', 'control_100hz_missed', '0.0', '')]
+    spike = [*framed, ('timing', 'control_100hz_frame_total_max', '6000.0', 'us')]
+    rows = coludo_bench.control_table({'e': slow, 'f': spike})[4:]
+    assert rows[0].endswith('| 167 Hz | **fail**: p99 60% of 5 ms |'), rows
+    assert rows[1].endswith('| 6000 us | 625 Hz | **fail**: a step of 6.0 ms |'), rows
     # the ranking's positive side: complete boards rank, an incomplete one is named apart, a host is in neither;
     # and a cross-check row no board has is left out while one a single board has stays
     with tempfile.TemporaryDirectory() as root:
