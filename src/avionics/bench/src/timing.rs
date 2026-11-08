@@ -1,10 +1,15 @@
 //! Coludo project, copyright under MIT license, Alexander Moiseichuk
 //!
 //! Timings as the flight firmware meets them (doc/benches/avionics-20261005 B5, V5): the tick is a gptimer alarm
-//! whose ISR notifies the control thread on its own core at priority 20 (D5), so the case is that loop at 1 kHz --
-//! how late each wake is against the ideal grid, and how many the thread missed. Then the costs between threads:
-//! a task-notify round trip on one core and (on the dual-core P4) across, an atomic add, a std Mutex, and the two
-//! clocks' reads.
+//! whose ISR notifies the control thread on its own core at priority 20 (D5), so the cases are that loop --
+//!  * empty at 1 kHz: how late each wake is against the ideal grid, the ISR-to-task latency, the wakes missed;
+//!  * with the whole control tick in it (`control_<rate>hz`: coludo_bench's FlightLoop, TMS-8 held in GLIDING, armed,
+//!    a SENSORS frame published every other tick) at TMS-8's 100 Hz and at 400 Hz: the wake, the job's own work and
+//!    the ISR-to-done latency, p50 to max, and the ticks missed -- how tight a control loop the board holds, the
+//!    sensors aside.
+//!
+//! Then the costs between threads: a task-notify round trip on one core (two task switches and two notifies) and, on
+//! the dual-core P4, across; a yield with nothing else ready; an atomic add; a std Mutex; the two clocks' reads.
 
 use core::hint::black_box;
 use std::sync::Mutex;
@@ -38,13 +43,24 @@ const WAKES: usize = 5_000;
 /// Round trips per notify case.
 const ROUND_TRIPS: usize = 5_000;
 
+/// The control loop's rates and wakes: TMS-8's tick for 10 s, and 400 Hz for 5 s.
+const CONTROL_RATES: [(u64, usize); 2] = [(100, 1_000), (400, 2_000)];
+
+/// The control loop thread's stack: the flight code's setup parses the config's JSON there.
+const CONTROL_STACK: usize = 32 << 10;
+
 /// Every timing case.
 pub fn run<C: Clock>(clock: &C, report: &mut Report) {
     pacing(report, clock.hertz());
+    for (rate, wakes) in CONTROL_RATES {
+        control_loop(report, clock.hertz(), rate, wakes);
+    }
     for (far, label) in cores() {
         let mut samples = notify_round_trips(clock, far, ROUND_TRIPS);
         samples.report(report, GROUP, &format!("notify_round_trip_{label}"));
     }
+    let yielded = cost(clock, std::thread::yield_now);
+    report.value(GROUP, "thread_yield", yielded, "ns");
     let counter = AtomicU32::new(0);
     let add = cost(clock, || {
         counter.fetch_add(1, Ordering::Relaxed);
@@ -159,6 +175,50 @@ unsafe extern "C" fn alarm(
     woken != 0
 }
 
+/// A gptimer alarm every `period_us` whose ISR stamps [`ALARM_TICKS`] and notifies the task that started it, created on
+/// that task's core (its interrupt is allocated there); stopped and freed on drop.
+struct Alarm(sys::gptimer_handle_t);
+
+impl Alarm {
+    /// The alarm, running, notifying the calling task.
+    fn start(period_us: u64) -> Result<Alarm, sys::EspError> {
+        let config = sys::gptimer_config_t {
+            clk_src: sys::soc_periph_gptimer_clk_src_t_GPTIMER_CLK_SRC_DEFAULT,
+            direction: sys::gptimer_count_direction_t_GPTIMER_COUNT_UP,
+            resolution_hz: 1_000_000,
+            ..Default::default()
+        };
+        let callbacks = sys::gptimer_event_callbacks_t { on_alarm: Some(alarm) };
+        let mut alarm_config = sys::gptimer_alarm_config_t {
+            alarm_count: period_us,
+            ..Default::default()
+        };
+        alarm_config.flags.set_auto_reload_on_alarm(1);
+        let mut timer: sys::gptimer_handle_t = core::ptr::null_mut();
+        let context = current_task() as *mut core::ffi::c_void;
+        // SAFETY: a filled config and a live output; the timer is stopped and deleted on drop, before the task ends.
+        unsafe {
+            sys::esp!(sys::gptimer_new_timer(&config, &mut timer))?;
+            sys::esp!(sys::gptimer_register_event_callbacks(timer, &callbacks, context))?;
+            sys::esp!(sys::gptimer_set_alarm_action(timer, &alarm_config))?;
+            sys::esp!(sys::gptimer_enable(timer))?;
+            sys::esp!(sys::gptimer_start(timer))?;
+        }
+        Ok(Alarm(timer))
+    }
+}
+
+impl Drop for Alarm {
+    fn drop(&mut self) {
+        // SAFETY: the timer created in start, stopped and freed once.
+        unsafe {
+            sys::gptimer_stop(self.0);
+            sys::gptimer_disable(self.0);
+            sys::gptimer_del_timer(self.0);
+        }
+    }
+}
+
 /// What the paced loop measured.
 struct Paced {
     /// Each wake's lateness against the grid anchored at the first, µs.
@@ -172,28 +232,7 @@ struct Paced {
 /// `wakes` wakes of a gptimer alarm every `period_us` (created on this thread, so its interrupt is on this core), the
 /// cycle counter running at `hertz`.
 fn paced(period_us: u64, wakes: usize, hertz: u32) -> Result<Paced, sys::EspError> {
-    let config = sys::gptimer_config_t {
-        clk_src: sys::soc_periph_gptimer_clk_src_t_GPTIMER_CLK_SRC_DEFAULT,
-        direction: sys::gptimer_count_direction_t_GPTIMER_COUNT_UP,
-        resolution_hz: 1_000_000,
-        ..Default::default()
-    };
-    let callbacks = sys::gptimer_event_callbacks_t { on_alarm: Some(alarm) };
-    let mut alarm_config = sys::gptimer_alarm_config_t {
-        alarm_count: period_us,
-        ..Default::default()
-    };
-    alarm_config.flags.set_auto_reload_on_alarm(1);
-    let mut timer: sys::gptimer_handle_t = core::ptr::null_mut();
-    let context = current_task() as *mut core::ffi::c_void;
-    // SAFETY: a filled config and a live output; the timer is stopped and deleted below, before the task ends.
-    unsafe {
-        sys::esp!(sys::gptimer_new_timer(&config, &mut timer))?;
-        sys::esp!(sys::gptimer_register_event_callbacks(timer, &callbacks, context))?;
-        sys::esp!(sys::gptimer_set_alarm_action(timer, &alarm_config))?;
-        sys::esp!(sys::gptimer_enable(timer))?;
-        sys::esp!(sys::gptimer_start(timer))?;
-    }
+    let alarm = Alarm::start(period_us)?;
     let mut lateness = Samples::new(1_000_000, wakes);
     let mut wake = Samples::new(hertz, wakes);
     let (mut first, mut count, mut missed) = (None, 0i64, 0u32);
@@ -210,13 +249,77 @@ fn paced(period_us: u64, wakes: usize, hertz: u32) -> Result<Paced, sys::EspErro
         let anchor: i64 = *first.get_or_insert(now);
         lateness.push((now - anchor - (count - 1) * period_us as i64).max(0) as u32);
     }
-    // SAFETY: the timer created above, stopped and freed once.
-    unsafe {
-        sys::gptimer_stop(timer);
-        sys::gptimer_disable(timer);
-        sys::gptimer_del_timer(timer);
-    }
+    drop(alarm);
     Ok(Paced { lateness, wake, missed })
+}
+
+/// What the control loop measured, each in cycles.
+struct Controlled {
+    /// From the ISR to the woken task.
+    wake: Samples,
+    /// The job: the frame (when due) and the control tick.
+    work: Samples,
+    /// From the ISR to the job's end.
+    total: Samples,
+    /// The wakes missed (notifications that piled up behind a long job).
+    missed: u32,
+}
+
+/// The flight loop at `rate` Hz for `wakes` wakes on the flight core at the flight priority, its figures under
+/// `control_<rate>hz_*`.
+fn control_loop(report: &mut Report, hertz: u32, rate: u64, wakes: usize) {
+    let configuration = ThreadSpawnConfiguration {
+        pin_to_core: Some(FLIGHT_CORE),
+        priority: 20,
+        stack_size: CONTROL_STACK,
+        ..Default::default()
+    };
+    configuration.set().ok();
+    let spawned = std::thread::Builder::new()
+        .stack_size(CONTROL_STACK)
+        .spawn(move || controlled(rate, wakes, hertz));
+    ThreadSpawnConfiguration::default().set().ok();
+    let name = format!("control_{rate}hz");
+    match spawned.map(std::thread::JoinHandle::join) {
+        Ok(Ok(Ok(mut figures))) => {
+            figures.wake.report(report, GROUP, &format!("{name}_wake"));
+            figures.work.report(report, GROUP, &format!("{name}_work"));
+            figures.total.report(report, GROUP, &format!("{name}_total"));
+            report.value(GROUP, &format!("{name}_missed"), f64::from(figures.missed), "wakes");
+        }
+        Ok(Ok(Err(problem))) => report.note(&format!("timing: {name}: {problem}")),
+        Ok(Err(_)) => report.note(&format!("timing: {name}: the thread panicked")),
+        Err(error) => report.note(&format!("timing: {name}: no thread ({error})")),
+    }
+}
+
+/// The control loop's body, on its own thread: the flight loop set up and held in GLIDING, then `wakes` paced steps.
+fn controlled(rate: u64, wakes: usize, hertz: u32) -> Result<Controlled, String> {
+    let mut flight = coludo_bench::flight::FlightLoop::new()?;
+    flight.hold(coludo_bench::flight::Stage::Gliding)?;
+    let alarm = Alarm::start(1_000_000 / rate).map_err(|error| error.to_string())?;
+    let mut figures = Controlled {
+        wake: Samples::new(hertz, wakes),
+        work: Samples::new(hertz, wakes),
+        total: Samples::new(hertz, wakes),
+        missed: 0,
+    };
+    while figures.work.len() < wakes {
+        let pending = wait_notified();
+        let woke = crate::clock::read();
+        if pending == 0 {
+            continue;
+        }
+        let stamp = ALARM_TICKS.load(Ordering::Relaxed);
+        flight.step();
+        let done = crate::clock::read();
+        figures.missed += pending - 1;
+        figures.wake.push(woke.wrapping_sub(stamp));
+        figures.work.push(done.wrapping_sub(woke));
+        figures.total.push(done.wrapping_sub(stamp));
+    }
+    drop(alarm);
+    Ok(figures)
 }
 
 /// Task-notification ping-pong between a measuring task on core 0 and an echo on `far`: cycles per round trip.

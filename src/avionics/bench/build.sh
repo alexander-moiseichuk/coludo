@@ -10,7 +10,8 @@
 # COLUDO_BENCH_PSRAM_MB caps the PSRAM the memory cases take (0 or unset: all of it but 1 MB).
 # COLUDO_BENCH_TARGET_FEATURES overrides the variant's codegen features: stage 2's tuned build after the probe
 # (e.g. +zcb,+zba,+zbb,+zbs once a board passes those probes). Prints the ELF's path last.
-# COLUDO_BENCH_CARGO runs another cargo command the same way (clippy, check).
+# COLUDO_BENCH_CARGO runs another cargo command the same way (clippy, check). COLUDO_BENCH_TARGET_DIR replaces the target
+# dir (cheeta.sh: a first build on cheeta, in its local $HOME/tmp).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 variant=${1:?usage: build.sh <variant> (one of: $(cd "$here/variants" && ls *.env | sed 's/\.env$//' | tr '\n' ' '))}
@@ -27,8 +28,8 @@ flags="--cfg espidf_time64"
 [ -n "$features" ] && flags="$flags -C target-feature=$features"
 export "CARGO_TARGET_$(tr 'a-z-' 'A-Z_' <<< "$target")_RUSTFLAGS=$flags"
 avionics=$(dirname "$here")
-target_dir=$avionics/target/bench-$variant
-if [ ! -e "$target_dir" ]; then
+target_dir=${COLUDO_BENCH_TARGET_DIR:-$avionics/target/bench-$variant}
+if [ -z "${COLUDO_BENCH_TARGET_DIR:-}" ] && [ ! -e "$target_dir" ]; then
     mkdir -p "$HOME/build/bench-$variant"
     ln -s "$HOME/build/bench-$variant" "$target_dir"
 fi

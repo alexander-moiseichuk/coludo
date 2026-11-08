@@ -1,0 +1,366 @@
+#!/usr/bin/env python3
+"""
+Coludo project, copyright under MIT license, Alexander Moiseichuk
+
+coludo_bench's host side (doc/benches/coludo): take a board's run, file it, and write the reports.
+
+  tools/coludo_bench.py collect <port> <board dir> --board taster   # read the console until the closing dump
+  tools/coludo_bench.py parse <console log> <board dir> --board panda  # the same, from a saved log (a host's run)
+  tools/coludo_bench.py report <board dir>                          # <board dir>/README.md: that board's latest run
+  tools/coludo_bench.py compare                                     # doc/benches/coludo/README.md: the cross-check
+
+A run prints `coludo_bench;<group>;<name>;<value>;<unit>` lines, then dumps every kept line between
+`coludo_bench;begin;<lines>` and `coludo_bench;end;<lines>;<crc32>` (zlib's CRC-32 of the dumped lines, each with its
+newline), and repeats the dump every 30 s: `collect` waits for one that checks, so it may attach late. A board's
+folder (`<chip>_<vendor>`, e.g. rp2350b_WeAct) keeps every run as `<date>_<commit>.csv` (`group;name;value;unit`)
+and `.log` (the console as read, boot logs and trapped probes included): the history a later change is compared to.
+
+The cross-check scores each board against the reference board (the first in REFERENCE that has a run): per group, the
+geometric mean of value/reference (MB/s, MOPS, MFLOPS, MHz: more is better) or reference/value (ns, us: less is
+better) over the metrics both have, times 100; p99 and worse are reported, not scored (one stray interrupt is not a
+board's speed). A board that lacks a group (no PSRAM, no std for the flight code) has no score there, and its overall
+score is over the groups it has, which the table says.
+"""
+
+import argparse
+import binascii
+import csv
+import datetime
+import math
+import os
+import sys
+import time
+
+TAG = 'coludo_bench'
+ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'doc', 'benches', 'coludo')
+# the reference row of the cross-check: the board the fleet flies today
+REFERENCE = ('esp32p4v1.3_WaveShare',)
+# units by direction; anything else is a fact or a count, never scored
+HIGHER = {'MB/s', 'MOPS', 'MFLOPS', 'MHz'}
+LOWER = {'ns', 'us', 'ms'}
+# latency suffixes kept out of the scores
+UNSCORED = ('_p99', '_p999', '_max')
+GROUPS = ('cpu', 'memory', 'codec', 'flight', 'storage', 'timing')
+GENERATED_BEGIN = '<!-- coludo_bench: generated, tools/coludo_bench.py -->'
+GENERATED_END = '<!-- coludo_bench: end of the generated part -->'
+# the cross-check's rows: one line per question a hardware choice asks (group, name)
+CROSS_CHECK = (
+    ('meta', 'cpu_clock_measured'),
+    ('meta', 'cores'),
+    ('cpu', 'i32_add_xor_shift'),
+    ('cpu', 'f32_mul_add'),
+    ('cpu', 'f32_add'),
+    ('cpu', 'f32_div'),
+    ('cpu', 'f32_sin_native'),
+    ('cpu', 'f32_sin_libm'),
+    ('cpu', 'f64_add'),
+    ('cpu', 'crc32_16k'),
+    ('memory', 'internal_read_64k'),
+    ('memory', 'internal_latency_256k'),
+    ('memory', 'psram_read_4m'),
+    ('memory', 'psram_copy_4m'),
+    ('memory', 'psram_latency_4m'),
+    ('codec', 'row_13_cells'),
+    ('codec', 'cc_build_reply'),
+    ('flight', 'boot_config_parse'),
+    ('flight', 'databoard_read_2_sources'),
+    ('flight', 'pid_step'),
+    ('flight', 'attitude_step'),
+    ('flight', 'tick_setting_mean'),
+    ('flight', 'tick_gliding_mean'),
+    ('flight', 'tick_gliding_p99'),
+    ('storage', 'flash_erase_64k_p50'),
+    ('storage', 'flash_program_256_p50'),
+    ('storage', 'flash_append_frame_p99'),
+    ('storage', 'flash_read_64k'),
+    ('timing', 'gptimer_isr_to_task_p50'),
+    ('timing', 'notify_round_trip_same_core_p50'),
+    ('timing', 'notify_round_trip_cross_core_p50'),
+    ('timing', 'mutex_lock_unlock'),
+)
+
+
+def dump_of(lines: list[str]) -> list[str] | None:
+    """The last complete dump in `lines` (each without its newline): its lines, or None when none checks out."""
+    found = None
+    body: list[str] | None = None
+    expected = 0
+    for line in lines:
+        if line.startswith(f'{TAG};begin;'):
+            body, expected = [], int(line.split(';')[2])
+        elif line.startswith(f'{TAG};end;') and body is not None:
+            fields = line.split(';')
+            text = ''.join(entry + '\n' for entry in body)
+            crc = f'{binascii.crc32(text.encode()):08x}'
+            if len(fields) == 4 and int(fields[2]) == len(body) == expected and fields[3] == crc:
+                found = body
+            body = None
+        elif body is not None:
+            body.append(line)
+    return found
+
+
+def rows_of(dump: list[str]) -> list[tuple[str, str, str, str]]:
+    """A dump's lines as (group, name, value, unit)."""
+    rows = []
+    for line in dump:
+        fields = line.split(';')
+        if len(fields) == 5 and fields[0] == TAG:
+            rows.append((fields[1], fields[2], fields[3], fields[4]))
+    return rows
+
+
+def fact(rows: list[tuple[str, str, str, str]], group: str, name: str) -> str:
+    """The value of (group, name), or ''."""
+    return next((value for row_group, row_name, value, _ in rows if (row_group, row_name) == (group, name)), '')
+
+
+def file_run(lines: list[str], folder: str, board: str) -> str:
+    """Write a run's console `lines` and its dump into `folder` as <date>_<commit>.log/.csv; the CSV's path. The board's
+    own name goes in as a meta row, first."""
+    dump = dump_of(lines)
+    if dump is None:
+        raise ValueError('no complete dump (begin, lines, end with a matching count and CRC)')
+    rows = rows_of(dump)
+    commit = fact(rows, 'meta', 'commit') or 'unknown'
+    stem = f'{datetime.date.today().isoformat()}_{commit}'
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, stem + '.log'), 'w') as log:
+        log.writelines(line + '\n' for line in lines)
+    path = os.path.join(folder, stem + '.csv')
+    with open(path, 'w', newline='') as handle:
+        writer = csv.writer(handle, delimiter=';', lineterminator='\n')
+        writer.writerow(['group', 'name', 'value', 'unit'])
+        writer.writerow(['meta', 'board', board, ''])
+        writer.writerows(rows)
+    return path
+
+
+def collect(port: str, timeout: float) -> list[str]:
+    """The console of `port` read until a dump checks out, or `timeout` seconds: every line read. The port is opened
+    with DTR and RTS asserted (releasing them resets a CH343 board), and reopened when a USB console re-enumerates."""
+    import serial  # noqa: PLC0415 -- only collect needs pyserial
+
+    lines: list[str] = []
+    deadline = time.time() + timeout
+    link = None
+    pending = b''
+    while time.time() < deadline:
+        if link is None:
+            try:
+                link = serial.Serial()
+                link.port, link.baudrate, link.timeout = port, 115200, 0.5
+                link.dtr = link.rts = True
+                link.open()
+            except (OSError, serial.SerialException):
+                link = None
+                time.sleep(0.5)
+                continue
+        try:
+            pending += link.read(4096)
+        except (OSError, serial.SerialException):
+            link = None
+            continue
+        while b'\n' in pending:
+            raw, pending = pending.split(b'\n', 1)
+            line = raw.decode('utf-8', 'replace').rstrip('\r')
+            lines.append(line)
+            print(line, flush=True)
+            if line.startswith(f'{TAG};end;') and dump_of(lines) is not None:
+                return lines
+    raise TimeoutError(f'{port}: no complete dump within {timeout:.0f} s')
+
+
+def latest(folder: str) -> str | None:
+    """The newest run's CSV in `folder` (by name: <date>_<commit>), or None."""
+    runs = sorted(name for name in os.listdir(folder) if name.endswith('.csv')) if os.path.isdir(folder) else []
+    return os.path.join(folder, runs[-1]) if runs else None
+
+
+def read_run(path: str) -> list[tuple[str, str, str, str]]:
+    """A filed run's rows."""
+    with open(path, newline='') as handle:
+        reader = csv.reader(handle, delimiter=';')
+        next(reader, None)
+        return [(row[0], row[1], row[2], row[3]) for row in reader if len(row) == 4]
+
+
+def number(value: str) -> float | None:
+    """`value` as a finite number, or None."""
+    try:
+        parsed = float(value)
+    except ValueError:
+        return None
+    return parsed if math.isfinite(parsed) else None
+
+
+def scored(name: str, unit: str) -> bool:
+    """Whether a metric counts in the scores."""
+    return (unit in HIGHER or unit in LOWER) and not name.endswith(UNSCORED)
+
+
+def score(
+    rows: list[tuple[str, str, str, str]], reference: list[tuple[str, str, str, str]], group: str
+) -> tuple[float, int] | None:
+    """`rows`' score in `group` against `reference` (100 = the same), and over how many metrics; None with none
+    shared."""
+    known = {(name, unit): number(value) for row_group, name, value, unit in reference if row_group == group}
+    logs = []
+    for row_group, name, value, unit in rows:
+        if row_group != group or not scored(name, unit):
+            continue
+        mine, theirs = number(value), known.get((name, unit))
+        if mine is None or theirs is None or mine <= 0 or theirs <= 0:
+            continue
+        logs.append(math.log(mine / theirs if unit in HIGHER else theirs / mine))
+    if not logs:
+        return None
+    return 100 * math.exp(sum(logs) / len(logs)), len(logs)
+
+
+def board_table(rows: list[tuple[str, str, str, str]]) -> list[str]:
+    """A run as Markdown: the probe, then each group's metrics."""
+    out = ['| probe | result | detail |', '|---|---|---|']
+    out += [f'| `{name}` | {value} | {unit} |' for group, name, value, unit in rows if group == 'probe']
+    out += ['', '| build and chip | |', '|---|---|']
+    out += [
+        f'| `{name}` | {value} {unit} |'.replace(' |', ' |') for group, name, value, unit in rows if group == 'meta'
+    ]
+    for wanted in GROUPS + ('thermal',):
+        selected = [(name, value, unit) for group, name, value, unit in rows if group == wanted]
+        if selected:
+            out += ['', f'**{wanted}**', '', '| metric | value | unit |', '|---|---:|---|']
+            out += [f'| `{name}` | {value} | {unit} |' for name, value, unit in selected]
+    return out
+
+
+def splice(path: str, generated: list[str], title: str) -> None:
+    """Write `generated` between the markers of the README at `path`, keeping what is around them (a new README gets
+    `title` above them)."""
+    if os.path.exists(path):
+        with open(path) as handle:
+            text = handle.read()
+    else:
+        text = f'# {title}\n\n{GENERATED_BEGIN}\n{GENERATED_END}\n'
+    if GENERATED_BEGIN not in text or GENERATED_END not in text:
+        text += f'\n{GENERATED_BEGIN}\n{GENERATED_END}\n'
+    head, rest = text.split(GENERATED_BEGIN, 1)
+    _, tail = rest.split(GENERATED_END, 1)
+    with open(path, 'w') as handle:
+        handle.write(head + GENERATED_BEGIN + '\n' + '\n'.join(generated) + '\n' + GENERATED_END + tail)
+
+
+def report(folder: str) -> str:
+    """The board's README.md from its newest run; its path."""
+    path = latest(folder)
+    if path is None:
+        raise ValueError(f'{folder}: no run filed')
+    rows = read_run(path)
+    name = os.path.basename(os.path.normpath(folder))
+    generated = [
+        f'The latest run: [`{os.path.basename(path)}`]({os.path.basename(path)}) '
+        f'(console: [`{os.path.basename(path)[:-4]}.log`]({os.path.basename(path)[:-4]}.log)), '
+        f'board `{fact(rows, "meta", "board")}`, variant `{fact(rows, "meta", "platform")}`, '
+        f'commit `{fact(rows, "meta", "commit")}`.',
+        '',
+    ]
+    generated += board_table(rows)
+    readme = os.path.join(folder, 'README.md')
+    splice(readme, generated, f'coludo_bench: {name}')
+    return readme
+
+
+def compare(root: str) -> str:
+    """The cross-check in root/README.md: every board's newest run side by side, the scores and the ranking; its
+    path."""
+    boards = {}
+    for name in sorted(os.listdir(root)):
+        path = latest(os.path.join(root, name))
+        if path is not None:
+            boards[name] = read_run(path)
+    if not boards:
+        raise ValueError(f'{root}: no board has a run')
+    reference_name = next((name for name in REFERENCE if name in boards), next(iter(boards)))
+    reference = boards[reference_name]
+    names = list(boards)
+    out = [
+        f"Each board's newest run, scored against **{reference_name}** (= 100; more is faster). "
+        'Regenerate with `tools/coludo_bench.py compare`.',
+        '',
+    ]
+    totals = {}
+    out += ['| score | ' + ' | '.join(f'`{name}`' for name in names) + ' |', '|---|' + '---:|' * len(names)]
+    for group in GROUPS:
+        cells = []
+        for name in names:
+            result = score(boards[name], reference, group)
+            cells.append('--' if result is None else f'{result[0]:.0f} ({result[1]})')
+            if result is not None:
+                totals.setdefault(name, []).append(result[0])
+        out.append(f'| {group} | ' + ' | '.join(cells) + ' |')
+    overall = {
+        name: math.exp(sum(math.log(value) for value in values) / len(values)) for name, values in totals.items()
+    }
+    out.append(
+        '| **overall** (groups) | '
+        + ' | '.join(f'**{overall[name]:.0f}** ({len(totals[name])})' if name in overall else '--' for name in names)
+        + ' |'
+    )
+    ranking = sorted(overall, key=overall.get, reverse=True)
+    out += [
+        '',
+        'Ranking (overall, over the groups each has): '
+        + ', '.join(f'{index + 1}. `{name}` {overall[name]:.0f}' for index, name in enumerate(ranking)),
+        '',
+    ]
+    out += ['| metric | unit | ' + ' | '.join(f'`{name}`' for name in names) + ' |', '|---|---|' + '---:|' * len(names)]
+    for group, metric in CROSS_CHECK:
+        unit = next((row[3] for rows in boards.values() for row in rows if row[:2] == (group, metric)), '')
+        cells = [fact(boards[name], group, metric) or '--' for name in names]
+        out.append(f'| {group} `{metric}` | {unit} | ' + ' | '.join(cells) + ' |')
+    out += ['', '| probe | ' + ' | '.join(f'`{name}`' for name in names) + ' |', '|---|' + '---|' * len(names)]
+    probes = []
+    for rows in boards.values():
+        probes += [name for group, name, _, _ in rows if group == 'probe' and name not in probes]
+    for probe in probes:
+        out.append(f'| `{probe}` | ' + ' | '.join(fact(boards[name], 'probe', probe) or '--' for name in names) + ' |')
+    readme = os.path.join(root, 'README.md')
+    splice(readme, out, 'coludo_bench')
+    return readme
+
+
+def main() -> int:
+    """The command line."""
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest='command', required=True)
+    take = commands.add_parser('collect', help='read a board console until its closing dump, and file the run')
+    take.add_argument('port')
+    take.add_argument('folder', help='the board folder, e.g. doc/benches/coludo/esp32p4v1.3_WaveShare')
+    take.add_argument('--board', required=True, help="this board's own name (taster, 7F, ...)")
+    take.add_argument('--timeout', type=float, default=900.0)
+    read = commands.add_parser('parse', help='file a run from a saved console log')
+    read.add_argument('log')
+    read.add_argument('folder')
+    read.add_argument('--board', required=True)
+    write = commands.add_parser('report', help="a board folder's README.md from its newest run")
+    write.add_argument('folder')
+    check = commands.add_parser('compare', help='the cross-check in doc/benches/coludo/README.md')
+    check.add_argument('--root', default=ROOT)
+    arguments = parser.parse_args()
+    if arguments.command in ('collect', 'parse'):
+        if arguments.command == 'collect':
+            lines = collect(arguments.port, arguments.timeout)
+        else:
+            with open(arguments.log, errors='replace') as handle:
+                lines = [line.rstrip('\r\n') for line in handle]
+        print(file_run(lines, arguments.folder, arguments.board))
+        print(report(arguments.folder))
+    elif arguments.command == 'report':
+        print(report(arguments.folder))
+    else:
+        print(compare(arguments.root))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

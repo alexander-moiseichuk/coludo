@@ -28,7 +28,8 @@ use control::navigation::Position;
 use control::pid::{ANTI_WINDUP_SHIFT, Gains, Pid};
 use controller::{ControlCore, FilterSetup, FlightSetup, HitlWriters, Hooks, SequencerSetup, Topology};
 use recorder::Rows;
-use sequencer::{FlightWord, Request, Stage};
+pub use sequencer::Stage;
+use sequencer::{FlightWord, FlightWriter, Request};
 use serde_json::Value;
 use sim_link::Sensors;
 
@@ -62,7 +63,7 @@ pub fn run<C: Clock>(clock: &C, report: &mut Report) {
         return;
     };
     parts(clock, report, document);
-    if let Err(problem) = ticks(clock, report, document) {
+    if let Err(problem) = ticks(clock, report) {
         report.note(&format!("flight: the control tick did not run: {problem}"));
     }
 }
@@ -278,83 +279,162 @@ fn control_core(document: &'static Value, topology: &'static Topology, tick_us: 
     ))
 }
 
+/// The control tick as a board's control thread runs it: the TMS-8 HITL board's `ControlCore`, armed, fed the host's
+/// SENSORS frames through the `hitl` writers (one every other tick: 50 Hz on the 100 Hz tick), on simulated time.
+/// The suite steps it here held in each stage; a runner steps it inside its own paced loop (`control_loop`: its
+/// timer's interrupt, its scheduler), which is what tells how tight a loop the board can hold.
+pub struct FlightLoop {
+    /// The filter, the stage machine and the law.
+    core: ControlCore,
+    /// The flight word's one writer (the word itself is leaked: it outlives every tick).
+    writer: FlightWriter<'static>,
+    /// The `hitl` source's writers.
+    writers: HitlWriters<'static>,
+    /// The mission, the clock, the fins handed on.
+    bench: Bench,
+    /// The tick, µs.
+    tick_us: u64,
+    /// Ticks into the stage held now.
+    tick: u32,
+    /// The last frame's sequence number.
+    seq: u32,
+}
+
+impl FlightLoop {
+    /// The TMS-8 HITL board's control tick, armed in SETTING. Errors: the config does not set one up.
+    pub fn new() -> Result<FlightLoop, String> {
+        let mut document: Value = serde_json::from_str(CONFIG).map_err(|error| error.to_string())?;
+        if let Some(components) = document["components"].as_array_mut() {
+            components.push(serde_json::json!({"name": "hitl", "activity": "hitl", "enabled": true}));
+        }
+        board_config::mask_simulated(&mut document);
+        let document: &'static Value = alloc::boxed::Box::leak(alloc::boxed::Box::new(document));
+        let entries = board_config::directory(document);
+        let outcomes = entries
+            .iter()
+            .map(|entry| {
+                let outcome = if entry.implementation == "hitl" || entry.implementation == "attitude" {
+                    Ok(())
+                } else {
+                    Err("not on the bench".to_string())
+                };
+                (controller::candidate(document, entry), outcome)
+            })
+            .collect();
+        let table = controller::Table::new(outcomes);
+        let topology: &'static Topology =
+            alloc::boxed::Box::leak(alloc::boxed::Box::new(controller::topology(&entries, &table).0));
+        let tick_us = 1_000_000 / u64::from(board_config::schedule_hz(document).max(1));
+        let core = control_core(document, topology, tick_us)?;
+        let word: &'static FlightWord = alloc::boxed::Box::leak(alloc::boxed::Box::default());
+        let mut writer = word.writer().ok_or("the flight word's writer is taken")?;
+        writer.apply(Request::Arm).map_err(|problem| problem.to_string())?;
+        Ok(FlightLoop {
+            core,
+            writer,
+            writers: HitlWriters::new(topology, "hitl"),
+            bench: Bench {
+                now_us: BOOT_US,
+                landing: Landing::new(
+                    Position::from_degrees(PAD[0] + 0.0040, PAD[1] - 0.0005),
+                    Position::from_degrees(PAD[0] + 0.0031, PAD[1] + 0.0005),
+                    Heading::Circle,
+                ),
+                launch: Position::from_degrees(PAD[0], PAD[1]),
+                actuations: 0,
+            },
+            tick_us,
+            tick: 0,
+            seq: 0,
+        })
+    }
+
+    /// Hold `stage` from the next tick on (SETTING returns to the ground, armed as before).
+    pub fn hold(&mut self, stage: Stage) -> Result<(), String> {
+        self.tick = 0;
+        if stage == Stage::Setting && self.writer.flight().stage == Stage::Setting {
+            return Ok(());
+        }
+        self.writer
+            .apply(Request::Hold(stage))
+            .map(|_| ())
+            .map_err(|problem| problem.to_string())
+    }
+
+    /// The stage the flight word holds.
+    pub fn stage(&self) -> Stage {
+        self.writer.flight().stage
+    }
+
+    /// Whether this tick gets a frame first (every other tick).
+    pub fn frame_due(&self) -> bool {
+        self.tick.is_multiple_of(2)
+    }
+
+    /// The host's frame for this tick, published into the databoard.
+    pub fn publish(&mut self) {
+        self.seq = self.seq.wrapping_add(1);
+        let ms = ((self.bench.now_us - BOOT_US) / 1000) as u32;
+        let frame = sensors(self.stage(), self.seq, ms, self.tick);
+        self.writers.publish(&frame, self.bench.now_us);
+    }
+
+    /// One control tick at this tick's time, then the clock a tick on.
+    pub fn tick(&mut self) {
+        let done = self.stage() == Stage::Done;
+        let now_us = self.bench.now_us;
+        self.core
+            .tick(now_us, self.tick_us / 2, done, &mut self.writer, &mut self.bench);
+        self.bench.now_us += self.tick_us;
+        self.tick += 1;
+    }
+
+    /// One whole step, as the board's thread runs it: the frame when due, then the tick.
+    pub fn step(&mut self) {
+        if self.frame_due() {
+            self.publish();
+        }
+        self.tick();
+    }
+
+    /// The ticks the law has actuated the fins in so far.
+    pub fn actuations(&self) -> u32 {
+        self.bench.actuations
+    }
+
+    /// The config's tick, µs.
+    pub fn tick_us(&self) -> u64 {
+        self.tick_us
+    }
+}
+
 /// The whole control tick, held in each stage in flight order: per tick p50 .. max, the frame's publish, and how
 /// many ticks the law actuated in.
-fn ticks<C: Clock>(clock: &C, report: &mut Report, document: &'static Value) -> Result<(), String> {
-    let entries = board_config::directory(document);
-    let outcomes = entries
-        .iter()
-        .map(|entry| {
-            let outcome = if entry.implementation == "hitl" || entry.implementation == "attitude" {
-                Ok(())
-            } else {
-                Err("not on the bench".to_string())
-            };
-            (controller::candidate(document, entry), outcome)
-        })
-        .collect();
-    let table = controller::Table::new(outcomes);
-    let topology: &'static Topology =
-        alloc::boxed::Box::leak(alloc::boxed::Box::new(controller::topology(&entries, &table).0));
-    let tick_us = 1_000_000 / u64::from(board_config::schedule_hz(document).max(1));
+fn ticks<C: Clock>(clock: &C, report: &mut Report) -> Result<(), String> {
     let setup_start = clock.ticks();
-    let mut core = control_core(document, topology, tick_us)?;
+    let mut flight = FlightLoop::new()?;
     let setup = clock.ticks().wrapping_sub(setup_start);
-    report.value(
-        GROUP,
-        "boot_control_core",
-        crate::measure::nanoseconds(clock, u64::from(setup)) / 1000.0,
-        "us",
-    );
-    let word = FlightWord::default();
-    let mut writer = word.writer().ok_or("the flight word's writer is taken")?;
-    writer.apply(Request::Arm).map_err(|problem| problem.to_string())?;
-    let mut writers = HitlWriters::new(topology, "hitl");
-    let pad = Position::from_degrees(PAD[0], PAD[1]);
-    let mut bench = Bench {
-        now_us: BOOT_US,
-        landing: Landing::new(
-            Position::from_degrees(PAD[0] + 0.0040, PAD[1] - 0.0005),
-            Position::from_degrees(PAD[0] + 0.0031, PAD[1] + 0.0005),
-            Heading::Circle,
-        ),
-        launch: pad,
-        actuations: 0,
-    };
+    let micros = crate::measure::nanoseconds(clock, u64::from(setup)) / 1000.0;
+    report.value(GROUP, "boot_flight_loop", micros, "us");
     let mut publish = Samples::new(clock.hertz(), 4_000);
-    let mut seq = 0u32;
     for (stage, count) in STAGE_TICKS {
-        if stage != Stage::Setting {
-            writer
-                .apply(Request::Hold(stage))
-                .map_err(|problem| problem.to_string())?;
-        }
-        let actuated = bench.actuations;
+        flight.hold(stage)?;
+        let actuated = flight.actuations();
         let mut samples = Samples::new(clock.hertz(), count as usize);
-        for tick in 0..count {
-            let now_us = bench.now_us;
-            // the host's frames at 50 Hz: every other 100 Hz tick, before the tick that reads it
-            if tick % 2 == 0 {
-                seq = seq.wrapping_add(1);
-                let frame = sensors(stage, seq, ((now_us - BOOT_US) / 1000) as u32, tick);
+        for _ in 0..count {
+            if flight.frame_due() {
                 let start = clock.ticks();
-                writers.publish(&frame, now_us);
+                flight.publish();
                 publish.push(clock.ticks().wrapping_sub(start));
             }
-            let done = writer.flight().stage == Stage::Done;
             let start = clock.ticks();
-            core.tick(now_us, tick_us / 2, done, &mut writer, &mut bench);
+            flight.tick();
             samples.push(clock.ticks().wrapping_sub(start));
-            bench.now_us += tick_us;
         }
-        samples.report(report, GROUP, &format!("tick_{}", stage.name().to_lowercase()));
-        let actuations = bench.actuations - actuated;
-        report.value(
-            GROUP,
-            &format!("tick_{}_actuated", stage.name().to_lowercase()),
-            f64::from(actuations),
-            "ticks",
-        );
+        let name = stage.name().to_lowercase();
+        samples.report(report, GROUP, &format!("tick_{name}"));
+        let actuations = flight.actuations() - actuated;
+        report.value(GROUP, &format!("tick_{name}_actuated"), f64::from(actuations), "ticks");
     }
     publish.report(report, GROUP, "hitl_publish");
     Ok(())

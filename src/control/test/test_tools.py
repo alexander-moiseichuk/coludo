@@ -28,6 +28,7 @@ import assemble_capture  # noqa: E402
 import board_clean  # noqa: E402
 import boost_sweep  # noqa: E402
 import cc  # noqa: E402
+import coludo_bench  # noqa: E402
 import flight_campaign  # noqa: E402
 import flight_kpi  # noqa: E402
 import flight_metrics  # noqa: E402
@@ -2260,7 +2261,8 @@ def test_board_clean_keeps_the_running_session_videos_and_the_index():
     """
     root = [['000374/', None], ['sessions.csv', 79468], ['videos/', None], ['COLUDO/', None], ['000693/', None],
             ['Videos/', None], ['flight-a/', None]]
-    assert board_clean.doomed(root, {'000693'}) == ['000374', 'COLUDO', 'flight-a'], board_clean.doomed(root, {'000693'})
+    doomed = board_clean.doomed(root, {'000693'})
+    assert doomed == ['000374', 'COLUDO', 'flight-a'], doomed
     videos = [['000408/', None], ['000693/', None]]
     assert board_clean.doomed(videos, {'000693'}, 'videos') == ['videos/000408']
     # negative: an empty card and a card holding only the running session leave nothing to remove
@@ -2441,3 +2443,54 @@ mod tests {
 
 
 test_gen_avionics_docs_reads_the_public_surface_and_never_counts_braces_in_text()
+
+
+def test_coludo_bench_files_a_checked_run_and_scores_by_direction():
+    """tools/coludo_bench: only a dump whose count and CRC check out is filed; the cross-check scores ns down and MB/s
+    up against the reference board, leaves a p99 out of the scores, a board's missing group out of its overall, and
+    keeps the README's hand-written part when it regenerates."""
+    import binascii  # noqa: PLC0415
+
+    def console(lines):
+        text = ''.join(line + '\n' for line in lines)
+        crc = f'{binascii.crc32(text.encode()):08x}'
+        return ['boot noise', f'coludo_bench;begin;{len(lines)}', *lines, f'coludo_bench;end;{len(lines)};{crc}']
+
+    reference = ['coludo_bench;meta;commit;aaaa;', 'coludo_bench;cpu;f32_add;20.000;ns',
+                 'coludo_bench;memory;psram_read_4m;100.000;MB/s', 'coludo_bench;flight;tick_gliding_p99;50.000;us',
+                 'coludo_bench;probe;rv_zba_sh1add;fail;trapped']
+    faster = ['coludo_bench;meta;commit;bbbb;', 'coludo_bench;cpu;f32_add;10.000;ns',
+              'coludo_bench;flight;tick_gliding_p99;500.000;us', 'coludo_bench;probe;rv_zba_sh1add;pass;supported']
+    assert coludo_bench.dump_of(console(reference)) == reference
+    # NEGATIVE: a changed byte or a wrong count files nothing
+    damaged = console(reference)
+    damaged[3] = damaged[3].replace('20.000', '21.000')
+    assert coludo_bench.dump_of(damaged) is None
+    short = console(reference)
+    short[1] = 'coludo_bench;begin;4'
+    assert coludo_bench.dump_of(short) is None
+    with tempfile.TemporaryDirectory() as root:
+        coludo_bench.file_run(console(reference), os.path.join(root, 'esp32p4v1.3_WaveShare'), 'taster')
+        coludo_bench.file_run(console(faster), os.path.join(root, 'rp2350b_WeAct'), 'weact')
+        rows = coludo_bench.read_run(coludo_bench.latest(os.path.join(root, 'rp2350b_WeAct')))
+        assert rows[0] == ('meta', 'board', 'weact', ''), rows[0]
+        known = coludo_bench.read_run(coludo_bench.latest(os.path.join(root, 'esp32p4v1.3_WaveShare')))
+        assert coludo_bench.score(rows, known, 'cpu') == (200.0, 1), 'half the ns is twice the speed'
+        # NEGATIVE: a p99 is reported, never scored; a group the board lacks has no score
+        assert coludo_bench.score(rows, known, 'flight') is None
+        assert coludo_bench.score(rows, known, 'memory') is None
+        readme = coludo_bench.compare(root)
+        with open(readme) as handle:
+            text = handle.read()
+        assert '| cpu | 100 (1) | 200 (1) |' in text, text
+        assert '| `rv_zba_sh1add` | fail | pass |' in text, text
+        with open(readme, 'a') as handle:
+            handle.write('hand notes\n')
+        coludo_bench.compare(root)
+        with open(readme) as handle:
+            text = handle.read()
+        assert text.count('hand notes') == 1 and text.count(coludo_bench.GENERATED_BEGIN) == 1, text
+        assert coludo_bench.report(os.path.join(root, 'rp2350b_WeAct')).endswith('README.md')
+
+
+test_coludo_bench_files_a_checked_run_and_scores_by_direction()
