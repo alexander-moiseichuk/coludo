@@ -56,7 +56,7 @@ a group has no score there, and its overall score covers only its groups. Regene
 <!-- coludo_bench: generated, tools/coludo_bench.py -->
 Each board's newest run, scored against **esp32p4v1.3_WaveShare** (= 100; more is faster). Regenerate with `tools/coludo_bench.py compare`.
 
-| score | `esp32c6_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `host_i7-1185G7_panda` |
+| score | `esp32c6_MuseLab_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `host_i7-1185G7_panda` |
 |---|---:|---:|---:|---:|---:|
 | cpu | 14 (23) | 14 (23) | 100 (23) | 112 (23) | 4554 (23) |
 | memory | 51 (8) | 52 (8) | 100 (26) | 112 (26) | -- |
@@ -66,9 +66,9 @@ Each board's newest run, scored against **esp32p4v1.3_WaveShare** (= 100; more i
 | timing | 45 (21) | 45 (21) | 100 (23) | 135 (23) | -- |
 | **overall** (groups) | **37** (6) | **39** (6) | **100** (6) | **118** (6) | **5671** (3) |
 
-Ranking of the boards (overall, over the groups each has; `host_*` rows are references): 1. `esp32p4v3.2_WaveShare` 118, 2. `esp32p4v1.3_WaveShare` 100, 3. `esp32c6_WaveShare_4MB` 39, 4. `esp32c6_16MB` 37
+Ranking of the boards (overall, over the groups each has; `host_*` rows are references): 1. `esp32p4v3.2_WaveShare` 118, 2. `esp32p4v1.3_WaveShare` 100, 3. `esp32c6_WaveShare_4MB` 39, 4. `esp32c6_MuseLab_16MB` 37
 
-| metric | unit | `esp32c6_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `host_i7-1185G7_panda` |
+| metric | unit | `esp32c6_MuseLab_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `host_i7-1185G7_panda` |
 |---|---|---:|---:|---:|---:|---:|
 | meta `cpu_clock_measured` | MHz | 160.001 | 160.000 | 359.999 | 399.998 | -- |
 | meta `cores` |  | 1 | 1 | 2 | 2 | 8 |
@@ -103,7 +103,7 @@ Ranking of the boards (overall, over the groups each has; `host_*` rows are refe
 | timing `notify_round_trip_cross_core_p50` | us | -- | -- | 17.550 | 11.828 | -- |
 | timing `mutex_lock_unlock` | ns | 2536.962 | 2556.557 | 4162.054 | 2259.212 | -- |
 
-| probe | `esp32c6_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `host_i7-1185G7_panda` |
+| probe | `esp32c6_MuseLab_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `host_i7-1185G7_panda` |
 |---|---|---|---|---|---|
 | `misa` | 0x40903105 | 0x40903105 | 0x40901125 | 0x40903127 | -- |
 | `mvendorid` | 0x00000612 | 0x00000612 | 0x00000612 | 0x00000612 | -- |

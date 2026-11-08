@@ -1,7 +1,7 @@
-# coludo_bench: esp32c6_16MB
+# coludo_bench: esp32c6_MuseLab_16MB
 
-An **ESP32-C6 dev kit with 16 MB of external flash** (ESP32-C6, QFN40, silicon v0.2, a CH343 on UART0: 5B14061790;
-the vendor not yet named). Built `c6-16mb`, its console on UART0 with the native USB as the secondary output.
+A **MuseLab ESP32-C6 dev kit with 16 MB of external flash** (ESP32-C6, QFN40, silicon v0.2, a CH343 on UART0:
+5B14061790). Built `c6-16mb`, its console on UART0 with the native USB as the secondary output.
 
 - The same chip as the 4 MB WaveShare: the probe and every compute, memory and timing figure agree to the third digit
   (f32 add 365 ns, the control tick ~315 us mean, the 400 Hz loop's ISR-to-done 0.93 ms p99, 0 missed).
