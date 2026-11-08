@@ -236,18 +236,38 @@ fn refusal(capacity: Option<usize>, pattern: &[u8]) -> Option<String> {
     }
     // SAFETY: reads inside the flash's uncached window, the region inside the flash.
     let word = |offset: usize| unsafe { core::ptr::read_volatile((XIP_NOCACHE + start + offset) as *const u32) };
-    // the bench's own: every 4 KB sector of the span's first half blank or starting with the pattern -- the only
-    // states the read, erase and program cases leave there, even cut off half way (by the guard's watchdog, the
-    // 1200-baud touch of a flash, an unplug); the second half holds the ring's frames
+    // the bench's own, sector by sector: every 4 KB sector blank or starting with the pattern -- the only states the
+    // read, erase and program cases leave, even cut off half way (by the guard's watchdog, the 1200-baud touch of a
+    // flash, an unplug) -- or, in the second half, the ring's frames and nothing else (each frame programmed or still
+    // blank, every byte between them blank). Both halves read: a filesystem that starts below 2 MB (a Pico 2's from
+    // 1 MB) can hold live blocks behind a blank first half.
     let sector = |at: usize| {
         (0..256)
             .step_by(4)
             .all(|offset| word(at + offset).to_le_bytes() == pattern[offset..offset + 4])
             || (0..4096).step_by(4).all(|offset| word(at + offset) == u32::MAX)
     };
-    let ours = || (0..SPAN / 2).step_by(4096).all(sector);
-    let blank = || (0..SPAN).step_by(4).all(|offset| word(offset) == u32::MAX);
-    (!OVERWRITE && !ours() && !blank()).then(|| {
+    // SAFETY: as `word`, a byte at a time.
+    let byte = |offset: usize| unsafe { core::ptr::read_volatile((XIP_NOCACHE + start + offset) as *const u8) };
+    let framed = || {
+        let mut gap = SPAN / 2;
+        for (offset, frame) in ring_frames(SPAN / 2, SPAN) {
+            let written = frame
+                .iter()
+                .enumerate()
+                .all(|(index, &value)| byte(offset + index) == value);
+            if !(gap..offset).all(|between| byte(between) == 0xFF)
+                || !(written || (offset..offset + frame.len()).all(|at| byte(at) == 0xFF))
+            {
+                return false;
+            }
+            gap = offset + frame.len();
+        }
+        (gap..SPAN).all(|after| byte(after) == 0xFF)
+    };
+    let first = || (0..SPAN / 2).step_by(4096).all(sector);
+    let second = || (SPAN / 2..SPAN).step_by(4096).all(sector) || framed();
+    (!OVERWRITE && !(first() && second())).then(|| {
         alloc::format!(
             "0x{start:x} holds data that is not this bench's (the WeAct guide's MicroPython keeps its filesystem from \
              2 MB): COLUDO_BENCH_FLASH_OVERWRITE=1 builds one that erases it"

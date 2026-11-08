@@ -2482,6 +2482,10 @@ def test_coludo_bench_files_a_checked_run_and_scores_by_direction():
     assert coludo_bench.dump_of(['coludo_bench;begin;', 'coludo_bench;end;0;00000000']) is None
     # a _native case times the platform's C library: shown, never scored
     assert not coludo_bench.scored('f32_sin_native', 'ns') and coludo_bench.scored('f32_sin_libm', 'ns')
+    # nor the copy (the platform's memcpy) and the 1 kHz lateness (a few cycles of jitter); the read and write are
+    assert not coludo_bench.scored('internal_copy_4k', 'MB/s')
+    assert not coludo_bench.scored('timer_1khz_lateness_p50', 'us')
+    assert coludo_bench.scored('internal_read_4k', 'MB/s') and coludo_bench.scored('internal_latency_16k', 'ns')
     with tempfile.TemporaryDirectory() as root:
         when = coludo_bench.datetime.datetime(2026, 11, 8, 19, 5)
         coludo_bench.file_run(console(reference), os.path.join(root, 'esp32p4v1.3_WaveShare'), 'taster', when)

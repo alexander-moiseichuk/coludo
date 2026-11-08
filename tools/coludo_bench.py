@@ -234,9 +234,16 @@ def number(value: str) -> float | None:
 
 
 def scored(name: str, unit: str) -> bool:
-    """Whether a metric counts in the scores: never a tail latency (UNSCORED), nor a `_native` case, which times the
-    platform's own C library rather than the same code on every board (and only std boards have one)."""
-    return (unit in HIGHER or unit in LOWER) and not name.endswith(UNSCORED) and not name.endswith('_native')
+    """Whether a metric counts in the scores: never a tail latency (UNSCORED); nor what times the platform's own C
+    library rather than the same code on every board -- a `_native` case (only std boards have one) or a copy (its
+    memcpy); nor the 1 kHz lateness, a few cycles of jitter whose ratios between boards are noise."""
+    return (
+        (unit in HIGHER or unit in LOWER)
+        and not name.endswith(UNSCORED)
+        and not name.endswith('_native')
+        and '_copy_' not in name
+        and '_lateness_' not in name
+    )
 
 
 def scoring_group(group: str, name: str) -> str:
