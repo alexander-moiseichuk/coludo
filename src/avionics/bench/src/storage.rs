@@ -3,8 +3,10 @@
 //! The flash as the ring uses it, on a scratch partition no board data lives in: the variant's table names one
 //! `bench` (a data partition), else the second app slot `ota_1` (the WaveShare's flight table: flash.sh writes the
 //! bench into ota_0 and invalidates ota_1 on every reflash anyway). Never the running image. One MB of it is erased
-//! and written:
-//!  * erase latency of 64 KB blocks and 4 KB sectors;
+//! and written, first erased and programmed in full untimed, so every timed erase meets the same state whatever the
+//! last run or the factory left there (an erase takes longer over programmed cells: 106 against 70 ms a block on the
+//! v3.2's first and second runs before this):
+//!  * erase latency of programmed 64 KB blocks, programmed 4 KB sectors, and the same sectors blank;
 //!  * program latency of 256 B pages, and the sustained rate of 4 KB programs;
 //!  * the ring's own pattern: frames of 40-200 B at 8-byte-aligned offsets, one program each (flash_ring's chunks);
 //!  * read rate in 4 KB and 64 KB pieces into internal RAM;
@@ -106,8 +108,10 @@ pub fn run<C: Clock>(_clock: &C, report: &mut Report) {
         report.note("storage: the scratch partition is under 1 MB");
         return;
     }
-    let mut failures = 0u32;
-    // the span's blocks, each erase timed
+    // every timed erase starts from the same state, whatever the last run or the factory left there: the span erased
+    // and then programmed in full (what the ring's eraser meets behind the saver), untimed
+    let mut failures = u32::from(!scratch.erase(0, SPAN));
+    failures += fill(&scratch, 0, SPAN);
     let mut blocks = Samples::new(1_000_000, 16);
     for block in 0..SPAN / (64 << 10) {
         let (took, fine) = timed(|| scratch.erase(block * (64 << 10), 64 << 10));
@@ -115,18 +119,30 @@ pub fn run<C: Clock>(_clock: &C, report: &mut Report) {
         blocks.push(took);
     }
     blocks.report(report, GROUP, "flash_erase_64k");
-    // sixteen sectors again (erased, now blank: the ring's eraser meets programmed ones; the 64 KB pass did those)
-    let mut sectors = Samples::new(1_000_000, 16);
-    for sector in 0..16 {
-        let (took, fine) = timed(|| scratch.erase(sector * 4096, 4096));
-        failures += u32::from(!fine);
-        sectors.push(took);
+    // sixteen programmed sectors, then the same sixteen blank (an erase the eraser repeats after a failed check)
+    failures += fill(&scratch, 0, 16 * 4096);
+    for name in ["flash_erase_4k", "flash_erase_4k_blank"] {
+        let mut sectors = Samples::new(1_000_000, 16);
+        for sector in 0..16 {
+            let (took, fine) = timed(|| scratch.erase(sector * 4096, 4096));
+            failures += u32::from(!fine);
+            sectors.push(took);
+        }
+        sectors.report(report, GROUP, name);
     }
-    sectors.report(report, GROUP, "flash_erase_4k_blank");
     failures += programs(&scratch, report);
     failures += frames(&scratch, report);
     failures += reads(&scratch, report);
     report.value(GROUP, "flash_call_failures", f64::from(failures), "calls");
+}
+
+/// Program `length` bytes from `offset` with a pattern in 4 KB pieces (untimed preconditioning); the failed calls.
+fn fill(scratch: &Scratch, offset: usize, length: usize) -> u32 {
+    let block: Vec<u8> = (0..4096u32).map(|index| (index * 11 + 5) as u8).collect();
+    (offset..offset + length)
+        .step_by(block.len())
+        .map(|at| u32::from(!scratch.program(at, &block)))
+        .sum()
 }
 
 /// 256 pages of 256 B into the first 64 KB, each timed, then 4 KB programs over the next 256 KB, the rate.
