@@ -56,77 +56,77 @@ a group has no score there, and its overall score covers only its groups. Regene
 <!-- coludo_bench: generated, tools/coludo_bench.py -->
 Each board's newest run, scored against **esp32p4v1.3_WaveShare** (= 100; more is faster). Regenerate with `tools/coludo_bench.py compare`.
 
-| score | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `host_i7-1185G7_panda` |
-|---|---:|---:|---:|---:|
-| cpu | 14 (23) | 100 (23) | 112 (23) | 4554 (23) |
-| memory | 52 (8) | 100 (26) | 112 (26) | -- |
-| codec | 47 (9) | 100 (9) | 123 (9) | 5166 (9) |
-| flight | 14 (21) | 100 (22) | 116 (22) | 7751 (21) |
-| storage | 168 (13) | 100 (13) | 112 (13) | -- |
-| timing | 45 (21) | 100 (23) | 135 (23) | -- |
-| **overall** (groups) | **39** (6) | **100** (6) | **118** (6) | **5671** (3) |
+| score | `esp32c6_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `host_i7-1185G7_panda` |
+|---|---:|---:|---:|---:|---:|
+| cpu | 14 (23) | 14 (23) | 100 (23) | 112 (23) | 4554 (23) |
+| memory | 51 (8) | 52 (8) | 100 (26) | 112 (26) | -- |
+| codec | 47 (9) | 47 (9) | 100 (9) | 123 (9) | 5166 (9) |
+| flight | 15 (21) | 14 (21) | 100 (22) | 116 (22) | 7751 (21) |
+| storage | 117 (13) | 168 (13) | 100 (13) | 112 (13) | -- |
+| timing | 45 (21) | 45 (21) | 100 (23) | 135 (23) | -- |
+| **overall** (groups) | **37** (6) | **39** (6) | **100** (6) | **118** (6) | **5671** (3) |
 
-Ranking of the boards (overall, over the groups each has; `host_*` rows are references): 1. `esp32p4v3.2_WaveShare` 118, 2. `esp32p4v1.3_WaveShare` 100, 3. `esp32c6_WaveShare_4MB` 39
+Ranking of the boards (overall, over the groups each has; `host_*` rows are references): 1. `esp32p4v3.2_WaveShare` 118, 2. `esp32p4v1.3_WaveShare` 100, 3. `esp32c6_WaveShare_4MB` 39, 4. `esp32c6_16MB` 37
 
-| metric | unit | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `host_i7-1185G7_panda` |
-|---|---|---:|---:|---:|---:|
-| meta `cpu_clock_measured` | MHz | 160.000 | 359.999 | 399.998 | -- |
-| meta `cores` |  | 1 | 2 | 2 | 8 |
-| cpu `i32_add_xor_shift` | MOPS | 148.067 | 339.737 | 377.645 | 42925.552 |
-| cpu `f32_mul_add` | MFLOPS | 3.048 | 330.932 | 368.538 | 18488.197 |
-| cpu `f32_add` | ns | 365.182 | 22.362 | 20.076 | 1.922 |
-| cpu `f32_div` | ns | 1427.577 | 55.842 | 50.233 | 5.611 |
-| cpu `f32_sin_native` | ns | 5121.390 | 212.265 | 188.437 | 7.894 |
-| cpu `f32_sin_libm` | ns | 7399.859 | 3335.699 | 2979.719 | 9.679 |
-| cpu `f64_add` | ns | 629.227 | 228.825 | 205.863 | 1.921 |
-| cpu `crc32_16k` | MB/s | 14.420 | 32.540 | 39.829 | 584.881 |
-| memory `internal_read_64k` | MB/s | 158.859 | 356.677 | 396.820 | -- |
-| memory `internal_latency_256k` | ns | 44.581 | 44.375 | 36.438 | -- |
-| memory `psram_read_4m` | MB/s | -- | 103.858 | 112.704 | -- |
-| memory `psram_copy_4m` | MB/s | -- | 57.116 | 62.089 | -- |
-| memory `psram_latency_4m` | ns | -- | 466.690 | 432.093 | -- |
-| codec `row_13_cells` | ns | 33238.890 | 14742.646 | 12910.823 | 176.898 |
-| codec `cc_build_reply` | ns | 126825.868 | 75775.270 | 54095.726 | 300.503 |
-| flight `boot_config_parse` | us | 9840.032 | 5684.515 | 4174.812 | 25.957 |
-| flight `databoard_read_2_sources` | ns | 565.924 | 214.902 | 185.815 | 2.348 |
-| flight `pid_step` | ns | 4373.611 | 195.724 | 176.028 | 2.987 |
-| flight `attitude_step` | ns | 176119.652 | 9474.784 | 8418.731 | 157.396 |
-| flight `tick_setting_mean` | us | 238.824 | 24.285 | 21.249 | 0.248 |
-| flight `tick_gliding_mean` | us | 325.474 | 24.437 | 21.852 | 0.286 |
-| flight `tick_gliding_p99` | us | 738.326 | 60.572 | 55.068 | 0.557 |
-| storage `flash_erase_64k_p50` | us | 86977.000 | 112016.000 | 100240.000 | -- |
-| storage `flash_program_256_p50` | us | 391.000 | 548.000 | 499.000 | -- |
-| storage `flash_append_frame_p99` | us | 1004.000 | 1136.000 | 1195.000 | -- |
-| storage `flash_read_64k` | MB/s | 6.284 | 11.772 | 11.951 | -- |
-| timing `gptimer_isr_to_task_p50` | us | 4.325 | 5.031 | 3.403 | -- |
-| timing `notify_round_trip_same_core_p50` | us | 14.269 | 16.636 | 10.740 | -- |
-| timing `notify_round_trip_cross_core_p50` | us | -- | 17.550 | 11.828 | -- |
-| timing `mutex_lock_unlock` | ns | 2556.557 | 4162.054 | 2259.212 | -- |
+| metric | unit | `esp32c6_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `host_i7-1185G7_panda` |
+|---|---|---:|---:|---:|---:|---:|
+| meta `cpu_clock_measured` | MHz | 160.001 | 160.000 | 359.999 | 399.998 | -- |
+| meta `cores` |  | 1 | 1 | 2 | 2 | 8 |
+| cpu `i32_add_xor_shift` | MOPS | 148.071 | 148.067 | 339.737 | 377.645 | 42925.552 |
+| cpu `f32_mul_add` | MFLOPS | 3.048 | 3.048 | 330.932 | 368.538 | 18488.197 |
+| cpu `f32_add` | ns | 365.173 | 365.182 | 22.362 | 20.076 | 1.922 |
+| cpu `f32_div` | ns | 1427.541 | 1427.577 | 55.842 | 50.233 | 5.611 |
+| cpu `f32_sin_native` | ns | 5134.874 | 5121.390 | 212.265 | 188.437 | 7.894 |
+| cpu `f32_sin_libm` | ns | 7399.652 | 7399.859 | 3335.699 | 2979.719 | 9.679 |
+| cpu `f64_add` | ns | 629.216 | 629.227 | 228.825 | 205.863 | 1.921 |
+| cpu `crc32_16k` | MB/s | 14.421 | 14.420 | 32.540 | 39.829 | 584.881 |
+| memory `internal_read_64k` | MB/s | 158.864 | 158.859 | 356.677 | 396.820 | -- |
+| memory `internal_latency_256k` | ns | 44.580 | 44.581 | 44.375 | 36.438 | -- |
+| memory `psram_read_4m` | MB/s | -- | -- | 103.858 | 112.704 | -- |
+| memory `psram_copy_4m` | MB/s | -- | -- | 57.116 | 62.089 | -- |
+| memory `psram_latency_4m` | ns | -- | -- | 466.690 | 432.093 | -- |
+| codec `row_13_cells` | ns | 33050.926 | 33238.890 | 14742.646 | 12910.823 | 176.898 |
+| codec `cc_build_reply` | ns | 125527.192 | 126825.868 | 75775.270 | 54095.726 | 300.503 |
+| flight `boot_config_parse` | us | 9754.406 | 9840.032 | 5684.515 | 4174.812 | 25.957 |
+| flight `databoard_read_2_sources` | ns | 565.917 | 565.924 | 214.902 | 185.815 | 2.348 |
+| flight `pid_step` | ns | 4373.527 | 4373.611 | 195.724 | 176.028 | 2.987 |
+| flight `attitude_step` | ns | 176115.488 | 176119.652 | 9474.784 | 8418.731 | 157.396 |
+| flight `tick_setting_mean` | us | 248.527 | 238.824 | 24.285 | 21.249 | 0.248 |
+| flight `tick_gliding_mean` | us | 313.345 | 325.474 | 24.437 | 21.852 | 0.286 |
+| flight `tick_gliding_p99` | us | 726.070 | 738.326 | 60.572 | 55.068 | 0.557 |
+| storage `flash_erase_64k_p50` | us | 217737.000 | 86977.000 | 112016.000 | 100240.000 | -- |
+| storage `flash_program_256_p50` | us | 876.000 | 391.000 | 548.000 | 499.000 | -- |
+| storage `flash_append_frame_p99` | us | 1344.000 | 1004.000 | 1136.000 | 1195.000 | -- |
+| storage `flash_read_64k` | MB/s | 6.234 | 6.284 | 11.772 | 11.951 | -- |
+| timing `gptimer_isr_to_task_p50` | us | 4.350 | 4.325 | 5.031 | 3.403 | -- |
+| timing `notify_round_trip_same_core_p50` | us | 14.194 | 14.269 | 16.636 | 10.740 | -- |
+| timing `notify_round_trip_cross_core_p50` | us | -- | -- | 17.550 | 11.828 | -- |
+| timing `mutex_lock_unlock` | ns | 2536.962 | 2556.557 | 4162.054 | 2259.212 | -- |
 
-| probe | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `host_i7-1185G7_panda` |
-|---|---|---|---|---|
-| `misa` | 0x40903105 | 0x40901125 | 0x40903127 | -- |
-| `mvendorid` | 0x00000612 | 0x00000612 | 0x00000612 | -- |
-| `marchid` | 0x80000002 | 0x80000003 | 0x80000003 | -- |
-| `mimpid` | 0x00000002 | 0x00000001 | 0x00000001 | -- |
-| `rv_m_mul` | pass | pass | pass | -- |
-| `rv_a_amoadd_w` | pass | pass | pass | -- |
-| `rv_f_fadd_s` | fail | pass | pass | -- |
-| `rv_d_fadd_d` | fail | fail | fail | -- |
-| `rv_zba_sh1add` | fail | fail | pass | -- |
-| `rv_zbb_cpop` | fail | fail | pass | -- |
-| `rv_zbs_bset` | fail | fail | pass | -- |
-| `rv_zbc_clmul` | fail | fail | pass | -- |
-| `rv_zbkb_pack` | fail | fail | fail | -- |
-| `rv_zicond_czero_eqz` | fail | fail | fail | -- |
-| `rv_zcb_c_zext_b` | fail | pass | pass | -- |
-| `rv_zcmp_push_pop` | fail | pass | pass | -- |
-| `internal_ram` | 463 | 612 | 611 | -- |
-| `dma_ram` | 447 | 572 | 571 | -- |
-| `psram` | fail | pass | pass | -- |
-| `flash_id` | 0x464016 | 0xc84019 | 0xc84019 | -- |
-| `flash` | pass | pass | pass | -- |
-| `temperature_sensor` | pass | pass | pass | -- |
-| `cycle_counter` | pass | pass | pass | -- |
-| `flash_4byte_address` | -- | pass | pass | -- |
+| probe | `esp32c6_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `host_i7-1185G7_panda` |
+|---|---|---|---|---|---|
+| `misa` | 0x40903105 | 0x40903105 | 0x40901125 | 0x40903127 | -- |
+| `mvendorid` | 0x00000612 | 0x00000612 | 0x00000612 | 0x00000612 | -- |
+| `marchid` | 0x80000002 | 0x80000002 | 0x80000003 | 0x80000003 | -- |
+| `mimpid` | 0x00000002 | 0x00000002 | 0x00000001 | 0x00000001 | -- |
+| `rv_m_mul` | pass | pass | pass | pass | -- |
+| `rv_a_amoadd_w` | pass | pass | pass | pass | -- |
+| `rv_f_fadd_s` | fail | fail | pass | pass | -- |
+| `rv_d_fadd_d` | fail | fail | fail | fail | -- |
+| `rv_zba_sh1add` | fail | fail | fail | pass | -- |
+| `rv_zbb_cpop` | fail | fail | fail | pass | -- |
+| `rv_zbs_bset` | fail | fail | fail | pass | -- |
+| `rv_zbc_clmul` | fail | fail | fail | pass | -- |
+| `rv_zbkb_pack` | fail | fail | fail | fail | -- |
+| `rv_zicond_czero_eqz` | fail | fail | fail | fail | -- |
+| `rv_zcb_c_zext_b` | fail | fail | pass | pass | -- |
+| `rv_zcmp_push_pop` | fail | fail | pass | pass | -- |
+| `internal_ram` | 461 | 463 | 612 | 611 | -- |
+| `dma_ram` | 445 | 447 | 572 | 571 | -- |
+| `psram` | fail | fail | pass | pass | -- |
+| `flash_id` | 0x684018 | 0x464016 | 0xc84019 | 0xc84019 | -- |
+| `flash` | pass | pass | pass | pass | -- |
+| `temperature_sensor` | pass | pass | pass | pass | -- |
+| `cycle_counter` | pass | pass | pass | pass | -- |
+| `flash_4byte_address` | -- | -- | pass | pass | -- |
 <!-- coludo_bench: end of the generated part -->
