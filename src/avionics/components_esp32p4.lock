@@ -6,7 +6,7 @@ dependencies:
       require: private
       version: '>=4.1'
     source:
-      registry_url: https://components.espressif.com
+      registry_url: https://components.espressif.com/
       type: service
     version: 0.5.3
   espressif/coremark:
@@ -30,7 +30,7 @@ dependencies:
       require: private
       version: '>=5.2'
     source:
-      registry_url: https://components.espressif.com
+      registry_url: https://components.espressif.com/
       type: service
     version: 1.1.6
   espressif/esp-dsp:
@@ -70,7 +70,7 @@ dependencies:
     - esp32s31
     version: 2.6.0
   espressif/esp_h264:
-    component_hash: 3d60078419ceac61cd87579664ae6a5a9b9a42d6f2edf4e23d753af8d2a67da9
+    component_hash: c32e94b137aef712b5a347bf0c29d59eecfbcdbf62a0b6848810c8ecbe363261
     dependencies:
     - name: idf
       require: private
@@ -82,7 +82,7 @@ dependencies:
     - esp32s3
     - esp32s31
     - esp32p4
-    version: 1.4.1
+    version: 1.5.0
   espressif/esp_hosted:
     component_hash: 53544436deb5fcbfdbf4a8e2c643cdbe31126556781784278c016d674df99cd2
     dependencies:
@@ -104,21 +104,21 @@ dependencies:
       require: private
       version: '>=5.4'
     source:
-      registry_url: https://components.espressif.com
+      registry_url: https://components.espressif.com/
       type: service
     targets:
     - esp32p4
     version: 2.4.0
   espressif/esp_sccb_intf:
-    component_hash: eb6a7d5c992f09583c163b2e3f5e95a0fdc87a2d9f8e026f3e59153935553889
+    component_hash: fcf118cd29a1caaf3b09bacd99975bc035c996b470474dfb950202c16e06d7b5
     dependencies:
     - name: idf
       require: private
       version: '>=5.3'
     source:
-      registry_url: https://components.espressif.com
+      registry_url: https://components.espressif.com/
       type: service
-    version: 0.0.9
+    version: 1.0.0
   espressif/esp_serial_slave_link:
     component_hash: ac1776806de0a6e371c84e87898bb983e19ce62aa7f1e2e5c4a3b0234a575d2c
     dependencies:
@@ -126,7 +126,7 @@ dependencies:
       require: private
       version: '>=5.0'
     source:
-      registry_url: https://components.espressif.com
+      registry_url: https://components.espressif.com/
       type: service
     version: 1.1.2
   espressif/esp_video:
@@ -209,7 +209,7 @@ dependencies:
       - if: target not in ["linux"]
       version: ^1.0.0
     source:
-      registry_url: https://components.espressif.com
+      registry_url: https://components.espressif.com/
       type: service
     targets:
     - esp32s2
@@ -224,14 +224,20 @@ dependencies:
       type: idf
     version: 5.5.5
 direct_dependencies:
+- espressif/cmake_utilities
 - espressif/coremark
+- espressif/eppp_link
 - espressif/esp-dsp
 - espressif/esp_cam_sensor
 - espressif/esp_h264
 - espressif/esp_hosted
+- espressif/esp_ipa
+- espressif/esp_sccb_intf
+- espressif/esp_serial_slave_link
 - espressif/esp_video
 - espressif/esp_wifi_remote
+- espressif/usb_host_uvc
 - idf
-manifest_hash: c358ebfac5faec5a8e7c676419b358913bf5bfefa91f33aa7cacf7648a23c2b6
+manifest_hash: b1bc53e6c813791c3ddd49be7e33454cda086db45e841d7c6312b1c651bd2bda
 target: esp32p4
 version: 2.0.0
