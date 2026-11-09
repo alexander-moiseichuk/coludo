@@ -432,7 +432,7 @@ unplug and a replug, sees both in the current, identifies again).
 
 **Backup and restore** (a XIAO swap): `tools/proper_backup.py backup [--raw]` reads `settings`, `cable` and the field
 log (`log read`) into `settings.json` and `field_log.txt`, with `--raw` also the nvs and log partitions' images
-(esptool; it resets proper), under `~/src/dooing/claude/coludo/backups/proper/<time>/`, outside git;
+(esptool; it resets proper), under `~/src/dooing/device_backups/coludo/proper/<time>/`, outside git;
 `tools/proper_backup.py restore <dir>` writes the four kept values and the colours back through `settings set` and
 `cable colour` and reads them back (exit 1 on any difference). The INA226 and its shunt stay on the perfboard, so its
 zero and current trim carry over; the divider trims include the C6's ADC: after a swap, a meter check with `power trim`.
