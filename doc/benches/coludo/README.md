@@ -136,6 +136,21 @@ cross-check applies the same rule to each board's newest run; this one is suite 
   estimated, a hardware FPU, two cores, bare metal) all clear the floor; a new board is measured with the bench, and the
   generated table gives its verdict and its spare.
 
+**What the money buys**, at WaveShare's prices as the operator saw them on 2026-11-08:
+
+| board | price | PSRAM / flash | SD slot | camera, display | spare over 200 Hz |
+|---|---:|---|---|---|---:|
+| ESP32-C5-WIFI6-KIT, N32R8 (the top C5 kit) | $10.99; $12.99 with an external antenna | 8 / 32 MB | no | no | 4.1x |
+| ESP32-P4-WIFI6, the fleet's: a C6 radio | $13.31 | 32 / 32 MB | yes | MIPI-CSI, MIPI-DSI | 33-34x |
+| a P4 board with a C5 radio | $15.99 | 32 / 32 MB | yes | MIPI-CSI, MIPI-DSI | 33-34x |
+
+- **The fleet's P4 costs $2.32 more** than the top C5 kit, $0.32 more than its external-antenna version, and for
+  that it brings 8x the spare, the FPU, a second core, four times the PSRAM at five times its read rate (126-134
+  against 25 MB/s), the SD slot and the camera. The C5 radio on a P4 adds only the 5 GHz band, which reaches under
+  half as far as 2.4 GHz at the same power and antennas: no gain for a glider hundreds of metres out.
+- The C5's spare was measured on the XIAO, the same chip at the same clock; its step is bound by code fetch, so the
+  kit's flash part may move it a little. The kit is the pick where mass, size or power decide, not price.
+
 ## Cross-check
 
 The scores below compare each board with the WaveShare v1.3 P4 (the taster): 100 means the same, more is faster. A
