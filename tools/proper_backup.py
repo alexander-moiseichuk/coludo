@@ -19,7 +19,7 @@ held to its bounds on proper. The INA226 and its shunt stay on the perfboard, so
 over as they are; the divider trims fold in the C6's own ADC, so after a module swap a meter check (`power trim
 vbus_mv= cell_mv=`) is worth its minute.
 
-The backups are kept OUT of git: by default under ~/src/repos/coludo-shared/backups/proper/<time>/.
+The backups are kept OUT of git: by default under ~/src/dooing/claude/coludo/backups/proper/<time>/.
 
 The port is found by its USB product (Espressif's "USB JTAG/serial debug unit": proper, the nose logger and the
 flight recorder all show it) and the one answering `settings` as proper does; --port names one. It is opened with
@@ -45,7 +45,7 @@ _WIRES: range = range(1, 10)
 _REPLY_S: float = 3.0
 _LOG_CHUNK: int = 16384
 _PARTITIONS: tuple = (('nvs.bin', 0x9000, 0x6000), ('log.bin', 0x210000, 0x1F0000))
-_DEFAULT_ROOT: str = os.path.expanduser('~/src/repos/coludo-shared/backups/proper')
+_DEFAULT_ROOT: str = os.path.expanduser('~/src/dooing/claude/coludo/backups/proper')
 
 
 class Console:

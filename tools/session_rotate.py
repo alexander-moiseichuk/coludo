@@ -17,7 +17,7 @@ Each board named is rebooted over the hub only when all of these hold: it is onl
 session (its boot) is older than --hours, and no test tool runs on this host (the HITL harness, the soak, a flash, a
 card clean). Hourly from cron:
 
-  0 * * * * python3 <repo>/tools/session_rotate.py taster >> ~/src/repos/coludo-shared/session_rotate.log 2>&1
+  0 * * * * python3 <repo>/tools/session_rotate.py taster >> ~/src/dooing/claude/coludo/session_rotate.log 2>&1
 
 Before a test, `--hours 0` rotates at once (the same checks).
 """
