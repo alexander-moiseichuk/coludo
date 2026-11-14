@@ -35,9 +35,11 @@ pub fn meta(report: &mut Report) {
     report.meta("cores", &info.cores.to_string());
     report.meta("chip_features", &format!("0x{:08x}", info.features));
     report.meta("cpu_mhz_configured", &sys::CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ.to_string());
+    // the base MAC, six bytes on every chip: esp_efuse_mac_get_default writes an EUI-64 (eight bytes) on a chip with
+    // IEEE 802.15.4 (the C5, the C6, the S31), so the C5's and C6's runs before 2026-11-14 report its first six as `mac`
     let mut mac = [0u8; 6];
-    // SAFETY: writes six bytes into `mac`.
-    if unsafe { sys::esp_efuse_mac_get_default(mac.as_mut_ptr()) } == sys::ESP_OK {
+    // SAFETY: ESP_MAC_BASE writes six bytes into `mac`.
+    if unsafe { sys::esp_read_mac(mac.as_mut_ptr(), sys::esp_mac_type_t_ESP_MAC_BASE) } == sys::ESP_OK {
         let text: Vec<String> = mac.iter().map(|byte| format!("{byte:02x}")).collect();
         report.meta("mac", &text.join(":"));
     }
