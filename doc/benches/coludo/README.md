@@ -35,7 +35,6 @@ Latencies come as p50 / p99 / p99.9 / max / mean (µs); costs are the best of fi
 |---|---|---|
 | ESP32-P4, ESP32-C5, ESP32-C6 (ESP-IDF) | `src/avionics/bench/build.sh <variant>` (incremental, on panda), `bench/possu.sh <variant>` (a variant's first build, on possu, into `target/possu-bench-<variant>`) | `PORT=<by-id> bench/flash.sh <variant> <elf>` (a board on another partition table is refused with that table shown: `OVERWRITE=yes` once you have looked), then `tools/coludo_bench.py collect <port> doc/benches/coludo/<chip>_<vendor> --board <name>` |
 | RP2350 (no_std) | `cd src/avionics/bench_rp2350 && CARGO_TARGET_DIR=../target/bench-rp2350 cargo build --release`; the tuned build, `rp2350b-dcp`: `CARGO_TARGET_DIR=../target/bench-rp2350-dcp cargo build --release --features dcp-fast-f64` | `bench_rp2350/flash.sh [<elf>]` (the first build's ELF unless given; UF2 onto the BOOTSEL drive; hold BOOT at the first plug-in), then `collect` as above. The flash cases erase their scratch (2 MB in) only when it reads blank or holds the bench's own pattern: `COLUDO_BENCH_FLASH_OVERWRITE=1` builds one that erases whatever is there |
-| host (Linux) | `cargo run --release -p coludo_bench > <host>.log` | `tools/coludo_bench.py parse <host>.log doc/benches/coludo/host_<name> --board <name>` |
 
 The variants live in `src/avionics/bench/variants/`: `p4-v1` (WaveShare v1.3, the flight configuration, the flight
 partition table: nvs, cfg and the ring stay as they are, `ota_1` is the scratch region), `p4-v3` and `p4-v3-zb` (silicon
@@ -162,17 +161,17 @@ only its groups. Regenerate with `tools/coludo_bench.py compare`.
 <!-- coludo_bench: generated, tools/coludo_bench.py -->
 Each board's newest run of suite 3, scored against **esp32p4v1.3_WaveShare** (= 100; more is faster). Regenerate with `tools/coludo_bench.py compare`.
 
-| score | `esp32c5_Seeed_XIAO` | `esp32c6_MuseLab_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `host_i7-1185G7_panda` | `rp2350b_SpotPear` | `rp2350b_WeAct` |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| cpu | 35 (18) | 22 (18) | 22 (18) | 100 (18) | 112 (18) | 5759 (18) | 57 (18) | 57 (18) |
-| memory | 67 (5) | 52 (6) | 52 (6) | 100 (6) | 111 (6) | -- | 61 (6) | 61 (6) |
-| psram | 17 (11) | -- | -- | 100 (14) | 107 (14) | -- | 18 (11) | 18 (11) |
-| codec | 70 (9) | 47 (9) | 46 (9) | 100 (9) | 122 (9) | 5221 (9) | 56 (9) | 51 (9) |
-| flight | 22 (32) | 15 (32) | 15 (32) | 100 (32) | 114 (32) | 8028 (32) | -- | -- |
-| storage | 107 (13) | 115 (13) | 165 (13) | 100 (13) | 108 (13) | -- | 203 (11) | 208 (11) |
-| timing | 44 (29) | 30 (29) | 29 (29) | 100 (31) | 127 (31) | -- | 71 (2) | 71 (2) |
-| **portable** (cpu, memory, codec) | **55** (3) | **38** (3) | **38** (3) | **100** (3) | **115** (3) | **5483** (2) | **58** (3) | **56** (3) |
-| overall (every group it has) | 43 (7) | 37 (6) | 40 (6) | 100 (7) | 114 (7) | 6226 (3) | 61 (6) | 60 (6) |
+| score | `esp32c5_Seeed_XIAO` | `esp32c6_MuseLab_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `rp2350b_SpotPear` | `rp2350b_WeAct` |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| cpu | 35 (18) | 22 (18) | 22 (18) | 100 (18) | 112 (18) | 57 (18) | 57 (18) |
+| memory | 67 (5) | 52 (6) | 52 (6) | 100 (6) | 111 (6) | 61 (6) | 61 (6) |
+| psram | 17 (11) | -- | -- | 100 (14) | 107 (14) | 18 (11) | 18 (11) |
+| codec | 70 (9) | 47 (9) | 46 (9) | 100 (9) | 122 (9) | 56 (9) | 51 (9) |
+| flight | 22 (32) | 15 (32) | 15 (32) | 100 (32) | 114 (32) | -- | -- |
+| storage | 107 (13) | 115 (13) | 165 (13) | 100 (13) | 108 (13) | 203 (11) | 208 (11) |
+| timing | 44 (29) | 30 (29) | 29 (29) | 100 (31) | 127 (31) | 71 (2) | 71 (2) |
+| **portable** (cpu, memory, codec) | **55** (3) | **38** (3) | **38** (3) | **100** (3) | **115** (3) | **58** (3) | **56** (3) |
+| overall (every group it has) | 43 (7) | 37 (6) | 40 (6) | 100 (7) | 114 (7) | 61 (6) | 60 (6) |
 
 Ranking of the boards by the portable score, the same code on every board, so it ranks the hardware. Flight (std boards only), storage and timing depend on the runner and its OS (a FreeRTOS task switch against a bare-metal loop), so they are compared in their rows, not ranked: 1. `esp32p4v3.2_WaveShare` 115, 2. `esp32p4v1.3_WaveShare` 100, 3. `rp2350b_SpotPear` 58, 4. `rp2350b_WeAct` 56, 5. `esp32c5_Seeed_XIAO` 55, 6. `esp32c6_MuseLab_16MB` 38, 7. `esp32c6_WaveShare_4MB` 38
 
@@ -188,41 +187,41 @@ Ranking of the boards by the portable score, the same code on every board, so it
 | `rp2350b_SpotPear` | 150 MHz | 0.31 us | -- | -- | -- | -- | -- | not measured: no flight group |
 | `rp2350b_WeAct` | 150 MHz | 0.31 us | -- | -- | -- | -- | -- | not measured: no flight group |
 
-| metric | unit | `esp32c5_Seeed_XIAO` | `esp32c6_MuseLab_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `host_i7-1185G7_panda` | `rp2350b_SpotPear` | `rp2350b_WeAct` |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| meta `cpu_clock_measured` | MHz | 239.998 | 160.001 | 160.000 | 359.999 | 400.003 | -- | 150.000 | 149.999 |
-| meta `cores` |  | 1 | 1 | 1 | 2 | 2 | 8 | 2 | 2 |
-| cpu `i32_add_xor_shift` | MOPS | 226.664 | 150.937 | 150.934 | 339.736 | 377.769 | 43388.847 | 151.078 | 151.077 |
-| cpu `f32_mul_add` | MFLOPS | 4.897 | 3.049 | 3.052 | 330.924 | 368.378 | 18615.269 | 142.907 | 142.906 |
-| cpu `f32_add` | ns | 225.979 | 365.154 | 365.157 | 22.361 | 20.079 | 1.921 | 46.682 | 46.682 |
-| cpu `f32_div` | ns | 592.718 | 1070.616 | 1070.652 | 83.721 | 75.313 | 4.482 | 146.743 | 146.744 |
-| cpu `f32_sin_native` | ns | 3375.457 | 5122.000 | 5122.329 | 209.489 | 190.915 | 7.897 | -- | -- |
-| cpu `f32_sin_libm` | ns | 4755.117 | 7399.261 | 7399.497 | 3346.484 | 2978.075 | 9.673 | 3614.674 | 3614.701 |
-| cpu `f64_add` | ns | 347.670 | 629.544 | 629.555 | 228.837 | 205.847 | 1.921 | 213.434 | 213.435 |
-| cpu `crc32_16k` | MB/s | 21.674 | 14.421 | 14.420 | 32.543 | 39.829 | 583.339 | 19.299 | 19.261 |
-| memory `internal_read_64k` | MB/s | 763.623 | 508.022 | 508.008 | 1138.472 | 1264.855 | -- | 532.702 | 532.737 |
-| memory `internal_latency_256k` | ns | -- | 18.882 | 18.878 | 30.857 | 27.744 | -- | 13.472 | 13.473 |
-| memory `psram_read_4m` | MB/s | 25.148 | -- | -- | 126.132 | 134.030 | -- | 30.343 | 30.351 |
-| memory `psram_copy_4m` | MB/s | -- | -- | -- | 56.912 | 62.115 | -- | 4.635 | 4.635 |
-| memory `psram_latency_4m` | ns | 1259.343 | -- | -- | 457.795 | 427.036 | -- | 463.434 | 463.050 |
-| codec `row_13_cells` | ns | 22176.249 | 33059.139 | 33244.662 | 14566.463 | 13015.077 | 176.131 | 35558.082 | 35558.341 |
-| codec `cc_build_reply` | ns | 93648.518 | 125530.725 | 126802.489 | 76223.533 | 53599.866 | 309.386 | 81184.099 | 80960.729 |
-| flight `boot_config_parse` | us | 7027.901 | 9752.990 | 9838.815 | 5723.695 | 4244.076 | 25.126 | -- | -- |
-| flight `databoard_read_2_sources` | ns | 322.034 | 578.417 | 578.431 | 214.887 | 185.809 | 2.388 | -- | -- |
-| flight `pid_step` | ns | 3101.859 | 4365.118 | 4364.988 | 195.697 | 176.057 | 3.007 | -- | -- |
-| flight `attitude_step` | ns | 122857.559 | 176197.701 | 176204.738 | 9341.070 | 8389.532 | 157.445 | -- | -- |
-| flight `tick_setting_frame_mean` | us | 275.725 | 476.181 | 432.222 | 32.833 | 29.793 | 0.379 | -- | -- |
-| flight `tick_gliding_frame_mean` | us | 360.737 | 522.595 | 525.374 | 37.759 | 34.299 | 0.435 | -- | -- |
-| flight `tick_gliding_frame_p99` | us | 492.399 | 682.041 | 684.199 | 62.503 | 55.415 | 0.574 | -- | -- |
-| flight `tick_gliding_between_mean` | us | 56.931 | 60.193 | 67.454 | 11.584 | 10.076 | 0.133 | -- | -- |
-| storage `flash_erase_64k_p50` | us | 162742.000 | 209892.000 | 87817.000 | 110008.000 | 101674.000 | -- | 73999.000 | 72179.000 |
-| storage `flash_program_256_p50` | us | 700.000 | 886.000 | 390.000 | 551.000 | 543.000 | -- | 415.000 | 414.000 |
-| storage `flash_append_frame_p99` | us | 1112.000 | 1294.000 | 975.000 | 1153.000 | 1159.000 | -- | 587.000 | 585.000 |
-| storage `flash_read_64k` | MB/s | 6.588 | 6.234 | 6.285 | 11.737 | 11.978 | -- | -- | -- |
-| timing `gptimer_isr_to_task_p50` | us | 2.742 | 4.350 | 4.325 | 4.900 | 3.410 | -- | -- | -- |
-| timing `notify_round_trip_same_core_p50` | us | 8.746 | 14.194 | 14.269 | 16.672 | 10.720 | -- | -- | -- |
-| timing `notify_round_trip_cross_core_p50` | us | -- | -- | -- | 17.522 | 11.792 | -- | -- | -- |
-| timing `mutex_lock_unlock` | ns | 1492.276 | 2529.836 | 2555.427 | 4163.313 | 2244.535 | -- | -- | -- |
+| metric | unit | `esp32c5_Seeed_XIAO` | `esp32c6_MuseLab_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `rp2350b_SpotPear` | `rp2350b_WeAct` |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| meta `cpu_clock_measured` | MHz | 239.998 | 160.001 | 160.000 | 359.999 | 400.003 | 150.000 | 149.999 |
+| meta `cores` |  | 1 | 1 | 1 | 2 | 2 | 2 | 2 |
+| cpu `i32_add_xor_shift` | MOPS | 226.664 | 150.937 | 150.934 | 339.736 | 377.769 | 151.078 | 151.077 |
+| cpu `f32_mul_add` | MFLOPS | 4.897 | 3.049 | 3.052 | 330.924 | 368.378 | 142.907 | 142.906 |
+| cpu `f32_add` | ns | 225.979 | 365.154 | 365.157 | 22.361 | 20.079 | 46.682 | 46.682 |
+| cpu `f32_div` | ns | 592.718 | 1070.616 | 1070.652 | 83.721 | 75.313 | 146.743 | 146.744 |
+| cpu `f32_sin_native` | ns | 3375.457 | 5122.000 | 5122.329 | 209.489 | 190.915 | -- | -- |
+| cpu `f32_sin_libm` | ns | 4755.117 | 7399.261 | 7399.497 | 3346.484 | 2978.075 | 3614.674 | 3614.701 |
+| cpu `f64_add` | ns | 347.670 | 629.544 | 629.555 | 228.837 | 205.847 | 213.434 | 213.435 |
+| cpu `crc32_16k` | MB/s | 21.674 | 14.421 | 14.420 | 32.543 | 39.829 | 19.299 | 19.261 |
+| memory `internal_read_64k` | MB/s | 763.623 | 508.022 | 508.008 | 1138.472 | 1264.855 | 532.702 | 532.737 |
+| memory `internal_latency_256k` | ns | -- | 18.882 | 18.878 | 30.857 | 27.744 | 13.472 | 13.473 |
+| memory `psram_read_4m` | MB/s | 25.148 | -- | -- | 126.132 | 134.030 | 30.343 | 30.351 |
+| memory `psram_copy_4m` | MB/s | -- | -- | -- | 56.912 | 62.115 | 4.635 | 4.635 |
+| memory `psram_latency_4m` | ns | 1259.343 | -- | -- | 457.795 | 427.036 | 463.434 | 463.050 |
+| codec `row_13_cells` | ns | 22176.249 | 33059.139 | 33244.662 | 14566.463 | 13015.077 | 35558.082 | 35558.341 |
+| codec `cc_build_reply` | ns | 93648.518 | 125530.725 | 126802.489 | 76223.533 | 53599.866 | 81184.099 | 80960.729 |
+| flight `boot_config_parse` | us | 7027.901 | 9752.990 | 9838.815 | 5723.695 | 4244.076 | -- | -- |
+| flight `databoard_read_2_sources` | ns | 322.034 | 578.417 | 578.431 | 214.887 | 185.809 | -- | -- |
+| flight `pid_step` | ns | 3101.859 | 4365.118 | 4364.988 | 195.697 | 176.057 | -- | -- |
+| flight `attitude_step` | ns | 122857.559 | 176197.701 | 176204.738 | 9341.070 | 8389.532 | -- | -- |
+| flight `tick_setting_frame_mean` | us | 275.725 | 476.181 | 432.222 | 32.833 | 29.793 | -- | -- |
+| flight `tick_gliding_frame_mean` | us | 360.737 | 522.595 | 525.374 | 37.759 | 34.299 | -- | -- |
+| flight `tick_gliding_frame_p99` | us | 492.399 | 682.041 | 684.199 | 62.503 | 55.415 | -- | -- |
+| flight `tick_gliding_between_mean` | us | 56.931 | 60.193 | 67.454 | 11.584 | 10.076 | -- | -- |
+| storage `flash_erase_64k_p50` | us | 162742.000 | 209892.000 | 87817.000 | 110008.000 | 101674.000 | 73999.000 | 72179.000 |
+| storage `flash_program_256_p50` | us | 700.000 | 886.000 | 390.000 | 551.000 | 543.000 | 415.000 | 414.000 |
+| storage `flash_append_frame_p99` | us | 1112.000 | 1294.000 | 975.000 | 1153.000 | 1159.000 | 587.000 | 585.000 |
+| storage `flash_read_64k` | MB/s | 6.588 | 6.234 | 6.285 | 11.737 | 11.978 | -- | -- |
+| timing `gptimer_isr_to_task_p50` | us | 2.742 | 4.350 | 4.325 | 4.900 | 3.410 | -- | -- |
+| timing `notify_round_trip_same_core_p50` | us | 8.746 | 14.194 | 14.269 | 16.672 | 10.720 | -- | -- |
+| timing `notify_round_trip_cross_core_p50` | us | -- | -- | -- | 17.522 | 11.792 | -- | -- |
+| timing `mutex_lock_unlock` | ns | 1492.276 | 2529.836 | 2555.427 | 4163.313 | 2244.535 | -- | -- |
 
 RISC-V instruction sets against `esp32p4v1.3_WaveShare`: the probe runs one instruction of each extension, and one that traps is not there. **+** runs what the baseline traps, **-** traps what it runs.
 
@@ -244,42 +243,42 @@ RISC-V instruction sets against `esp32p4v1.3_WaveShare`: the probe runs one inst
 | `misa` letters | acfimux | acimnu | acimnux | acimnux | abcfimnux |
 | `marchid`, `mimpid` | 0x80000003, 0x00000001 | 0x80000003, 0x00000001 | 0x80000002, 0x00000002 | 0x80000002, 0x00000002 | 0x80000003, 0x00000001 |
 
-| probe | `esp32c5_Seeed_XIAO` | `esp32c6_MuseLab_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `host_i7-1185G7_panda` | `rp2350b_SpotPear` | `rp2350b_WeAct` |
-|---|---|---|---|---|---|---|---|---|
-| `misa` | 0x40103105 | 0x40903105 | 0x40903105 | 0x40901125 | 0x40903127 | -- | -- | -- |
-| `mvendorid` | 0x00000612 | 0x00000612 | 0x00000612 | 0x00000612 | 0x00000612 | -- | -- | -- |
-| `marchid` | 0x80000003 | 0x80000002 | 0x80000002 | 0x80000003 | 0x80000003 | -- | -- | -- |
-| `mimpid` | 0x00000001 | 0x00000002 | 0x00000002 | 0x00000001 | 0x00000001 | -- | -- | -- |
-| `rv_m_mul` | pass | pass | pass | pass | pass | -- | -- | -- |
-| `rv_a_amoadd_w` | pass | pass | pass | pass | pass | -- | -- | -- |
-| `rv_f_fadd_s` | fail | fail | fail | pass | pass | -- | -- | -- |
-| `rv_d_fadd_d` | fail | fail | fail | fail | fail | -- | -- | -- |
-| `rv_zba_sh1add` | fail | fail | fail | fail | pass | -- | -- | -- |
-| `rv_zbb_cpop` | fail | fail | fail | fail | pass | -- | -- | -- |
-| `rv_zbs_bset` | fail | fail | fail | fail | pass | -- | -- | -- |
-| `rv_zbc_clmul` | fail | fail | fail | fail | pass | -- | -- | -- |
-| `rv_zbkb_pack` | fail | fail | fail | fail | fail | -- | -- | -- |
-| `rv_zicond_czero_eqz` | fail | fail | fail | fail | fail | -- | -- | -- |
-| `rv_zcb_c_zext_b` | pass | fail | fail | pass | pass | -- | -- | -- |
-| `rv_zcmp_push_pop` | pass | fail | fail | pass | pass | -- | -- | -- |
-| `internal_ram` | 358 | 461 | 463 | 612 | 611 | -- | 520 | 520 |
-| `dma_ram` | 342 | 445 | 447 | 572 | 571 | -- | -- | -- |
-| `psram` | pass | fail | fail | pass | pass | -- | pass | pass |
-| `flash_id` | 0x852017 | 0x684018 | 0x464016 | 0xc84019 | 0xc84019 | -- | 0x204018 | 0x204018 |
-| `flash` | pass | pass | pass | pass | pass | -- | pass | pass |
-| `temperature_sensor` | pass | pass | pass | pass | pass | -- | pass | pass |
-| `cycle_counter` | pass | pass | pass | pass | pass | -- | pass | pass |
-| `flash_4byte_address` | -- | -- | -- | pass | pass | -- | -- | -- |
-| `chip_id` | -- | -- | -- | -- | -- | -- | 0x30004927 | 0x30004927 |
-| `package` | -- | -- | -- | -- | -- | -- | QFN80 | QFN80 |
-| `cpuid` | -- | -- | -- | -- | -- | -- | 0x411fd210 | 0x411fd210 |
-| `cores` | -- | -- | -- | -- | -- | -- | 2 | 2 |
-| `arm_dsp_simd` | -- | -- | -- | -- | -- | -- | pass | pass |
-| `fpu_single` | -- | -- | -- | -- | -- | -- | pass | pass |
-| `fpu_double` | -- | -- | -- | -- | -- | -- | fail | fail |
-| `fpu_divide` | -- | -- | -- | -- | -- | -- | pass | pass |
-| `fpu_sqrt` | -- | -- | -- | -- | -- | -- | pass | pass |
-| `fpu_fma` | -- | -- | -- | -- | -- | -- | pass | pass |
-| `dcp_f64_in_code` | -- | -- | -- | -- | -- | -- | pass | pass |
-| `flash_xip_read` | -- | -- | -- | -- | -- | -- | ebh | ebh |
+| probe | `esp32c5_Seeed_XIAO` | `esp32c6_MuseLab_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `rp2350b_SpotPear` | `rp2350b_WeAct` |
+|---|---|---|---|---|---|---|---|
+| `misa` | 0x40103105 | 0x40903105 | 0x40903105 | 0x40901125 | 0x40903127 | -- | -- |
+| `mvendorid` | 0x00000612 | 0x00000612 | 0x00000612 | 0x00000612 | 0x00000612 | -- | -- |
+| `marchid` | 0x80000003 | 0x80000002 | 0x80000002 | 0x80000003 | 0x80000003 | -- | -- |
+| `mimpid` | 0x00000001 | 0x00000002 | 0x00000002 | 0x00000001 | 0x00000001 | -- | -- |
+| `rv_m_mul` | pass | pass | pass | pass | pass | -- | -- |
+| `rv_a_amoadd_w` | pass | pass | pass | pass | pass | -- | -- |
+| `rv_f_fadd_s` | fail | fail | fail | pass | pass | -- | -- |
+| `rv_d_fadd_d` | fail | fail | fail | fail | fail | -- | -- |
+| `rv_zba_sh1add` | fail | fail | fail | fail | pass | -- | -- |
+| `rv_zbb_cpop` | fail | fail | fail | fail | pass | -- | -- |
+| `rv_zbs_bset` | fail | fail | fail | fail | pass | -- | -- |
+| `rv_zbc_clmul` | fail | fail | fail | fail | pass | -- | -- |
+| `rv_zbkb_pack` | fail | fail | fail | fail | fail | -- | -- |
+| `rv_zicond_czero_eqz` | fail | fail | fail | fail | fail | -- | -- |
+| `rv_zcb_c_zext_b` | pass | fail | fail | pass | pass | -- | -- |
+| `rv_zcmp_push_pop` | pass | fail | fail | pass | pass | -- | -- |
+| `internal_ram` | 358 | 461 | 463 | 612 | 611 | 520 | 520 |
+| `dma_ram` | 342 | 445 | 447 | 572 | 571 | -- | -- |
+| `psram` | pass | fail | fail | pass | pass | pass | pass |
+| `flash_id` | 0x852017 | 0x684018 | 0x464016 | 0xc84019 | 0xc84019 | 0x204018 | 0x204018 |
+| `flash` | pass | pass | pass | pass | pass | pass | pass |
+| `temperature_sensor` | pass | pass | pass | pass | pass | pass | pass |
+| `cycle_counter` | pass | pass | pass | pass | pass | pass | pass |
+| `flash_4byte_address` | -- | -- | -- | pass | pass | -- | -- |
+| `chip_id` | -- | -- | -- | -- | -- | 0x30004927 | 0x30004927 |
+| `package` | -- | -- | -- | -- | -- | QFN80 | QFN80 |
+| `cpuid` | -- | -- | -- | -- | -- | 0x411fd210 | 0x411fd210 |
+| `cores` | -- | -- | -- | -- | -- | 2 | 2 |
+| `arm_dsp_simd` | -- | -- | -- | -- | -- | pass | pass |
+| `fpu_single` | -- | -- | -- | -- | -- | pass | pass |
+| `fpu_double` | -- | -- | -- | -- | -- | fail | fail |
+| `fpu_divide` | -- | -- | -- | -- | -- | pass | pass |
+| `fpu_sqrt` | -- | -- | -- | -- | -- | pass | pass |
+| `fpu_fma` | -- | -- | -- | -- | -- | pass | pass |
+| `dcp_f64_in_code` | -- | -- | -- | -- | -- | pass | pass |
+| `flash_xip_read` | -- | -- | -- | -- | -- | ebh | ebh |
 <!-- coludo_bench: end of the generated part -->

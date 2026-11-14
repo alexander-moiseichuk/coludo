@@ -2611,3 +2611,56 @@ def test_coludo_bench_files_a_checked_run_and_scores_by_direction():
 
 
 test_coludo_bench_files_a_checked_run_and_scores_by_direction()
+
+
+def test_coludo_bench_keeps_a_host_run_out_of_the_repository():
+    """tools/coludo_bench: a host's run (platform host-<arch>) is a build machine's log -- filed outside the repository,
+    refused inside it (through a link too) before a file or folder is made, and `parse` says so with exit code 1."""
+    import binascii  # noqa: PLC0415
+    import subprocess  # noqa: PLC0415
+
+    lines = ['coludo_bench;meta;platform;host-x86_64;', 'coludo_bench;meta;commit;aaaa;',
+             'coludo_bench;cpu;f32_add;2.000;ns']
+    text = ''.join(line + '\n' for line in lines)
+    console = [f'coludo_bench;begin;{len(lines)}', *lines,
+               f'coludo_bench;end;{len(lines)};{binascii.crc32(text.encode()):08x}']
+    when = coludo_bench.datetime.datetime(2026, 11, 14, 1, 39)
+    host_folder = os.path.join(coludo_bench.ROOT, 'host_possu')
+    # inside() resolves links and compares whole path components
+    assert coludo_bench.inside(host_folder, coludo_bench.REPOSITORY)
+    assert coludo_bench.inside(coludo_bench.REPOSITORY, coludo_bench.REPOSITORY)
+    # NEGATIVE: a sibling whose name only starts like the repository's is outside it
+    assert not coludo_bench.inside(coludo_bench.REPOSITORY + '_other', coludo_bench.REPOSITORY)
+    with tempfile.TemporaryDirectory() as root:
+        assert not coludo_bench.inside(root, coludo_bench.REPOSITORY)
+        path = coludo_bench.file_run(console, os.path.join(root, 'hosts'), 'possu', when)
+        assert path.endswith('2026-11-14T013900_aaaa_host-x86_64.csv'), path
+        # NEGATIVE: inside the repository it is refused wherever it points -- a new host folder, a board's folder, the
+        # top, and a link from outside into the bench's folder -- and nothing is made there
+        into = os.path.join(root, 'into')
+        os.symlink(coludo_bench.ROOT, into)
+        refused = (host_folder, os.path.join(coludo_bench.ROOT, 'esp32p4v1.3_WaveShare'), coludo_bench.REPOSITORY,
+                   os.path.join(into, 'host_possu'))
+        for folder in refused:
+            before = sorted(os.listdir(folder)) if os.path.isdir(folder) else None
+            try:
+                coludo_bench.file_run(console, folder, 'possu', when)
+            except ValueError as error:
+                assert "build machine's log" in str(error), error
+            else:
+                raise AssertionError(f'a host run was filed in {folder}')
+            assert (sorted(os.listdir(folder)) if os.path.isdir(folder) else None) == before, folder
+        assert not os.path.exists(host_folder)
+        # NEGATIVE: the command line refuses it too, with exit code 1 and the reason on stderr
+        log = os.path.join(root, 'possu.log')
+        with open(log, 'w') as handle:
+            handle.writelines(line + '\n' for line in console)
+        tool = os.path.join(coludo_bench.REPOSITORY, 'tools', 'coludo_bench.py')
+        result = subprocess.run([sys.executable, tool, 'parse', log, host_folder, '--board', 'possu'],
+                                capture_output=True, text=True, check=False)
+        assert result.returncode == 1 and "not filed: a host-x86_64 run is a build machine's log" in result.stderr, \
+            result
+        assert not os.path.exists(host_folder)
+
+
+test_coludo_bench_keeps_a_host_run_out_of_the_repository()

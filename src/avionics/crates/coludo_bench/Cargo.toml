@@ -34,7 +34,7 @@ sequencer = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 sim_link = { workspace = true, optional = true }
 
-# the host's own run: `cargo run --release -p coludo_bench` (a reference row in the cross-check)
+# the host's own run: `cargo run --release -p coludo_bench` (a build machine's log, kept out of the repository)
 [[bin]]
 name = "coludo_bench"
 path = "src/bin/host.rs"

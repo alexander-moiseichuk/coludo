@@ -1,8 +1,10 @@
 //! Coludo project, copyright under MIT license, Alexander Moiseichuk
 //!
-//! coludo_bench on a host (Linux, any architecture): the portable suite and the flight code, a reference row for the
-//! cross-check (doc/benches/coludo). `cargo run --release -p coludo_bench > <host>.log`, then
-//! `tools/coludo_bench.py parse <host>.log`. A host has no flash or pacing cases: its runner is std alone.
+//! coludo_bench on a host (Linux, any architecture): the portable suite and the flight code on a build machine, for
+//! the sessions' own comparison of the hosts. Its log is a build machine's and stays out of the repository:
+//! `cargo run --release -p coludo_bench > <log>`, then `tools/coludo_bench.py parse <log> <folder> --board <host>`
+//! with the folder in ~/src/dooing/claude/<project>/data/ (parse refuses a folder inside the repository). A host has
+//! no flash or pacing cases: its runner is std alone.
 
 use std::time::Instant;
 

@@ -17,3 +17,8 @@ models/PCBs/*.net
 doc/benches/gnss-20261004/raw/
 # a bench's provenance key (tools/gnss_bench_report.py --provenance): a secret, ignored wherever it lies
 .pepper
+# build machines' own runs (coludo_bench's host suite: platform host-<arch>) are internal, in the Claude sessions'
+# shared folder (~/src/dooing/claude/<project>/data/); tools/coludo_bench.py refuses to file one in the repository
+/doc/benches/coludo/host_*/
+/doc/benches/**/*_host-*.csv
+/doc/benches/**/*_host-*.log

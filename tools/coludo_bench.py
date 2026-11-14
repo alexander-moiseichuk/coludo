@@ -5,7 +5,7 @@ Coludo project, copyright under MIT license, Alexander Moiseichuk
 coludo_bench's host side (doc/benches/coludo): take a board's run, file it, and write the reports.
 
   tools/coludo_bench.py collect <port> <board dir> --board taster   # read the console until the closing dump
-  tools/coludo_bench.py parse <console log> <board dir> --board panda  # the same, from a saved log (a host's run)
+  tools/coludo_bench.py parse <console log> <board dir> --board taster  # the same, from a saved console log
   tools/coludo_bench.py report <board dir>                          # <board dir>/README.md: that board's latest run
   tools/coludo_bench.py compare                                     # doc/benches/coludo/README.md: the cross-check
 
@@ -14,7 +14,8 @@ A run prints `coludo_bench;<group>;<name>;<value>;<unit>` lines, then dumps ever
 newline), and repeats the dump every 30 s: `collect` waits for one that checks, so it may attach late. A board's
 folder (`<chip>_<vendor>`, e.g. rp2350b_WeAct) keeps every run as `<date>T<hhmmss>_<commit>_<variant>.csv`
 (`group;name;value;unit`) and `.log` (the console as read, boot logs and trapped probes included): the history a later
-change is compared to.
+change is compared to. A host's own run (platform host-<arch>, `cargo run --release -p coludo_bench`) is a build
+machine's log: it stays out of the repository, and filing one inside it is refused.
 
 The cross-check scores each board against the reference board (the first in REFERENCE that has a run): per group, the
 geometric mean of value/reference (MB/s, MOPS, MFLOPS, MHz: more is better) or reference/value (ns, us: less is
@@ -33,7 +34,8 @@ import sys
 import time
 
 TAG = 'coludo_bench'
-ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'doc', 'benches', 'coludo')
+REPOSITORY: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.join(REPOSITORY, 'doc', 'benches', 'coludo')
 # the reference row of the cross-check: the board the fleet flies today
 REFERENCE = ('esp32p4v1.3_WaveShare',)
 # units by direction; anything else is a fact or a count, never scored
@@ -140,16 +142,29 @@ def fact(rows: list[tuple[str, str, str, str]], group: str, name: str) -> str:
     return next((value for row_group, row_name, value, _ in rows if (row_group, row_name) == (group, name)), '')
 
 
+def inside(path: str, folder: str) -> bool:
+    """Whether `path` is `folder` or lies below it, links resolved (a path not made yet resolves as far as it
+    exists)."""
+    path, folder = os.path.realpath(path), os.path.realpath(folder)
+    return os.path.commonpath([path, folder]) == folder
+
+
 def file_run(lines: list[str], folder: str, board: str, when: datetime.datetime) -> str:
     """Write a run's console `lines` and its dump into `folder` as <date>T<hhmmss>_<commit>_<variant>.log/.csv (`when`
     it ran, so the names sort in time order, and two variants run in one minute keep their own files); the CSV's
-    path. The board's own name goes in as a meta row, first."""
+    path. The board's own name goes in as a meta row, first. A host's run (platform host-<arch>) is a build machine's
+    log: a `folder` inside the repository raises ValueError before anything is written."""
     dump = dump_of(lines)
     if dump is None:
         raise ValueError('no complete dump (begin, lines, end with a matching count and CRC)')
     rows = rows_of(dump)
     commit = fact(rows, 'meta', 'commit') or 'unknown'
     platform = fact(rows, 'meta', 'platform') or 'unknown'
+    if platform.startswith('host-') and inside(folder, REPOSITORY):
+        raise ValueError(
+            f"a {platform} run is a build machine's log and stays out of the repository: file it in the "
+            "Claude sessions' shared folder, ~/src/dooing/claude/<project>/data/<topic>-<date>/"
+        )
     stem = f'{when:%Y-%m-%dT%H%M%S}_{commit}_{platform}'
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, stem + '.log'), 'w') as log:
@@ -594,7 +609,11 @@ def main() -> int:
             with open(arguments.log, errors='replace') as handle:
                 lines = [line.rstrip('\r\n') for line in handle]
             when = datetime.datetime.fromtimestamp(os.path.getmtime(arguments.log))
-        print(file_run(lines, arguments.folder, arguments.board, when))
+        try:
+            print(file_run(lines, arguments.folder, arguments.board, when))
+        except ValueError as error:
+            print(f'not filed: {error}', file=sys.stderr)
+            return 1
         print(report(arguments.folder))
     elif arguments.command == 'report':
         print(report(arguments.folder))
