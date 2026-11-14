@@ -3322,6 +3322,124 @@ What each slot holds, shared by the writer, the eraser and the saver through ato
 - `fn next_block(&self, from: u32) -> Option<(u32, u32)>` — The block of this layout, closed or the writer's open one, with the lowest sequence at or after `from`, as (slot, block sequence); None when there is none. One walk over every slot, as [`BlockTable::figures`].
 - `fn saver_start(&self, hint: Option<Position>) -> Position` — Where the saver starts (spec "Bring-up", step 4): at its `hint` from the `cfg` NVS when the hint names a block of this layout still in flash, else at the oldest such block, so nothing in flash is left out. With none at all it is the ring's start, before any block this boot will open.
 
+# `gcl` — `src/avionics/crates/gcl`
+
+_Uses: `cc_protocol`. External: serde_json._
+
+## `gcl`
+
+_Tested by its own `mod tests`._
+
+The Glider Command Language: the operator's console commands, and the registry the board's components add
+theirs to when they activate. After the moisture project's bench consoles, written exactly as the CC protocol
+writes a line (doc/specs/cc-protocol.md): positional words, then `name=value` named parameters.
+
+```text
+command [sub] [word ...] name=value name=value
+video start bars fps=25 kbps=8000
+pace seconds=10 source=gptimer
+panic confirm
+```
+
+**Components own their commands.** A component registers its commands when it activates (the SD card when it
+mounts: `sdtest`; the camera when the config declares one and the card mounts: `video ...`; the diagnostics at
+boot: `load`, `pace`; a driver when its part answers) and withdraws them when it goes. Linking or removing a
+component therefore needs no edit anywhere else and no feature switch: `help` lists exactly what this board runs
+right now.
+
+**One declaration per command:** its words, what it does, its named parameters (kind, range, default, help) and
+its bare words. The parser, the validation and `help` all read it, so a command cannot accept what its help
+does not list, and a typo is answered with the names it does take instead of being ignored.
+
+**Values** follow the CC encoding: a value with a space or `=` travels as `name=base64:<data>`, which
+tools/avionics_console.py does for you, and the CC parser decodes it before a command sees it. Replies are CC lines (`ok ...` /
+`err <code> ...`), so the contract runner and the hub parse them unchanged; the console tool renders them.
+
+**A command that takes the board away needs the word `confirm`** (moisture's `clear confirm`): a stray paste must
+not panic the flight computer.
+
+**One point of injection.** The CC executor (commands/mod.rs) is the only dispatcher: the console and the hub
+both hand it their lines, tagged with their [`Origin`]. It answers a CC command from its own table and hands
+anything else here, so a GCL command is reachable from the hub as from the console -- under the same gates. Each
+command declares its [`Gate`] (a change runs only in SETTING, as the CC commands that change the board do) and
+its [`Reach`] (a command whose arguments must never cross the network -- `wifi` carries a password, and the hub
+logs every line -- is console only).
+
+The registry is behind a lock: the console reads it a line at a time, components write it at activation --
+neither is a hot path, and nothing in the flight loop ever touches it.
+
+**Shared** by the flight firmware and proper, the part prober (doc/specs/proper.md "Command line: GCL"): the
+firmware passes its stage's refusals to [`handle`]; proper has no stages and passes none. Host-tested here.
+
+### `pub enum Kind`
+
+What a named parameter accepts.
+
+### `pub struct Parameter`
+
+One named parameter of a command: `name=value`.
+
+### `pub struct Word`
+
+One bare word a command takes (`bars`, `confirm`).
+
+### `pub enum Gate`
+
+Where a command may run (the CC commands' rule, doc/specs/avionics-port.md §6).
+
+### `pub enum Reach`
+
+Who may send a command.
+
+### `pub enum Origin`
+
+Where a line came from.
+
+### `pub type Run = Box<dyn Fn(&Arguments) -> String + Send + Sync>`
+
+What a command does with its validated arguments; it answers one CC line.
+
+### `pub struct Command`
+
+One command, as a component registers it.
+
+### `pub struct Arguments`
+
+A command's arguments, validated against its declaration and completed with the defaults.
+
+- `fn integer(&self, name: &str) -> i64` — An Integer parameter's value. Only declared names reach here and those were validated, so a miss is a declaration bug: it reads as 0 rather than taking the console down.
+- `fn text(&self, name: &str) -> &str` — A Text or Choice parameter's value ('' for an undeclared name).
+- `fn hex(&self, name: &str) -> Vec<u8>` — A Hex parameter's bytes (none for an undeclared name; a declared one was validated).
+- `fn word(&self, name: &str) -> bool` — Whether the bare word was given.
+
+### `pub fn register(commands: Vec<Command>)`
+
+Add a component's commands; a command whose words are already taken replaces the old one (a component that
+re-activates re-registers).
+
+### `pub fn withdraw(owner: &str)`
+
+Remove every command a component registered (it deactivated, or its part went away).
+
+### `pub fn set_cc_names(names: Vec<&'static str>)`
+
+Tell `help` which CC commands exist (the CC table is the binary's; plain names keep the dependency one-way).
+
+### `pub fn handle(line: &str, origin: Origin, refusal: Option<&str>, diagnostic_refusal: Option<&str>) -> Option<String>`
+
+Answer one line if it names a GCL command (or `help`); None when it names none, so the caller answers
+`err badcmd`.
+
+* `origin` - who sent it: a [`Reach::Console`] command refuses the hub.
+* `refusal` - why a change must not run now (the stage is not SETTING), or None in SETTING: a [`Gate::Setting`]
+  command answers `err unsafe <refusal>`, the CC commands' own answer.
+* `diagnostic_refusal` - why a bus diagnostic must not run now (not SETTING, or armed), or None: a
+  [`Gate::Disarmed`] command answers `err unsafe <diagnostic_refusal>`.
+
+### Constants
+
+- `const CONFIRM: Word = Word { name: "confirm", about: "required: this command takes the board away", }` — The word that arms a command which takes the board away.
+
 # `golden` — `src/avionics/crates/golden`
 
 _Uses: `cc_protocol`. External: serde_json._
@@ -3711,6 +3829,125 @@ Whether sequence number `seq` is newer than `last` across the wrap: `(seq - last
 - `const MAGIC: [u8; 4] = *b"CSL1"` — Every frame's first four bytes.
 - `const VERSION: u8 = 1` — The frame layout's version.
 
+# `buses` — `src/avionics/buses`
+
+_Uses: `layout`. External: anyhow, embedded-hal, esp-idf-svc, log._
+
+## `buses`
+
+The bus layer the flight firmware and proper share (doc/specs/proper.md "Software"), so a part meets the same rules
+on the bench as in flight: the I2C ports on IDF's `i2c_master` driver with plan B's wedge rule and the drivers'
+error mapping, and SPI2 on `spi_master` with plan B's first-use discard. ESP-IDF only: a workspace member outside
+`default-members`, built as the firmware's and proper's dependency on their targets.
+
+## `buses::i2c`
+
+The I2C ports, on IDF's new `i2c_master` driver (doc/specs/avionics-port.md M5, design decisions), as the flight
+firmware and proper both run them. In the firmware each port is created exactly once, by its owner thread on core 1
+(its crate::owner), so its interrupt runs on core 1; a second `i2c_new_master_bus` on a live port would tear its pins
+down (i2c_master.c:1058, 1170-1173). The firmware's port 0 (SDA 7 / SCL 8) also carries the camera's SCCB, whose
+own 400 kHz device handle esp_video adds to the bus the firmware publishes ([`I2cPort::bus`]). proper creates its
+test port while the bus is `i2c` and deletes it after ([`I2cPort::delete`]). The legacy driver (esp-idf-hal's
+I2cDriver) must never touch a port.
+
+[`I2cPort`] is plan B's i2cbus.Bus on that driver: an `embedded_hal::i2c::I2c` for the drivers crate, one device
+handle per address at the port's speed, and plan B's wedge rule -- 4 consecutive failures across the port, cured,
+counting on from zero (i2cbus.py:22, 138-184). What counts is a wire failure: `ESP_ERR_INVALID_STATE` (a NAK, an
+SCL timeout, lost arbitration; the driver cannot tell them apart). A bus-lock timeout (`ESP_ERR_TIMEOUT`: the
+camera can hold the lock for its 500 ms SCCB timeout) is not the bus's fault, nor is a caller error, a probe or a
+scan. The cure is `i2c_master_bus_reset` (an FSM reset and 9 SCL pulses); the handles survive it, and are made
+again only when the live speed differs from the configured one (after a bustune), as plan B's `reclock()`.
+
+### `pub enum I2cError`
+
+Why an I2C transaction failed.
+
+### `pub struct PortFigures`
+
+A port's counters, for `i2c touch`, `bustune` and `inspect`.
+
+### `pub struct I2cPort`
+
+One I2C port: its bus, its device handles and plan B's wedge counter.
+
+- `fn create(id: u8, sda: u8, scl: u8, clock_hz: u32, internal_pullups: bool) -> anyhow::Result<I2cPort>` — Creates port `id`'s bus on pins `sda`/`scl` at `clock_hz`, with plan B's MicroPython settings: the XTAL clock, a glitch filter of 7, the synchronous driver (async refuses probes), and the C6's or P4's internal pull-ups on beside the board's when `internal_pullups` (the flight boards; proper's test wires carry 2.2 kOhm and keep them off: 45 kOhm is too weak to matter and changes what a probe sees). Create a port once, on the thread that owns it: the bus's interrupt stays on the creating core.
+- `fn id(&self) -> u8` — The port number.
+- `fn bus(&self) -> sys::i2c_master_bus_handle_t` — The port's IDF bus handle (the firmware publishes port 0's for its camera's SCCB).
+- `fn delete(mut self)` — Takes the port down: its device handles removed, then the bus (proper's test port when the bus changes). The pads are the caller's to set after.
+- `fn configure(&mut self, clock_hz: u32) -> Result<(), I2cError>` — Sets the speed the running config asks for (the post-layout `freq`), and runs at it.
+- `fn retune(&mut self, clock_hz: u32) -> Result<(), I2cError>` — Runs every handle at `clock_hz` (a bustune rung; not saved: [`I2cPort::configure`] or a wedge cure restores the configured speed). Each handle is added again at the new speed, then the old one removed: IDF has no speed change in place.
+- `fn probe(&mut self, address: u8) -> Result<bool, I2cError>` — Whether `address` acknowledges (a START, the address, a STOP, at IDF's fixed 100 kHz). Never counted toward a wedge, as plan B's scan was not (layout.py:191-213).
+- `fn scan(&mut self) -> Result<layout::Addresses, I2cError>` — What acknowledges on the port, probed as MicroPython's `scan` probes ([`SCAN_ADDRESSES`]), for the layout (plan B layout.py `_scan`). An address whose probe fails reads as absent, as MicroPython's scan reads it, so one glitch or long clock stretch costs one address, not the bus's votes. Never counted toward a wedge.
+- `fn general_call_reset(&mut self) -> Result<(), I2cError>` — Sends the general call's software reset (0x00, 0x06): every part that honours it resets. Counted toward a wedge, its NAK included (nothing on the bus honours it), as plan B's `Bus.writeto` counted it (i2cbus.py:228-243). The caller re-arms the port's members (crate::owner).
+- `fn clear(&mut self) -> Result<(), I2cError>` — Clears a bus a part holds low: the FSM reset and 9 SCL pulses (the wedge cure's own step, asked for directly by proper's probe when a line reads low).
+- `fn take_general_call(&mut self) -> bool` — Whether a general call went out on this port since the last ask (from any caller: a driver's own call too).
+- `fn restart_run(&mut self)` — Starts the failure run from zero (plan B test_i2cbus.py:55), so `i2c touch` counts toward a wedge from a known place.
+- `fn figures(&self) -> PortFigures` — The port's counters.
+
+### Constants
+
+- `const TRANSFER_TIMEOUT_MS: i32 = 50` — The transfer timeout, ms: plan B's MicroPython passes 50 (machine_i2c.c:36).
+- `const WEDGE_FAILURES: u32 = 4` — Consecutive failures across a port that make a wedge (plan B i2cbus.py:22 `_BUS_FAIL_LIMIT`).
+- `const GENERAL_CALL: (u8, u8) = (0x00, 0x06)` — The general-call address and its software-reset command (I2C spec 3.1.14).
+
+## `buses::spi`
+
+SPI2 (doc/specs/avionics-port.md M5, design decisions), as the flight firmware and proper both run it: a thin
+`spi_master` wrapper. In the firmware it is the IMU bus, the config's `spi` bus 1 (MicroPython's `SPI(1)`; plan B
+ran it on SCK 48 / MOSI 47 / MISO 46 at 5 MHz, mode 3), opened once and never freed; proper opens it on its test
+wires while the bus is `spi` and closes it after ([`SpiBus::close`]).
+
+- **No DMA:** the data goes through the 16-word buffer (64 B a transaction), so no transfer allocates or syncs
+  the cache (with DMA, every unaligned buffer would, spi_master.c:1186-1262), and buffers may be anywhere.
+- **Polling, no interrupt flags, no callbacks:** `spi_device_polling_transmit` busy-waits on the caller's core, no
+  ISR and no context switch (spi_master.c:1424-1517); the interrupt the first device allocates is pinned to the
+  caller's core (`isr_cpu_id`: the P4's core 1, the C6's only one) should a queued transfer ever be used. There is no Rust `post_cb` (esp-idf-hal's SpiDeviceDriver
+  always installs one), so nothing of ours runs in an interrupt (the §4.7 rule for this bus).
+- **One full-duplex chip-select frame per transaction:** the P4 has no half-duplex transfer that both writes and
+  reads, so a register read is one 1+N byte frame (the drivers set the read flag themselves).
+- **Discard on first use (plan B spibus.py:25, 44-75):** on plan B's bus the first 1..11 framed reads after a
+  peripheral appeared returned 0x00, so a handle's first transaction first clocks 16 framed reads of register 0
+  (side-effect-free on both parts) and drops them, errors too: a resync, never a probe.
+
+In the firmware its owner is M6's control thread; in M5 the SPI parts are set up on main and held.
+
+### `pub enum SpiError`
+
+Why an SPI transaction failed.
+
+### `pub struct SpiLines`
+
+SPI2's three lines, as GPIO numbers.
+
+### `pub struct SpiBus`
+
+SPI2, initialised: the firmware's never freed (so never opened twice: a second open is refused), proper's closed
+when its wires go to another bus.
+
+- `fn open(lines: SpiLines, mode: u8, clock_hz: u32, core: sys::esp_intr_cpu_affinity_t) -> anyhow::Result<SpiBus>` — Initialises SPI2 on `lines` (plan B spibus.py:131-147): no DMA, a 64-byte transfer limit, master, no interrupt flags, the interrupt pinned to `core`; its handles at `mode` and, unless asked otherwise, `clock_hz`.
+- `fn close(self) -> anyhow::Result<()>` — Frees SPI2 (proper, when its wires go to another bus): every handle dropped first. IDF resets the pins with their pull-ups on (spi_bus_free): the caller floats them after.
+- `fn handle(&self, chip_select: u8) -> anyhow::Result<SpiHandle>` — A device handle for chip select `chip_select`, at the bus's mode and its configured clock (see [`SpiBus::handle_at`]).
+- `fn clock_hz(&self) -> u32` — The bus's configured clock, Hz (the firmware's `buses.spi.1.baud`).
+- `fn handle_at(&self, chip_select: u8, clock_hz: u32) -> anyhow::Result<SpiHandle>` — A device handle for chip select `chip_select` at `clock_hz` (a bustune rung), at the bus's mode, full duplex, one queued transaction (polling never queues). A chip select holds one handle at a time: drop the old one first -- a second device on the pin takes it over, and removing the first then resets the pin under the second (spi_common.c:763-791).
+
+### `pub struct SpiHandle`
+
+One SPI2 device: its handle, and whether its first-use discard ran.
+
+- `fn chip_select(&self) -> u8` — The chip-select pin.
+
+### `pub fn hold_high(chip_select: u8) -> anyhow::Result<()>`
+
+Holds chip select `chip_select` high (inactive): an enabled SPI part with no driver yet, whose floating chip select
+could make it fight the IMU on MISO (plan B spibus.py:42: chip selects idle high).
+
+Errors: the pin would not configure.
+
+### Constants
+
+- `const DISCARD_READS: usize = 16` — Framed reads discarded on a handle's first use (plan B spibus.py:25 `_RESYNC_READS`).
+- `const FRAME_BYTES: usize = 64` — The most bytes one transaction moves without DMA: the peripheral's data buffer.
+
 # `drivers` — `src/avionics/crates/drivers`
 
 _Uses: `board_config`, `control`, `sequencer`. External: embedded-hal, serde_json._
@@ -3748,6 +3985,7 @@ Shared by every driver:
 The parts, each named after its plan B module:
  * [`sdp810`] -- the pitot: dynamic pressure and airspeed;
  * [`ina226`] -- the power monitor: bus voltage, current and power;
+ * [`ina3221`] -- the three-channel monitor for Coludo 2.0's servo currents, one channel a fin (new in the port);
  * [`vl53l1x`] and [`vl53l4cx`] -- the two laser rangers that share one socket at 0x29;
  * [`separation`] -- the stage-separation switch: its latch over [`debounce`] (separated, nested or a blip), the
    separation moment and the contact's wobble, and the thrust gate that holds a separation in BOOSTING pending
@@ -3913,6 +4151,12 @@ One burst, past the dummy bytes: raw signed counts.
 - `fn rate_degrees_per_second(&self) -> [f32; 3]` — The gyro in degrees per second: the `rate` channel. Exact in f32: 2000/32768 is 125/2048.
 - `fn rate_centidegrees_per_second(&self) -> [i32; 3]` — The gyro in centidegrees per second, plan B's integer to the digit (`raw x 2000 x 100 // 32768`, floored, so -1 count is -7 and +1 is 6): the telemetry's gx, gy, gz columns. The full scale reads 199993 and -200000.
 
+### `pub struct SelfTest`
+
+What the self-test read ([`Bmi323::self_test`]), in the part's own axes.
+
+- `fn failures(&self) -> Vec<String>` — What failed, in a few words; empty for a pass.
+
 ### `pub struct Bmi323`
 
 One BMI323 on an I2C bus.
@@ -3926,6 +4170,7 @@ One BMI323 on an I2C bus.
 - `fn read<Bus: I2c>(&self, bus: &mut Bus) -> Result<Sample, Fault<Bus::Error>>` — Read one burst: accel and gyro, which also clears data-ready.
 - `fn read_fresh<Bus: I2c>(&mut self, bus: &mut Bus) -> Result<(Fresh, Sample), Fault<Bus::Error>>` — Read one sample and which of its halves are new: ONE 16-byte burst from STATUS (the dummy bytes, the STATUS word, then the six data words). Each half is judged by its flag, drdy_acc for the accel and drdy_gyr for the gyro, corrected by its bytes against the last burst's (the module notes); drdy_temp and por_detected are ignored. A frame that is no sample ([`Sample::is_sample`]) is never fresh and leaves the stored bytes as they were. Reading STATUS clears the flags.
 - `fn probe<Bus: I2c>(&self, bus: &mut Bus) -> Result<Sample, Fault<Bus::Error>>` — The on-demand self-test (bmi323.probe): the identity reads back, then one burst reads. The firmware logs the accel magnitude with it: gravity is the one reference on a bench, and a part reading far from 1 g at rest is mis-scaled or mis-configured, which a bare "it answered" probe would pass.
+- `fn self_test<Bus: I2c>(&mut self, bus: &mut Bus, delay: &mut dyn DelayNs) -> Result<SelfTest, Fault<Bus::Error>>` — The feature engine's self-test of both sensors (proper's validate; datasheet 5.14, Bosch's bmi323_perform_self_test): a soft reset, the feature engine started while both sensors are off (5.8.1), the flight configuration (high-performance accel at 100 Hz is the gyro test's precondition), ST_SELECT both, the alternate modes off, CMD 0x0100, then FEATURE_IO1 polled for completion, nothing else written to the part meanwhile, and ST_RESULT read. Then, whatever happened, the re-arm: its soft reset turns the feature engine off again and puts the extended registers back. The board must be still: the gyro test aborts on motion.
 - `fn diagnose<Bus: I2c>(&self, bus: &mut Bus, port: u8) -> String where Bus::Error: core::fmt::Debug,` — Classify a failed setup (bmi323.diagnose), in plan B's words, on the port `port` (`i2c:<port>`). Not the shared one-byte id read, which on this part reads a dummy byte and would call a healthy sensor the wrong device.
 
 ### Constants
@@ -3940,6 +4185,17 @@ One BMI323 on an I2C bus.
 - `const INT_MAP2: u8 = 0x3B` — INT_MAP2: where the accel and gyro data-ready interrupts go.
 - `const CMD: u8 = 0x7E` — CMD: the command register (the soft reset).
 - `const IDENTITY: u8 = 0x43` — What CHIP_ID reads on a BMI323 (past the dummy bytes).
+- `const FEATURE_IO1: u8 = 0x11` — FEATURE_IO1: the feature engine's error_status (bits 3:0), sc_st_complete (bit 4) and st_result (bit 6).
+- `const FEATURE_IO2: u8 = 0x12` — FEATURE_IO2: the feature engine's start-up word.
+- `const FEATURE_IO_STATUS: u8 = 0x14` — FEATURE_IO_STATUS: hands FEATURE_IO2 to the feature engine.
+- `const ALT_ACC_CONF: u8 = 0x28` — ALT_ACC_CONF: the accel's alternate configuration, its mode in bits 14:12.
+- `const ALT_GYR_CONF: u8 = 0x29` — ALT_GYR_CONF: the gyro's alternate configuration, its mode in bits 14:12.
+- `const FEATURE_CTRL: u8 = 0x40` — FEATURE_CTRL: engine_en (bit 0). Never written 0: only a soft reset turns the engine off and on again.
+- `const FEATURE_DATA_ADDR: u8 = 0x41` — FEATURE_DATA_ADDR: the extended register the next FEATURE_DATA_TX access reaches (nothing else to this part in between).
+- `const FEATURE_DATA_TX: u8 = 0x42` — FEATURE_DATA_TX: the extended register's word.
+- `const ST_RESULT: u16 = 0x24` — The extended ST_RESULT: one bit a check, 1 passed: accel x, y, z, gyro x, y, z, the gyro drive.
+- `const ST_SELECT: u16 = 0x25` — The extended ST_SELECT: acc_st_en (bit 0), gyr_st_en (bit 1).
+- `const ALL_CHECKS: u16 = 0x007F` — ST_RESULT with every check passed.
 - `const SOFT_RESET: RegisterWrite = (CMD, 0xDEAF)` — The soft reset: CMD = 0xDEAF.
 - `const SOFT_RESET_SETTLE_MS: u32 = 5` — The wait after the soft reset before the configuration is written.
 - `const CONFIGURATION: [RegisterWrite; 2] = [(ACC_CONF, 0x7038), (GYR_CONF, 0x7048)]` — The configuration after the reset, in plan B's order: * ACC_CONF = 0x7038: high-performance mode, +/-16 g, 100 Hz; * GYR_CONF = 0x7048: high-performance mode, +/-2000 dps, 100 Hz.
@@ -4050,6 +4306,16 @@ One burst's axes, raw counts (the temperature that follows them is not used).
 - `fn decode(frame: &[u8; FRAME_LENGTH]) -> Field` — Decode a 14-byte burst past the dummy bytes: three 24-bit two's-complement axes, little-endian (bmm350._axis). A magnetometer reads NEGATIVE on half of every turn, so an unsigned decode would still give plausible numbers -- and a heading wrong in exactly one half-plane.
 - `fn measured(&self) -> bool` — Whether the burst is a sample at all (the raw burst, before any calibration): not x and y at [`NO_DATA`], the part's own "no sample" (until its OTP is powered off, and after a re-arm until the first conversion), and not all three axes zero (the field is never zero on Earth). [`not_measuring`]'s raw checks, without its reasons.
 
+### `pub struct SelfTest`
+
+What the self-test read ([`Bmm350::self_test`]): PMU_CMD_STATUS_0 after each checked command and the four
+self-test samples, raw, in the part's own axes.
+
+- `fn x_counts(&self) -> i32` — The x self-test's +/- difference, counts (the ambient field cancels).
+- `fn y_counts(&self) -> i32` — The y self-test's +/- difference, counts.
+- `fn microtesla(counts: i32) -> i64` — `counts` in uT at Bosch's default scale.
+- `fn failures(&self) -> Vec<String>` — What failed, in a few words; empty for a pass.
+
 ### `pub enum ProbeFailure<BusError>`
 
 Why the probe failed.
@@ -4088,6 +4354,7 @@ One BMM350 on an I2C bus, with its calibration evidence.
 - `fn observe(&mut self, field: &Field) -> [i32; 3]` — Account one raw sample and return what the channel publishes (bmm350._read after the bus read): the raw counts while uncalibrated (so the channel works from the first boot and improves when the operator does the turn), the corrected ones once calibrated. On the run, only a [`Change::Fresh`] field is observed (the module notes), so the evidence never counts one conversion twice. A field that is no sample ([`Field::measured`] false) is published as it reads, for the probe's [`not_measuring`] verdict, but never accounted.
 - `fn calibrate(&self) -> Result<Calibration, String>` — Compute the hard/soft-iron calibration from the turn the operator has just done (bmm350.calibrate's arithmetic). Nothing is collected HERE: [`Bmm350::observe`] has been gathering the evidence all along, and nothing is applied here either.
 - `fn identity<Bus: I2c>(&self, bus: &mut Bus) -> Result<u8, Fault<Bus::Error>>` — Read CHIP_ID PAST the two dummy bytes (a 3-byte read; the third byte is the identity).
+- `fn self_test<Bus: I2c>(&mut self, bus: &mut Bus, delay: &mut dyn DelayNs) -> Result<SelfTest, Fault<Bus::Error>>` — The TMR self-test (proper's validate; Bosch's bmm350_perform_self_test, x and y only: z has none): suspend, Bosch's rate, the flux-guide and bit resets, then one forced conversion per [`SELF_TEST_SETTINGS`]. Every PMU command waits out pmu_cmd_busy first: MEASURED, a suspend sent right after the [`CONFIGURATION`] table's normal mode (10 ms, Bosch's own wait is 38) is dropped, the part stays in normal mode, and every command after it is illegal there. Then, whatever happened, TMR_SELFTEST_USER = 0 and the [`CONFIGURATION`] table, whose soft reset clears the setting again and drops the last self-test sample (~130 uT off) from the data registers. The samples are never observed, so the calibration evidence never sees the self-test field.
 - `fn read<Bus: I2c>(&self, bus: &mut Bus) -> Result<Field, Fault<Bus::Error>>` — Read one burst's raw axes (the evidence is accounted by [`Bmm350::observe`]).
 - `fn read_fresh<Bus: I2c>(&mut self, bus: &mut Bus, now_us: u64) -> Result<(Change, Field), Fault<Bus::Error>>` — Read one burst's raw axes and whether they are a new conversion ([`Change`]): the same 14-byte burst as [`Bmm350::read`], judged by whether its 9 axis bytes changed since the last judged read, at `now_us` on the owner's clock. Only a [`Change::Fresh`] field is observed and published; at [`Change::Stale`] the firmware calls the part unhealthy (a suspended part). A field that is no sample ([`Field::measured`] false, as after a re-arm) is not judged and not stored: [`Change::Unchanged`], or [`Change::Stale`] once the last real change is three conversion periods old. The probe's read does not touch the judge.
 - `fn probe<Bus: I2c>(&mut self, bus: &mut Bus) -> Result<[i32; 3], ProbeFailure<Bus::Error>>` — The on-demand self-test (bmm350.probe): the identity reads back, then one sample is read, accounted (as plan B's probe reads through `_read`, which feeds the calibration evidence; a field that is no sample is not accounted, see [`Bmm350::observe`]) and checked with [`not_measuring`]. Ok carries the published sample.
@@ -4120,6 +4387,11 @@ is in force; the turn asked for with no sample `seen` yet; otherwise the progres
 - `const OTP_CMD_REG: u8 = 0x50` — OTP_CMD_REG: the OTP command register.
 - `const CMD: u8 = 0x7E` — CMD: the command register (the soft reset).
 - `const IDENTITY: u8 = 0x33` — What CHIP_ID reads on a BMM350 (past the dummy bytes).
+- `const PMU_CMD_AXIS_EN: u8 = 0x05` — PMU_CMD_AXIS_EN: which axes convert (0x07, all three, is its reset value).
+- `const PMU_CMD_STATUS_0: u8 = 0x07` — PMU_CMD_STATUS_0: bits 7:5 the last PMU command taken (Bosch's API; the datasheet calls them reserved, the SEN0697 reads Bosch's values), bit 4 cmd_is_illegal, bit 3 pwr_mode_is_normal, bit 0 pmu_cmd_busy.
+- `const TMR_SELFTEST_USER: u8 = 0x60` — TMR_SELFTEST_USER: the self-test field's current generator (bit 0), polarity (st_n bit 1, st_p bit 2) and axis (x bit 3, y bit 4). Written as whole bytes only, [`SELF_TEST_SETTINGS`] or 0.
+- `const SELF_TEST_SETTINGS: [u8; 4] = [0x0D, 0x0B, 0x15, 0x13]` — The self-test's four TMR_SELFTEST_USER settings, Bosch's values and order: +x, -x, +y, -y. st_p and st_n are NEVER set together (the datasheet's internal short, which can damage the part), so the polarity flips in one write, never bit by bit, and one axis at a time.
+- `const SELF_TEST_MINIMUM_MICROTESLA: i64 = 100` — The +/- difference an axis must reach, uT at Bosch's default scale. The datasheet's field is "in the order of 130 uT" a polarity; MEASURED on the operator's SEN0697: ~184 uT a polarity, 367 and 369 uT +/- on x and y. A dead current generator shows ~0. Bosch's API sets no limit at all, so this is a floor that catches a dead self-test, not a calibrated gate.
 - `const CONFIGURATION: [Step; 9] = [` — The bring-up (and re-arm) table, in Bosch's order (bmm350._configure): * CMD = 0xB6, the soft reset, then 25 ms: the part reloads its OTP after a reset; * OTP_CMD_REG = 0x80 (PWR_OFF_OTP), then 5 ms: until this is written the part never measures; * PMU_CMD_AGGR_SET = 0x37: averaging 8 (bits 5:4 = 3), 12.5 Hz (bits 3:0 = 7, Bosch's BMM350_DATA_RATE_12_5HZ; 100 Hz is 4, and plan B wrote 0x24, averaging 4 at 100 Hz). Averaging 8 is allowed at 50 Hz and below. The one byte the port writes differently from plan B (D2), pinned in the golden fixture as a listed divergence; * PMU_CMD = 0x02 (UPD_OAE), then 5 ms: a new rate needs its own apply command; * PMU_CMD = 0x01 (normal mode), then 10 ms.
 - `const DUMMY_BYTES: usize = 2` — The bytes the part prepends to every I2C register read.
 - `const FRAME_LENGTH: usize = DUMMY_BYTES + 12` — The burst: the dummy bytes, three axes and the temperature, three bytes each.
@@ -4156,9 +4428,19 @@ forever; [`Device::rearm`] writes the mode again, as plan B's `rearm`.
 
 The rest is the BMP581's (crates/drivers bmp581, M9), for one backup barometer to behave as the other: the
 double-burst guard against bus garbage and the operating range ([`Outcome::Torn`], [`Outcome::Implausible`]), the
-freshness judge on changed bytes ([`Outcome::Stale`] for a part in SLEEP), the guarded ground capture, the
-operator's `ground` and `rezero`. The data registers are shadowed for a burst read (the datasheet), so a pair that
-disagrees is a conversion landing between the two bursts or garbage, never a half-updated frame.
+freshness judge on changed bytes, the guarded ground capture, the operator's `ground` and `rezero`.
+
+STALE IS ASKED OF THE PART. Unlike the BMP581's, this part's output repeats while it converts: the IIR filter holds
+a still part's value, so proper (doc/specs/proper.md) measured all six bytes identical for up to 108 ms (nine
+conversions) on a still bench while STATUS's measuring bit cycled every 12.0 ms, and the temperature alone for 386
+ms; the bytes-only rule called that part stale (and the firmware unhealthy) every few seconds on the pad. So bytes
+unchanged for `STALE_PERIODS` periods are [`Outcome::Stale`] only when CTRL_MEAS no longer says normal mode (a
+reset leaves it in SLEEP), one more byte read per tick while the bytes stay unchanged. A reset also leaves the data
+registers at their reset values (0x80 0x00 0x00 a half), which would compensate to an in-range ~820 hPa: that
+frame is no sample (`SKIPPED`), never judged, published or averaged into the ground.
+
+The data registers are shadowed for a burst read (the datasheet), so a pair that disagrees is a conversion landing
+between the two bursts or garbage, never a half-updated frame.
 
 Units: f32 throughout, the conversions as plan B's single-precision floats make them (the integer pressure to f32,
 then the exact division by 256; the integer centidegrees to f32 over 100); the altitude is commons' ISA formula.
@@ -4175,6 +4457,7 @@ One register write: (register, value).
 The factory calibration: Bosch's dig_T1..T3 and dig_P1..P9.
 
 - `fn decode(bytes: &[u8; CALIBRATION_LENGTH]) -> Calibration` — The calibration from its 24 bytes (little-endian words; T1 and P1 unsigned, the rest signed).
+- `fn sane(&self) -> bool` — Whether the factory calibration is believable: dig_T1 and dig_P1 (unsigned, the compensation's scales) are neither 0 nor 0xFFFF, what a blank or unreadable trim reads. A part failing it compensates to nonsense (a dig_P1 of 0 to 0 Pa).
 - `fn compensate(&self, adc_temperature: i32, adc_pressure: i32) -> (f32, f32)` — Bosch's 64-bit integer compensation (plan B's `_compensate`, bit for bit): raw counts to (Pa, degrees C). The pressure is 0 when the calibration is degenerate (its divisor 0), as plan B's.
 
 ### `pub struct Reading`
@@ -4197,6 +4480,7 @@ One BMP280 on an I2C bus.
 
 - `fn new(address: u8) -> Bmp280` — A driver for the part at `address`; the calibration and the ground zero are read at setup.
 - `fn address(&self) -> u8` — The I2C address.
+- `fn calibration(&self) -> &Calibration` — The factory calibration setup read.
 - `fn ground(&self) -> f32` — The ground zero, m above the datum.
 - `fn elevation(&self, reading: &Reading) -> f32` — Metres above the ground zero: the `elevation` channel.
 - `fn identity<Bus: I2c>(&self, bus: &mut Bus) -> Result<u8, Fault<Bus::Error>>` — Read CHIP_ID.
@@ -4219,7 +4503,7 @@ One BMP280 on an I2C bus.
 - `const IDENTITY: u8 = 0x58` — The BMP280's identity.
 - `const CONFIGURATION: [RegisterWrite; 2] = [(CONFIG, 0x08), (CTRL_MEAS, 0x2F)]` — Plan B's configuration, in its order: the IIR filter x4 and a 0.5 ms standby, then temperature x1, pressure x4, normal mode.
 - `const CONVERSION_PERIOD_US: u64 = 14_000` — One conversion period in normal mode, us: 1 + 2 x 1 + 2 x 4 + 0.5 ms typical measuring (13.3 ms at most) and the 0.5 ms standby, rounded up.
-- `const REZERO_WINDOW_US: u64 = STALE_PERIODS * CONVERSION_PERIOD_US` — The re-zero's window: an altitude older than this is no ground to latch.
+- `const REZERO_WINDOW_US: u64 = 1_000_000` — The re-zero's window: an altitude older than this is no ground to latch. A second, not three periods: a still part keeps converting while its filtered bytes repeat for up to ~0.1 s (the module notes), publishing nothing new, and a second-old altitude on the pad is still the ground.
 - `const FIRST_CONVERSION_MS: u32 = 50` — The wait after the configuration for the first normal-mode conversion (plan B's 50 ms).
 - `const FRAME_LENGTH: usize = 6` — The data frame's length.
 - `const GROUND_SAMPLES: u32 = 8` — Readings averaged into the ground zero (plan B's 8).
@@ -4287,6 +4571,14 @@ barometer so two of them can only disagree by the air.
 Not here (firmware glue): the channel push, the telemetry stream, the freshness of the altitude a re-zero takes
 (the firmware passes it in), the probe's log lines and the inspect JSON.
 
+### `pub struct Integrity`
+
+What the integrity check read ([`Bmp581::integrity`]): STATUS in standby before any NVM command (its boot flags),
+STATUS after each NVM read, and the trim row's word, read twice.
+
+- `fn trim_id(&self) -> u8` — The trim revision: bits 15:13 of the trim row's word (0 is a bad part).
+- `fn failures(&self) -> Vec<String>` — What failed, in a few words; empty for a pass.
+
 ### `pub type RegisterWrite = (u8, u8)`
 
 One register write of a bring-up table: (register, value).
@@ -4318,6 +4610,7 @@ One BMP581 on an I2C bus.
 - `fn read_fresh<Bus: I2c>(&mut self, bus: &mut Bus, now_us: u64) -> Result<Outcome, Fault<Bus::Error>>` — Read one conversion and what it is ([`Outcome`]): the 6-byte burst TWICE back to back (see the module notes). Two bursts that differ are [`Outcome::Torn`]; two alike outside the operating range are [`Outcome::Implausible`]; neither is judged. Otherwise the bytes are judged by whether they changed since the last judged read, at `now_us` on the owner's clock: only an [`Outcome::Fresh`] reading is published, and at [`Outcome::Stale`] the firmware calls the part unhealthy (a part in standby). A bus fault on either burst is the transport's, and judges nothing. Setup's and a calibrate's own reads ([`Bmp581::read`]) do not touch the judge.
 - `fn capture_ground<Bus: I2c>(&mut self, bus: &mut Bus, delay: &mut dyn DelayNs) -> Result<f32, Fault<Bus::Error>>` — Average [`GROUND_SAMPLES`] readings, [`GROUND_SAMPLE_MS`] apart, into the ground zero (bmp581._ground_zero, which plan B called from setup only; the port's `calibrate` and DONE recovery too, D7). Each sample goes through the garbage guard, a torn or implausible pair read again up to [`GROUND_TRIES`] pairs (the module notes; plan B read each sample once, the golden fixture's listed divergence). Nothing changes when a read fails or a sample runs out of tries ([`Fault::Garbage`]): setup fails its attempt, a calibrate reports it, and the ground in force stays. The freshness judge is not touched.
 - `fn update(&mut self, properties: &Value, fresh_altitude: Option<f32>) -> Result<Vec<&'static str>, Refusal>` — Apply an operator property change (bmp581.update): `{"ground": <m>}` SETS the zero directly -- the warm start rebases a rebooted barometer to the crumb's pad altitude, because a mid-air re-zero would make elevation read ~0 at altitude and fake an immediate landing. `{"rezero": true}` re-captures it from `fresh_altitude`, the channel's own value when fresher than three periods (None otherwise: [`Refusal::NoFreshAltitude`]).
+- `fn integrity<Bus: I2c>(&mut self, bus: &mut Bus, delay: &mut dyn DelayNs) -> Result<Integrity, Fault<Bus::Error>>` — The integrity check (proper's validate; read-only, never an NVM write): STANDBY with deep standby disabled (read back), nvm_rdy awaited and STATUS kept before any NVM command (they clear its boot flags), the trim row's word read twice through the datasheet's user read (NVM_ADDR, then CMD 0x5D and 0xA5 as separate transactions, then STATUS and the word), then the flight configuration again through the re-arm, whatever happened.
 - `fn probe<Bus: I2c>(&self, bus: &mut Bus) -> Result<Reading, Fault<Bus::Error>>` — The on-demand self-test (bmp581.probe): the identity reads back, then one conversion reads.
 - `fn diagnose<Bus: I2c>(&self, bus: &mut Bus) -> String` — Classify a failed setup at the wire level (bmp581.diagnose through the shared one-byte id read; correct on this part, which has no dummy bytes): sorted with [`id_classify`].
 
@@ -4329,6 +4622,16 @@ One BMP581 on an I2C bus.
 - `const OSR_CONFIG: u8 = 0x36` — OSR_CONFIG: the oversampling and the pressure enable.
 - `const ODR_CONFIG: u8 = 0x37` — ODR_CONFIG: the output data rate, the power mode and deep standby.
 - `const IDENTITY: u8 = 0x50` — What CHIP_ID reads on a BMP581.
+- `const STATUS: u8 = 0x28` — STATUS: nvm_rdy (bit 1), nvm_err (bit 2), nvm_cmd_err (bit 3), boot_err_corrected (bit 4).
+- `const NVM_ADDR: u8 = 0x2B` — NVM_ADDR: the NVM row a user read takes (bits 5:0); bit 6, nvm_prog_en, is never set here.
+- `const NVM_DATA: u8 = 0x2C` — NVM_DATA_LSB, then NVM_DATA_MSB: the row's word.
+- `const CMD: u8 = 0x7E` — CMD: 0x5D then 0xA5 (separate transactions) is the NVM user read. Never 0xA0 (USR_PROG), never a burst.
+- `const TRIM_ROW: u8 = 0x06` — The NVM row holding trim_rev_id (bits 15:13): 0 is the datasheet's "bad part" (Table 15).
+- `const STANDBY: u8 = 0xBC` — ODR_CONFIG in STANDBY with deep standby disabled, the NVM read's precondition (the flight 0xBD's mode bits cleared).
+- `const STANDBY_MS: u32 = 3` — The wait into STANDBY, ms (t_standby 2.5 ms).
+- `const NVM_READY: u8 = 0x02` — STATUS's nvm_rdy.
+- `const NVM_ERRORS: u8 = 0x0C` — STATUS's nvm_err and nvm_cmd_err.
+- `const NVM_POLLS: u32 = 10` — Polls of nvm_rdy, 1 ms apart, before the integrity check gives up.
 - `const CONFIGURATION: [RegisterWrite; 2] = [(OSR_CONFIG, 0x50), (ODR_CONFIG, 0xBD)]` — The configuration, in plan B's order (the mode the re-arm writes again): * OSR_CONFIG = 0x50: press_en (bit 6), osr_p = 4x (bits 5:3), osr_t = 1x; * ODR_CONFIG = 0xBD: deep standby disabled (bit 7), 50 Hz (bits 6:2 = 0x0F, the 16th of Bosch's ODR table from 240 Hz down, as Linux's bmp580 driver numbers it), normal mode (bits 1:0 = 01): already the 50 Hz D2 asks for.
 - `const CONVERSION_PERIOD_US: u64 = 20_000` — The conversion period at the configured 50 Hz, microseconds.
 - `const REZERO_WINDOW_US: u64 = STALE_PERIODS * CONVERSION_PERIOD_US` — How fresh the altitude a `rezero` takes must be: [`STALE_PERIODS`] conversion periods (plan B's three periods, at the rate the part now converts and is read).
@@ -4417,6 +4720,8 @@ One BNO055 on an I2C bus.
 - `fn refused(&self) -> Option<u8>` — The SYS_ERR of the last switch into NDOF the chip refused (9: the fusion's configuration), None since one took.
 - `fn address(&self) -> u8` — The I2C address.
 - `fn identity<Bus: I2c>(&self, bus: &mut Bus) -> Result<u8, Fault<Bus::Error>>` — Read CHIP_ID.
+- `fn self_test<Bus: I2c>(&self, bus: &mut Bus) -> Result<u8, Fault<Bus::Error>>` — Read ST_RESULT: the power-on self-test the part ran at its last reset ([`SELF_TEST_PASSED`] when all four passed; [`self_test_failures`] names the rest). A read only, so a probe can ask it in any mode.
+- `fn built_in_test<Bus: I2c>(&mut self, bus: &mut Bus, delay: &mut dyn DelayNs) -> Result<BuiltInTest, Fault<Bus::Error>>` — The built-in self-test (the datasheet's BIST, section 3.9.2): SYS_ERR as a baseline, CONFIG mode (read back: the trigger is ignored outside it), SYS_TRIGGER's Self_Test alone, [`BUILT_IN_TEST_MS`] with the bus left alone, SYS_ERR (before leaving CONFIG: a refused NDOF would overwrite it) and ST_RESULT; then the flight mode again through the re-arm (CONFIG, the units, NDOF read back), whatever happened. The fusion is off for about half a second and its Euler reads zero for 60-80 ms after (judged Starting): the bench or the pad only. Bosch's own bno055_set_selftest switches modes inside the test's window and never reads the result: not followed.
 - `fn read<Bus: I2c>(&self, bus: &mut Bus) -> Result<Sample, Fault<Bus::Error>>` — Read one sample of the block.
 - `fn judge(&mut self, sample: &Sample) -> Fusion` — Judge a sample's fusion (bno055._fusion_alive; see the module notes): a moved Euler clears the stall, a frozen one counts a strike only while the part's own gyro says it rotates, [`STALL_SAMPLES`] strikes latch it.
 - `fn stalled(&self) -> bool` — Whether the fusion is latched stalled.
@@ -4432,11 +4737,21 @@ One BNO055 on an I2C bus.
 - `fn probe<Bus: I2c>(&self, bus: &mut Bus) -> Result<Sample, Fault<Bus::Error>>` — The on-demand self-test (bno055.probe): the identity reads back, then one sample.
 - `fn diagnose<Bus: I2c>(&self, bus: &mut Bus) -> String` — Classify a failed setup at the wire level (bno055.diagnose through the one-byte id read).
 
+### `pub struct BuiltInTest`
+
+What the built-in self-test reported ([`Bno055::built_in_test`]).
+
+- `fn failures(&self) -> Vec<String>` — What failed, in a few words; empty for a pass. The test writes SYS_ERR itself: MEASURED on the taster, a 9 left over from a refused fusion the bring-up had long recovered (SYS_STATUS 5, fusing) read 0 after the test, ST_RESULT 0x0F. So a set baseline is no verdict only when the test left it unchanged.
+
 ### `pub fn owed(state: Option<CalibrationState>, converged: bool, saved: bool) -> Option<String>`
 
 What is still owed (bno055.calibration), from the last CALIB_STAT read (`state`, None before the first), the
 convergence latch and whether the profile is saved: the figure-8 while unconverged, then the save; None once both
 are done. A free function, so the firmware words it from its run's published state, off the bus owner.
+
+### `pub fn self_test_failures(bits: u8) -> Vec<&'static str>`
+
+The parts whose power-on self-test failed, by ST_RESULT's `bits`: empty when all four passed.
 
 ### `pub fn profile_valid(profile: &[u8; PROFILE_BYTES]) -> bool`
 
@@ -4470,6 +4785,10 @@ wing down, pitch nose up (see the module notes).
 - `const UNIT_SEL: u8 = 0x3B` — UNIT_SEL: the output units and the Euler convention.
 - `const UNITS: u8 = 0x00` — UNIT_SEL as the bring-up writes it: the Windows orientation, degrees, degrees per second, m/s^2, Celsius.
 - `const SYS_ERR: u8 = 0x3A` — SYS_ERR: why SYS_STATUS reads 1 (9: the fusion's configuration refused).
+- `const ST_RESULT: u8 = 0x36` — ST_RESULT: the power-on self-test's bits, 1 for passed: the MCU 3, the gyroscope 2, the magnetometer 1, the accelerometer 0.
+- `const SELF_TEST_PASSED: u8 = 0x0F` — ST_RESULT with all four power-on self-tests passed.
+- `const SELF_TEST_FAILED: u8 = 0x03` — SYS_ERR's code for a built-in self-test that failed.
+- `const BUILT_IN_TEST_MS: u32 = 400` — The built-in self-test's run, ms: the datasheet's "wait for 400 ms", the bus left alone (no completion flag: SYS_STATUS is updated only on a failure).
 - `const SYS_TRIGGER: u8 = 0x3F` — SYS_TRIGGER: [`RESET`] resets the chip.
 - `const RESET: u8 = 0x20` — SYS_TRIGGER's RST_SYS bit.
 - `const RESET_MS: u32 = 650` — The datasheet's power-on reset time to a chip that answers, ms.
@@ -4824,6 +5143,12 @@ One conversion, in the units the channels and the telemetry row carry.
 
 What one [`Icp10111::poll`] did, for the owner to act on.
 
+### `pub struct SelfTest`
+
+What [`Icp10111::self_test`] read: the id and the OTP words, each with whether its CRC held.
+
+- `fn failures(&self) -> Vec<String>` — What failed, in a few words: a word's CRC, or an id that is no ICP-101xx's; empty for a pass.
+
 ### `pub enum Refusal`
 
 Why an operator `update` was refused; nothing has changed when it is.
@@ -4840,6 +5165,8 @@ One ICP-10111 on an I2C bus.
 - `fn elevation(&self, reading: &Reading) -> Option<f32>` — Metres above the ground zero: the `elevation` channel (None before a ground zero is held).
 - `fn instruction(&self) -> &'static str` — The outstanding instruction, or '' once a ground zero is held (plan B's calibration()).
 - `fn take_general_call(&mut self) -> bool` — Whether a general call went out since the last ask (setup's first-touch escalation), cleared as it reports: on true the owner re-arms every other device registered on this port.
+- `fn identity<Bus: I2c>(&self, bus: &mut Bus) -> Result<u16, Fault<Bus::Error>>` — The product id word (its significant bits: [`IDENTITY_MASK`], [`IDENTITY`]), as setup reads it.
+- `fn self_test<Bus: I2c>(&self, bus: &mut Bus) -> Result<SelfTest, Fault<Bus::Error>>` — The self-test (proper's validate; the firmware's probe can call it): the id word and the four OTP words read again, each with its CRC checked, read-only. A word whose CRC fails is a part (or a bus) that corrupts what it says: setup takes the OTP on trust, and every pressure after is compensated with it.
 - `fn capture_ground<Bus: I2c>(&mut self, bus: &mut Bus, delay: &mut dyn DelayNs) -> Result<f32, Fault<Bus::Error>>` — Average [`GROUND_SAMPLES`] fresh conversions into the ground zero (icp10111._ground_zero; the calibrate path too): each is a genuine conversion, back to back, never a cached sample, or the average would collapse to one reading.
 - `fn probe<Bus: I2c>(&mut self, bus: &mut Bus, delay: &mut dyn DelayNs) -> Result<Reading, Fault<Bus::Error>>` — The on-demand self-test (icp10111.probe, adapted per avionics-port.md M5 design decisions, 'Device probes vs bus probe'): one blocking conversion -- the command, the [`MEASURE_MS`] wait, the CRC-checked frame (icp10111._measure) -- converted with the part's OTP. [`Fault::Configuration`] before setup has read the OTP, and nothing is sent.
 - `fn poll<Bus: I2c>(&mut self, bus: &mut Bus, now_us: u64) -> Poll<Bus::Error>` — One step of the run loop at `now_us` (the owner's clock): at most one transfer, never a wait.
@@ -4883,7 +5210,7 @@ any of the three words fails its CRC.
 - `const MEASURE_MS: u32 = 12` — The conversion wait for normal mode (6.3 ms typical), with margin: collect no earlier.
 - `const IDENTITY_MASK: u16 = 0x3F` — The product id's significant bits.
 - `const IDENTITY: u16 = 0x08` — The product id's significant bits on an ICP-101xx.
-- `const WORD_LENGTH: usize = 3` — The answer to the id and OTP reads: one word and its CRC (unchecked, as plan B: the id mask and the OTP's later use are the checks).
+- `const WORD_LENGTH: usize = 3` — The answer to the id and OTP reads: one word and its CRC (unchecked by setup, as plan B: the id mask and the OTP's later use are the checks; [`Icp10111::self_test`] checks every one).
 - `const OTP_WORDS: usize = 4` — How many OTP calibration constants the part carries.
 - `const FRAME_LENGTH: usize = 9` — The measurement frame, three words and their CRCs: pressure bytes 0 and 1, then pressure byte 3 and a pad, then temperature bytes 6 and 7.
 - `const GROUND_SAMPLES: u32 = 8` — Readings averaged at setup (and at a calibrate) to fix the ground-zero reference.
@@ -4930,6 +5257,18 @@ over-current trips, the channel push, the probe's log lines and the inspect JSON
 
 One reading, in the integer milli-units the channels and the telemetry row carry.
 
+### `pub struct SelfTest`
+
+What the register self-test read ([`Ina226::self_test`]): the ids, and the configuration and calibration back.
+
+- `fn failures(&self) -> Vec<String>` — What failed, in a few words; empty for a pass.
+
+### `pub struct AlertTest`
+
+What the ALERT line showed ([`Ina226::alert_test`]), true for high: with the alert off, forced on, off again.
+
+- `fn failures(&self) -> Vec<String>` — What failed, in a few words; empty for a pass.
+
 ### `pub struct Settings`
 
 The INA226's settings, from its config block (the keys plan B's setup() reads, with its defaults).
@@ -4946,9 +5285,15 @@ One INA226 on a bus.
 - `fn alert_ma(&self) -> i64` — The over-current trip in mA while the hardware alert is armed, else 0 (plan B's inspect and log value).
 - `fn convert(&self, bus_voltage: u16, current: i16, power: u16) -> Measurement` — Convert the three raw registers to milli-units (ina226._read's arithmetic): bus voltage (u16), current (s16) and power (u16).
 - `fn read<Bus: I2c>(&self, bus: &mut Bus) -> Result<Measurement, Fault<Bus::Error>>` — Read the live bus voltage, current and power (ina226._read): THREE separate 2-byte reads, bus voltage, current, power, in plan B's order (see the module notes for why never one).
+- `fn current_ua<Bus: I2c>(&self, bus: &mut Bus) -> Result<i32, Fault<Bus::Error>>` — The current in microamps from the current register alone (one read), at the register's own resolution (Current_LSB = max_current / 2^15: 25 uA on proper's 0.82 A scale), which [`Ina226::read`]'s whole mA would hide. proper's part current (doc/specs/proper.md); the flight channels keep plan B's mA.
+- `fn convert_current_ua(&self, current: i16) -> i32` — The current register's raw value in microamps, floored like [`Ina226::convert`]'s milliamps.
 - `fn identify<Bus: I2c>(&self, bus: &mut Bus) -> Result<(), Fault<Bus::Error>>` — Read the die id; [`Fault::Identity`] when its device bits are not the INA226's (any die revision passes).
+- `fn self_test<Bus: I2c>(&self, bus: &mut Bus) -> Result<SelfTest, Fault<Bus::Error>>` — The register self-test (proper's validate): the manufacturer and die ids, CONFIGURATION and CALIBRATION read back against what setup wrote. Read-only.
+- `fn alert_test<Bus: I2c, Line: InputPin>(&mut self, bus: &mut Bus, delay: &mut dyn DelayNs, alert: &mut Line) -> Result<AlertTest, Fault<Bus::Error>>` — The ALERT line test (proper's validate, `alert` the line as the board reads it): the alert off and its flag read clear, the line read; the bus-voltage-under condition armed with the limit at its top, so it holds on any supply, and after two updates the line read; off again, read. Then, whatever happened, the alert as setup left it: the over-current trip armed again, or off.
 - `fn probe<Bus: I2c>(&self, bus: &mut Bus) -> Result<Measurement, Fault<Bus::Error>>` — The on-demand self-test (ina226.probe): the die id reads back, then one live read.
 - `fn diagnose<Bus: I2c>(&self, bus: &mut Bus) -> String` — Classify a failed setup at the wire level (ina226.diagnose through i2cbus): read the die id's high byte, 0x22, and sort it with [`id_classify`].
+- `fn arm<Bus: I2c>(&mut self, bus: &mut Bus, alert_ma: i64) -> Result<(), Fault<Bus::Error>>` — Arms the over-current alert at `alert_ma`, or moves it, while the part runs: proper's `power limit`, which changes with the part on the cable. The trip is kept, so a re-arm restores it.
+- `fn disarm<Bus: I2c>(&mut self, bus: &mut Bus) -> Result<(), Fault<Bus::Error>>` — Disarms the hardware alert: MASK/ENABLE cleared, then the limit; the trip forgotten, so a re-arm leaves it off. proper's servo bus, whose start spikes pass a trip the 0.1 Ohm shunt can still express (it trips in software, on a sustained over-current, instead).
 
 ### `pub fn calibration(max_current_ma: i64, shunt_mohms: i64) -> Option<u16>`
 
@@ -4964,7 +5309,11 @@ past i64, and the quotient is then a valid 0.
 
 The ALERT LIMIT register value for an over-current trip: mA x mOhm -> shunt-voltage LSBs of 2.5 uV, that is
 `alert_ma x shunt_mohms x 2 // 5` (floored, in i128 for the reason [`calibration`] gives). None when it does
-not fit the register, a negative trip included (plan B then fell back to polling only).
+not fit the register's positive half, a negative trip included (plan B then fell back to polling only).
+
+THE LIMIT IS SIGNED (a divergence from plan B): the INA226 compares it in the shunt voltage register's format, two's
+complement, so a value past 0x7FFF (+81.92 mV) reads negative, every reading exceeds it and the ALERT holds for
+good. Plan B wrote any 16-bit value; found on proper, whose 1 A servo trip on its 0.1 Ohm shunt is 45480.
 
 ### Constants
 
@@ -4976,7 +5325,9 @@ not fit the register, a negative trip included (plan B then fell back to polling
 - `const REGISTER_CALIBRATION: u8 = 0x05` — Calibration register.
 - `const REGISTER_MASK_ENABLE: u8 = 0x06` — Mask/Enable register: which condition drives ALERT, plus the read-back flags.
 - `const REGISTER_ALERT_LIMIT: u8 = 0x07` — Alert limit register: the trip, in the selected condition's LSBs.
+- `const REGISTER_MANUFACTURER_ID: u8 = 0xFE` — Manufacturer id register.
 - `const REGISTER_DIE_ID: u8 = 0xFF` — Die id register.
+- `const MANUFACTURER_ID: u16 = 0x5449` — What the manufacturer id reads: "TI" in ASCII.
 - `const DIE_ID: u16 = 0x2260` — The INA226's die id: its device id bits (15:4) with revision 0.
 - `const DIE_ID_MASK: u16 = 0xFFF0` — The die id's device bits. Bits 3:0 are the die revision, which differs by fab: TI's datasheet (SBOS547C, the Die ID register) lists 0x2260 (USA or Japan) and 0x2261 (USA), so an exact compare would refuse a genuine part.
 - `const CONFIGURATION: u16 = 0x4327` — The configuration plan B writes: continuous shunt and bus, 4-sample average, 1.1 ms conversions (~9 ms an update).
@@ -4987,6 +5338,70 @@ not fit the register, a negative trip included (plan B then fell back to polling
 - `const DEFAULT_MAX_CURRENT_MA: i64 = 5_000` — The default full-scale current, mA.
 - `const DEFAULT_ALERT_MA: i64 = 3_000` — The default over-current trip, mA (with an ALERT pin wired).
 - `const DEFAULT_PERIOD_MS: u32 = 100` — The default read period, ms.
+
+## `drivers::ina3221`
+
+_Tested by `src/ina3221/tests.rs`._
+
+The INA3221 three-channel shunt and bus voltage monitor: Coludo 2.0's servo currents, one channel a fin servo
+(doc/plan.md "Coludo 2.0 board"), where the INA226 stays on the single rail that needs fine steps. New in the port
+(plan B has none); proper validates it before it is soldered (doc/specs/proper.md). Register facts from TI's
+datasheet (SBOS576) and the Linux hwmon driver (drivers/hwmon/ina3221.c).
+
+UNLIKE THE INA226 there is no calibration and no current register: each channel reports its SHUNT VOLTAGE
+(12 bits and a sign in bits 15:3, 40 uV a step, +/-163.8 mV) and its BUS VOLTAGE (the same layout, 8 mV a step), so
+a current is the shunt voltage over the shunt: uV / mOhm is mA. On the common module's 0.1 Ohm shunts that is
+0.4 mA a step and 1.64 A full scale, room for an MG90S's 0.79 A peak.
+
+INTEGER units, as the INA226's: uV, mV and mA, no float. The register pointer does not auto-increment (as on the
+INA226), so every register is its own pointer write and two-byte read.
+
+The re-arm writes [`CONFIGURATION`] again: a general call returns the part to its reset configuration (one
+sample a conversion, where the fleet averages four).
+
+### `pub struct Channel`
+
+One channel's reading.
+
+### `pub struct SelfTest`
+
+What the register self-test read ([`Ina3221::self_test`]).
+
+- `fn failures(&self) -> Vec<String>` — What failed, in a few words; empty for a pass.
+
+### `pub struct CriticalTest`
+
+What the CRITICAL line showed ([`Ina3221::critical_test`]), true for high: idle, forced, released.
+
+- `fn failures(&self) -> Vec<String>` — What failed, in a few words; empty for a pass.
+
+### `pub struct Ina3221`
+
+One INA3221 on a bus.
+
+- `fn new(address: u8, shunt_mohms: i32) -> Ina3221` — A driver for the part at `address` with `shunt_mohms` on every channel; nothing is written until setup.
+- `fn address(&self) -> u8` — The I2C address.
+- `fn convert(&self, shunt: u16, bus_voltage: u16) -> Channel` — One channel from its two registers.
+- `fn read<Bus: I2c>(&self, bus: &mut Bus) -> Result<[Channel; CHANNELS], Fault<Bus::Error>>` — Read the three channels: each its shunt voltage, then its bus voltage, six separate reads.
+- `fn identify<Bus: I2c>(&self, bus: &mut Bus) -> Result<(), Fault<Bus::Error>>` — Read the die id; [`Fault::Identity`] when it is not the INA3221's (an INA226 at 0x40 is refused here).
+- `fn self_test<Bus: I2c>(&self, bus: &mut Bus) -> Result<SelfTest, Fault<Bus::Error>>` — The register self-test (proper's validate): the manufacturer and die ids and the configuration read back. Read-only.
+- `fn critical_test<Bus: I2c, Line: InputPin>(&self, bus: &mut Bus, delay: &mut dyn DelayNs, critical: &mut Line) -> Result<CriticalTest, Fault<Bus::Error>>` — The CRITICAL line test (proper's validate, `critical` the line as the board reads it): the flags read clear and the line read; channel 1's critical limit at its bottom, which any shunt voltage exceeds with no current flowing, and after two cycles the line read; the limit at its top again, the flags read clear, the line read. The limit is back at its top whatever happened.
+
+### Constants
+
+- `const ADDRESS: u8 = 0x40` — The default I2C address (A0 to GND; to VS 0x41, to SDA 0x42, to SCL 0x43).
+- `const REGISTER_CONFIGURATION: u8 = 0x00` — Configuration register.
+- `const REGISTER_SHUNT_VOLTAGE: u8 = 0x01` — Channel 1's shunt voltage register; channel n's is `0x01 + 2 (n - 1)`, its bus voltage the next.
+- `const REGISTER_CRITICAL_LIMIT: u8 = 0x07` — Channel 1's critical alert limit (the shunt voltage's format); channel n's is `0x07 + 2 (n - 1)`.
+- `const REGISTER_MASK_ENABLE: u8 = 0x0F` — Mask/Enable register: the alert flags (reading it clears them) and the latch enables.
+- `const REGISTER_MANUFACTURER_ID: u8 = 0xFE` — Manufacturer id register.
+- `const REGISTER_DIE_ID: u8 = 0xFF` — Die id register.
+- `const MANUFACTURER_ID: u16 = 0x5449` — What the manufacturer id reads: "TI" in ASCII.
+- `const DIE_ID: u16 = 0x3220` — The INA3221's die id (the INA226's is 0x2260: the two share 0x40 and the manufacturer id).
+- `const CONFIGURATION: u16 = 0x7327` — The configuration: all three channels, four samples averaged, 1.1 ms shunt and bus conversions, continuous shunt and bus -- the INA226's 0x4327 a channel (~26 ms for the three). Reset is 0x7127, one sample.
+- `const CRITICAL_LIMIT_TOP: u16 = 0x7FF8` — The critical limit's reset value: the top, +163.8 mV.
+- `const CHANNELS: usize = 3` — The channels.
+- `const DEFAULT_SHUNT_MOHMS: i32 = 100` — The shunt on the common module, milliohms (0.1 Ohm, R100).
 
 ## `drivers::lsm6dso32`
 
@@ -5060,6 +5475,15 @@ derivative-on-error. On the tick a dead line no longer slows the sampling, but i
 [`Lsm6dso32::wake`] keeps plan B's verdict as the operator's view: [`INTERRUPT_SILENT_LIMIT`] reads in a row
 without an edge mean the line is dead, and one edge means it is back.
 
+THE SELF-TEST ([`Lsm6dso32::self_test`], for proper's validate and the firmware's probe) is ST's own procedure
+(STMems_Standard_C_drivers lsm6dso32_self_test.c): the accel at 52 Hz and FS 00, five samples averaged after a
+discarded one, again with the positive self-test force on, |on - off| per axis inside 50..1700 mg; the gyro at
+208 Hz and +/-2000 dps the same way, inside 150..700 dps. The accel's resting samples carry a second check: FS 00 is
++/-4 g on the DSO32 (0.122 mg a count, 1 g about 8200 counts) but +/-2 g on an LSM6DSO or DSOX, which answer the
+same WHO_AM_I 0x6C and read gravity twice as large, and which the flight scale (+/-32 g here, +/-16 g there) would
+read at half the true acceleration. The part must lie still. The flight configuration is written again after,
+whatever happened.
+
 Units (decision D18): accel in f32 g and gyro in f32 degrees per second for the channels. The telemetry row
 keeps plan B's integers: the gyro columns are the RAW centidegree-per-second integer `raw x 70 x 100 // 1000`
 (never a formatted decimal; the host tools divide by 100 when they render) next to the accel in g and
@@ -5113,6 +5537,12 @@ One output burst, as the part reports it: raw signed counts.
 - `fn rate_degrees_per_second(&self) -> [f32; 3]` — The gyro in degrees per second: the `rate` channel, in the marks frame (x forward, y left, z up, through the board config's `axes` where a part is mounted otherwise). The (roll, pitch, yaw) rate is (gx, -gy, -gz): crates/control `attitude::rate_from_marks` maps it, for the attitude filter and the PID D term alike.
 - `fn rate_centidegrees_per_second(&self) -> [i32; 3]` — The gyro in centidegrees per second, plan B's integer to the digit (`raw x 70 x 100 // 1000`, floored): the telemetry's gx, gy, gz columns.
 
+### `pub struct SelfTest`
+
+What the self-test measured ([`Lsm6dso32::self_test`]).
+
+- `fn failures(&self) -> Vec<String>` — What failed, in a few words each: an axis outside ST's window, a gravity off the DSO32's scale; empty for a pass.
+
 ### `pub struct Lsm6dso32<F>`
 
 One LSM6DSO32, reached through the window `F` ([`OverSpi`] or [`OverI2c`]).
@@ -5128,6 +5558,7 @@ One LSM6DSO32, reached through the window `F` ([`OverSpi`] or [`OverI2c`]).
 - `fn frequency_fine<Bus>(&self, bus: &mut Bus) -> Result<i8, Fault<F::BusError>> where F: Interface<Bus>,` — Read INTERNAL_FREQ_FINE once (the bring-up's ODR line, through [`odr_hz`]): the part's own ODR offset, a two's-complement byte.
 - `fn probe<Bus>(&self, bus: &mut Bus) -> Result<Sample, Fault<F::BusError>> where F: Interface<Bus>,` — The on-demand self-test (lsm6dso32.probe): WHO_AM_I reads back the LSM6DSO32's identity, then one sample reads. The firmware logs each step and folds the magnitude of the accel into the line.
 - `fn diagnose<Bus>(&self, bus: &mut Bus) -> String where F: Interface<Bus>,` — Classify a failed setup at the wire level (lsm6dso32.diagnose through the bus window): read WHO_AM_I once and sort it with [`id_classify`] (0x00 is a chip-select not asserting, 0xFF a floating MISO).
+- `fn self_test<Bus>(&mut self, bus: &mut Bus, delay: &mut dyn DelayNs) -> Result<SelfTest, Fault<F::BusError>> where F: Interface<Bus>,` — ST's self-test and the gravity-scale check (see the module notes), then the flight configuration again (the self-test bit off, the stored bytes forgotten, the whole bring-up), whatever the test met. About a second.
 
 ### `pub fn odr_hz(fine: i8) -> f32`
 
@@ -5143,6 +5574,12 @@ LSB). 0 is the nominal 104.17 Hz; -33 is about 99.0 Hz, and the extremes are abo
 - `const CTRL1_XL: u8 = 0x10` — CTRL1_XL: accel output data rate and full scale.
 - `const CTRL2_G: u8 = 0x11` — CTRL2_G: gyro output data rate and full scale.
 - `const CTRL3_C: u8 = 0x12` — CTRL3_C: BDU (block data update), IF_INC (register auto-increment) and SIM (3- or 4-wire SPI).
+- `const CTRL5_C: u8 = 0x14` — CTRL5_C: the self-tests, ST_G (bits 3:2) and ST_XL (bits 1:0); 0 is normal mode.
+- `const OUTX_L_A: u8 = 0x28` — OUTX_L_A: the accel's six output bytes, x..z, signed little-endian.
+- `const SELF_TEST_MG_PER_COUNT: f32 = 0.122` — The accel at FS 00 on the DSO32 (+/-4 g), mg a count.
+- `const ACCEL_SELF_TEST_MG: core::ops::RangeInclusive<f32> = 50.0..=1700.0` — ST's accel self-test window, |on - off| per axis, mg.
+- `const GYRO_SELF_TEST_DPS: core::ops::RangeInclusive<f32> = 150.0..=700.0` — ST's gyro self-test window, |on - off| per axis, dps.
+- `const GRAVITY_G: core::ops::RangeInclusive<f32> = 0.8..=1.2` — The resting accel's magnitude at the DSO32's FS 00 scale a still DSO32 reads, g (an LSM6DSO or DSOX reads ~2).
 - `const INT1_CTRL: u8 = 0x0D` — INT1_CTRL: what drives the INT1 pin (accel data-ready is bit 0).
 - `const OUTX_L_G: u8 = 0x22` — OUTX_L_G: the first of the 12 output bytes, gyro x..z then accel x..z, signed little-endian and contiguous, so one burst fetches both.
 - `const STATUS_REG: u8 = 0x1E` — STATUS_REG: the data-available flags, XLDA (bit 0, accel) and GDA (bit 1, gyro), each set by a new conversion and cleared when its output is read. The registers after it run on to the output bytes: 0x1F (reserved), OUT_TEMP at 0x20..0x21, then OUTX_L_G, so one burst from here reads the flags and the sample together.
@@ -5186,7 +5623,8 @@ independent (an mg90s yaw with sg90 elevons), and the mixer commands angles by n
 _Tested by its own `mod tests`._
 
 The scripted bus the host tests drive the drivers with: an embedded-hal `I2c` ([`MockBus`]), a `DelayNs`
-([`MockDelay`]) and an `OutputPin` ([`MockPin`]) that all check their calls against ONE script, in order.
+([`MockDelay`]) and a pin ([`MockPin`]: driven as an `OutputPin`, read as an `InputPin`) that all check their calls
+against ONE script, in order.
 
 One script for the three is the point: a driver's correctness is often an ORDER -- the SDP810 must be stopped,
 left 3 ms, and only then started; the INA226's three registers are three separate reads; the VL53's XSHUT goes
@@ -5212,6 +5650,7 @@ and the pin on the same script.
 - `fn expect_write_read(&self, address: u8, write: &[u8], read: &[u8]) -> &MockBus` — Script a register read: `write` (the register address) then a read answered with `read`.
 - `fn expect_delay_ms(&self, milliseconds: u32) -> &MockBus` — Script a wait of `milliseconds`.
 - `fn expect_pin(&self, high: bool) -> &MockBus` — Script a control pin driven `high` (true) or low.
+- `fn expect_level(&self, high: bool) -> &MockBus` — Expect a line read, answered `high`.
 - `fn expect(&self, step: Step) -> &MockBus` — Script any step, as a golden transcript lists them.
 - `fn then_fail(&self) -> &MockBus` — Make the last scripted step fail: the bus NAKs it ([`MockError::NAK`], nothing is read back), the pin refuses it.
 - `fn then_fail_other(&self) -> &MockBus` — Make the last scripted step fail as the port, not the wire, fails it: the bus answers [`MockError::OTHER`] (nothing is read back), the pin refuses it.
@@ -5319,6 +5758,13 @@ Why an operator `update` was refused; nothing has changed when it is.
 
 What an accepted `update` did.
 
+### `pub struct SelfTest`
+
+What [`Sdp810::self_test`] read: the product id and the scale the restarted stream reports.
+
+- `fn known(&self) -> Option<(&'static str, u16)>` — The product's name and the scale its range streams ([`PRODUCTS`]); None for a number that is no SDP8xx.
+- `fn failures(&self) -> Vec<String>` — What failed, in a few words: a word's CRC, a product number no SDP8xx has, a stream scaled for the other range (every pressure would be off 4x); empty for a pass.
+
 ### `pub struct Sdp810`
 
 One SDP810 on a bus.
@@ -5337,6 +5783,7 @@ One SDP810 on a bus.
 - `fn pressure_hundredths(&self, raw: i16) -> i32` — The telemetry's dynamic pressure, Pa x 100, of a raw count: `raw x 100 // scale - zero`, plan B's column to the digit (floored, so -600 at scale 60 is -1000 and 200 is 333).
 - `fn airspeed(&self, pressure: f32) -> f32` — The indicated airspeed, m/s, of a dynamic pressure in Pa: q = rho v^2 / 2 inverted (sdp810._airspeed).
 - `fn read<Bus: I2c>(&mut self, bus: &mut Bus, delay: &mut dyn DelayNs) -> Result<Sample, Failure<Bus::Error>>` — Read and convert one frame: the run loop's pass (sdp810.run).
+- `fn self_test<Bus: I2c>(&mut self, bus: &mut Bus, delay: &mut dyn DelayNs) -> Result<SelfTest, Fault<Bus::Error>>` — The self-test (proper's validate; the firmware's `probe deep`): the stream stopped, the product id read ([`COMMAND_PRODUCT`], [`PRODUCT_LENGTH`] bytes), then, whatever that found, the stream started again through setup (stop, start, a CRC-checked frame, the scale latched again). [`SelfTest::failures`] judges it. The channel misses a read or two meanwhile; the tare is kept.
 - `fn stop<Bus: I2c>(&mut self, bus: &mut Bus)` — Best-effort stop of continuous mode (the setup-failure and teardown path); a dead bus is swallowed.
 - `fn tare(&mut self) -> Option<i32>` — Capture the last reading as the zero offset: the pad tare (update `{"zero": true}`, calibrate).
 - `fn calibrate(&mut self) -> Result<i32, &'static str>` — Calibrate: capture the still-air zero (sdp810.calibrate). Returns the tare to persist, or plan B's [`CALIBRATE_NO_READING`] before the first frame.
@@ -5377,6 +5824,9 @@ The telemetry's `airspeed_cms` of an airspeed in m/s: truncated toward zero, as 
 - `const AIR_DENSITY: f32 = 1.18` — The default air density, kg/m^3: ~25 degrees C at sea level (Florida, not ISA's 15 degrees C). The calm-pass trim overrides it per airframe.
 - `const DEFAULT_PERIOD_MS: u32 = 20` — The default read period, ms: ~50 Hz (the part's tau63 under 3 ms allows a fast poll).
 - `const NVS_ZERO_KEY: &str = "sdp810_zero"` — The NVS key (namespace `coludo`) of the stored tare: an i32 of Pa x 100, shared with plan B.
+- `const COMMAND_PRODUCT: [[u8; 2]; 2] = [[0x36, 0x7C], [0xE1, 0x02]]` — The product-id read's two commands, written one after the other (datasheet 5.3.6), the stream stopped first.
+- `const PRODUCT_LENGTH: usize = 18` — The product id's answer: the product number in two words, the serial in four, each word with its CRC.
+- `const PRODUCTS: [(u32, &str, u16); 8] = [` — The SDP8xx product numbers (datasheet 5.3.6) with the scale each streams: 60 for the -500 Pa parts, 240 for the -125 Pa. The operator's SDP810 reads 0x03020A01 and streams 60.
 - `const CALIBRATE_NO_READING: &str = "no reading yet"` — What [`Sdp810::calibrate`] answers before the first frame (plan B's calibrate() text).
 
 ## `drivers::separation`
@@ -5658,6 +6108,18 @@ One range read ([`Vl53::range`]).
 
 - `fn agl(self) -> Option<f32>` — The above-ground level in metres a valid range publishes (plan B's `distance_mm / 1000.0`), else None.
 
+### `pub struct XshutTest`
+
+What the XSHUT line test saw ([`Vl53::xshut_test`]).
+
+- `fn failures(&self) -> Vec<String>` — What failed, in a few words; empty for a pass.
+
+### `pub struct InterruptTest`
+
+What the GPIO1 data-ready line showed ([`Vl53::interrupt_test`]), true for high.
+
+- `fn failures(&self) -> Vec<String>` — What failed, in a few words; empty for a pass.
+
 ### `pub struct Settings`
 
 A VL53 ranger's settings, from its config block (the keys plan B's setup() reads, with its defaults).
@@ -5677,6 +6139,8 @@ One VL53-family ranger on a bus: which silicon it expects, and its XSHUT line if
 - `fn identify<Bus: I2c>(&self, bus: &mut Bus) -> Result<(), Fault<Bus::Error>>` — Read the model id; [`Fault::Identity`] when it is not this silicon's (the check behind [`Vl53::probe`], and setup's id gate).
 - `fn probe<Bus: I2c>(&self, bus: &mut Bus) -> Result<u16, Fault<Bus::Error>>` — The on-demand self-test (vl53l1x.probe, vl53l4cx.probe): the model id reads back as this silicon's, all 16 bits in one register read; answers that id, for the owner's 'probe: model id ok' line.
 - `fn diagnose<Bus: I2c>(&self, bus: &mut Bus) -> String` — Classify a failed setup at the wire level (vl53l1x.diagnose through i2cbus): read the model id's high byte (0xEA for the L1X, 0xEB for the L4CX) and sort it with [`id_classify`]; the other silicon in the socket reads as a 'wrong device'.
+- `fn xshut_test<Bus: I2c>(&mut self, bus: &mut Bus, delay: &mut dyn DelayNs) -> Result<XshutTest, Fault<Bus::Error>>` — The XSHUT line test (proper's validate): XSHUT driven low, and the model id read must go unanswered (the part in hardware standby); then the whole bring-up again, its XSHUT pulse first, so the part is back and ranging whatever the read said.
+- `fn interrupt_test<Bus: I2c, Line: InputPin>(&self, bus: &mut Bus, delay: &mut dyn DelayNs, line: &mut Line) -> Result<InterruptTest, Fault<Bus::Error>>` — The GPIO1 data-ready line test (proper's validate, `line` the line as the board reads it): a measurement awaited by its register for up to [`RANGE_TIMEOUT_MS`], the line read while it waits, the interrupt released, the line read again -- before the next measurement lands.
 
 ### `pub fn range_status(raw: u8) -> u8`
 
@@ -6250,6 +6714,503 @@ one the drivers do not send.
 - `const VERSION: u8 = 0x04` — UBX-MON-VER: the receiver's software, hardware and protocol versions.
 - `const HARDWARE: u8 = 0x09` — UBX-MON-HW: the receiver's hardware status (the antenna, jamming, safe boot).
 - `const MAXIMUM_PAYLOAD: usize = 1280` — The longest payload [`Frames`] keeps: NAV-SAT with 100 satellites is 1208 bytes; a longer length is noise.
+
+# `logger` — `src/avionics/crates/logger`
+
+_Uses: `flash_ring`, `recorder_wire`. External: none._
+
+_Integration tests: `tests/flight_20261003.rs`._
+
+## `logger`
+
+_Tested by its own `mod tests`._
+
+The nose logger's logic (doc/specs/logger.md), everything that needs no hardware, so the host tests run it: the
+firmware (src/avionics/logger, an ESP32-C6 + SEN0697) only moves bytes between the sensors, the flash, the console
+and the radio.
+
+- [`codec`]: one frame as a tagged, delta-coded record, and back;
+- [`sector`]: the 4 KiB sector's header (with its keyframe) and its CRC-checked chunks;
+- [`store`]: the `log` partition as a log of sectors over flash_ring's NOR [`flash_ring::Flash`]: the scan, the
+  writer, the eraser's reserve, and the flights it never erases;
+- [`activity`]: what is going on (still or moving, the 160 ms pre-roll, the launch, the flight complete);
+- [`position`]: the strapdown from the pad to the ejection, the barometric apogee and the descent;
+- [`pipeline`]: [`pipeline::Logger`], which runs every frame through those and stores what is worth it;
+- [`export`]: a sector as the old CLG3 records in text, the rows `src/logger/pull.py` turns back into `.bin`;
+- [`page`]: the beacon's page.
+
+### `pub type Imu = [i16; 6]`
+
+One BMI323 FIFO frame, raw counts: accel x, y, z, then gyro x, y, z (the part's own axes, as the old logger kept
+them: the host's tools take the mounting from the data).
+
+### `pub struct Sample`
+
+One frame as the logger handles it: its index on the boot's sensor clock, the IMU's counts, and the barometer's
+pressure and temperature as they stood at that frame (raw BMP581 counts; 0 = no reading yet).
+
+### `pub fn celsius(raw: i32) -> f32`
+
+The temperature in degrees Celsius from its raw 24-bit two's complement counts.
+
+### `pub fn altitude(pascal: f32, reference: f32, celsius: f32, reference_celsius: f32) -> f32`
+
+The height in metres of `pascal` above `reference` (decode.py's `altitude`): hypsometric with the mean of the two
+measured temperatures, since a hot pad reads ~5 % low on the standard atmosphere's 15 C.
+
+### Constants
+
+- `const PERIOD_US: u32 = 1250` — The BMI323's frame period at 800 Hz, microseconds: the logger's clock (frame `n` of a boot is `n` periods after its frame 0). Why 800 Hz: doc/specs/logger.md "Rates".
+- `const COUNTS_PER_G: f32 = 2048.0` — Accel counts per g at +-16 g.
+- `const COUNTS_PER_DPS: f32 = 16.384` — Gyro counts per degree per second at +-2000 dps.
+- `const PRESSURE_COUNTS_PER_PASCAL: f32 = 64.0` — BMP581 pressure counts per pascal.
+- `const TEMPERATURE_COUNTS_PER_DEGREE: f32 = 65536.0` — BMP581 temperature counts per degree Celsius (24-bit two's complement).
+- `const GRAVITY: f32 = 9.806_65` — Standard gravity, m/s^2 (flight.py's and decode.py's).
+
+## `logger::activity`
+
+_Tested by its own `mod tests`._
+
+What is going on (doc/specs/logger.md "Skipping similar records"), from every frame the FIFO delivers. The old
+logger's rules (src/logger/main.py), moved from 50 Hz frame counts to time:
+
+- [`Activity`]: **moving** while the accel moved by more than 0.05 g against the frame 20 ms before, any gyro
+  axis is over 5 dps, or the pressure is ~2 m off its mark from a second ago; **still** after 5 s of none of
+  that. While still one frame a second is kept (the heartbeat), and the frames skipped are held in a 128-frame
+  ring, so the frame that moves first comes after the 160 ms before it.
+- [`Launch`]: |a| over 3 g held 0.3 s, confirmed by a 5 m climb within 1 s of where that 3 g began (the operator,
+  2026-10-18; the old logger asked 20 m within 5 s). A hand holds 3 g too, for seconds when it whirls the logger
+  (3.6 s on the bench, 2026-10-18), so the burn's length cannot tell a motor; no hand climbs 5 m in a second, and
+  none of the bench's five shake sessions passes the rule, while TMS-7's 2026-10-03 flight passes it at ignition.
+  A launch that never climbs 5 m (flown flat) is no launch: recorded all the same, in the ring, unprotected.
+- [`Rest`]: the landing's own test, looser than stillness, as flight.py judges "at rest": |a| within 0.1 g of 1 g,
+  every gyro axis under 50 dps, the barometer steady within ~2 m. TMS-7 rocked on the ground after touchdown
+  (2026-10-03: 5-30 dps swings, the chute tugging it) and never read still for 10 s, while this reads it at rest
+  from 77.8 s (flight.py: 77.9 s). A chute descent is never at rest: it swings, and its descent breaks the band.
+- The flight is complete 10 s into the rest after the launch, or 3 min after it ([`complete`]).
+
+Stillness is judged against the recent past, never against a stored resting pose: a pose keeps reading "moved"
+once the airframe is set down another way up, and the logger would never settle.
+
+### `pub enum Keep`
+
+What [`Activity::observe`] decided for a frame.
+
+### `pub struct Activity`
+
+Still or moving, the heartbeat and the pre-roll.
+
+- `fn new(period_us: u32) -> Activity` — Nothing seen yet: moving, so the first seconds prove stillness before anything is skipped.
+- `fn still(&self) -> bool` — Whether the logger is still now.
+- `fn last_motion(&self) -> Option<u32>` — The last frame that moved, if any did.
+- `fn quiet(&self, frame: u32) -> u32` — Frames since the last motion at `frame` (since the first frame when nothing moved yet).
+- `fn observe(&mut self, sample: &Sample) -> Keep` — One frame (every frame the FIFO delivers, in order): whether to keep it.
+- `fn drain_preroll(&mut self, mut keep: impl FnMut(&Sample))` — The pre-roll ring's frames, oldest first, handed to `keep` and dropped: called on [`Keep::AfterPreroll`], before the frame itself.
+
+### `pub struct Launch`
+
+The launch detector.
+
+- `fn new(period_us: u32) -> Launch` — No launch yet.
+- `fn launched(&self) -> Option<u32>` — The launch's frame (where its 3 g began), once confirmed.
+- `fn force(&mut self, frame: u32)` — A launch at `frame` from the console (a bench test of the flight path), as if confirmed there; a launch already confirmed stays.
+- `fn observe(&mut self, sample: &Sample) -> Option<u32>` — One frame; Some(the frame the 3 g began) on the frame that confirms the launch, once.
+
+### `pub struct Rest`
+
+The landing's rest: from which frame the logger has been at rest (see the module notes).
+
+- `fn new() -> Rest` — Not at rest yet.
+- `fn since(&self) -> Option<u32>` — The frame the current rest began, if at rest.
+- `fn observe(&mut self, sample: &Sample)` — One frame.
+
+### `pub fn frames(seconds: f32, period_us: u32) -> u32`
+
+Frames in `seconds` at `period_us`, at least one.
+
+### `pub fn complete(launched: u32, frame: u32, rested: u32, period_us: u32) -> bool`
+
+Whether a flight launched at `launched` is complete at `frame`, `rested` frames into its rest: [`LANDED_S`] at
+rest, or [`FLIGHT_S`] since the launch.
+
+### Constants
+
+- `const HEARTBEAT_S: f32 = 1.0` — While still, one frame each this long is kept, seconds: the heartbeat, and how often the pressure mark moves.
+- `const PREROLL_FRAMES: usize = 128` — The frames skipped while still that the first moving frame brings with it: 160 ms at 800 Hz.
+
+## `logger::codec`
+
+_Tested by its own `mod tests`._
+
+One frame as a record (doc/specs/logger.md "Records"): a tag byte, then zigzag LEB128 varints, each value a delta
+against the last one of its kind in the same sector. The state those deltas run from starts at the sector's
+keyframe (crate::sector), so every sector decodes on its own.
+
+| tag | record |
+|---|---|
+| `0x00`-`0x7F` | an IMU frame `tag + 1` frames after the last one stored, then ax ay az gx gy gz |
+| `0x80` | an IMU frame after a longer gap: the gap, then the six |
+| `0x81` | the pressure from the next IMU frame on |
+| `0x82` | the temperature from the next IMU frame on |
+| `0x83` | an event: its code, then its frame |
+
+No record starts with 0xFF, the erased byte, though a varint byte may be one: a chunk's length and CRC
+(crate::sector) say where the records end, never an erased byte.
+
+### `pub enum Event`
+
+What an event record says happened.
+
+- `fn code(self) -> u32` — The event's code in a record.
+- `fn from_code(code: u32) -> Event` — The event a record's `code` names.
+- `fn name(self) -> &'static str` — Its name in the export and the console.
+
+### `pub struct State`
+
+The values the next record's deltas run from: the last frame stored, and the pressure and temperature in force.
+A sector's keyframe is one of these (crate::sector `Header::key`).
+
+### `pub enum Item`
+
+What a record decodes to.
+
+### `pub enum CodecError`
+
+Why a record did not decode.
+
+### `pub fn zigzag(value: i64) -> u64`
+
+`value` zigzagged: small magnitudes of either sign become small unsigned numbers.
+
+### `pub fn unzigzag(value: u64) -> i64`
+
+[`zigzag`] undone.
+
+### `pub fn put_varint(out: &mut Vec<u8>, mut value: u64)`
+
+`value` appended as an LEB128 varint: seven bits a byte, low first, the high bit set on every byte but the last.
+
+### `pub fn get_varint(bytes: &[u8], at: &mut usize) -> Result<u64, CodecError>`
+
+The varint at `*at`, `*at` moved past it.
+
+### `pub fn encode(state: &mut State, sample: &Sample, out: &mut Vec<u8>)`
+
+`sample` appended as records against `state`, which then holds it: a pressure and a temperature record first when
+either changed, then the IMU frame. `sample.frame` is after `state.frame`.
+
+### `pub fn encode_event(event: Event, frame: u32, out: &mut Vec<u8>)`
+
+`event` at `frame` appended as a record.
+
+### `pub fn decode(state: &mut State, bytes: &[u8], mut visit: impl FnMut(Item)) -> Result<(), CodecError>`
+
+Every record in `bytes`, decoded against `state` (which then holds the last), handed to `visit` in order.
+
+Errors: the records end part-way through one, or hold a tag no record has; what came before was handed over.
+
+### Constants
+
+- `const MAXIMUM_SAMPLE_BYTES: usize = 6 + 6 + 1 + 5 + 6 * 3` — The most bytes one frame's records take: the pressure and the temperature (a tag and five varint bytes each), then an IMU frame (a tag, a five-byte gap, six three-byte deltas).
+- `const MAXIMUM_EVENT_BYTES: usize = 11` — The most bytes one event takes: a tag and two five-byte varints.
+
+## `logger::export`
+
+_Tested by its own `mod tests`._
+
+A sector as text, in the old format (doc/specs/logger.md "Text export"): one row per stored frame, the old CLG3
+record `<I6hii` in decimal, `<ms>;<ax>;<ay>;<az>;<gx>;<gy>;<gz>;<pressure>;<temperature>`. The console frames each
+sector as one segment:
+
+```text
+segment <boot> <segment> <period_us> <mcu_ms>
+<rows>
+event <name> <ms>
+end <rows> <crc32>
+```
+
+The CRC-32 (zlib's, as Python's `binascii.crc32`) covers the rows, each with its `\n`: the console's text is not
+byte-exact (it turns `\n` into `\r\n`, and a hub drops bytes), so src/logger/pull.py checks every segment and
+asks again for one that fails. It then writes the rows into `bBBBBB_sSSSS.bin` CLG3 files, which decode.py,
+flight.py and flight_plots.py read as they read the old logger's.
+
+A row's millisecond is the old one: the sensor's clock from the boot's frame 0, `origin_ms + frame x period_us /
+1000` (floored). At 800 Hz every frame still gets a millisecond of its own.
+
+### `pub struct Record`
+
+One old CLG3 record.
+
+### `pub struct Segment`
+
+A sector read back: its header, its records, its events (with their ms), and whether its records ended cleanly.
+
+### `pub fn ms_of(header: &Header, frame: u32) -> u32`
+
+The ms of `frame` under `header`.
+
+### `pub fn segment(bytes: &[u8]) -> Option<Segment>`
+
+The sector `bytes` (a whole sector) read back; None when its header does not read.
+
+### `pub fn row(record: &Record, out: &mut String)`
+
+A record as its row, `\n` included.
+
+### `pub fn text(segment: &Segment, number: u32) -> String`
+
+The segment's text as the console prints it, numbered `number` in its boot: the `segment` line, the rows, the
+events, the `end` line with the rows' count and CRC.
+
+## `logger::page`
+
+_Tested by its own `mod tests`._
+
+The beacon's page (doc/specs/logger.md "The beacon and its page"): where the logger is, in metres from the pad,
+as far as an IMU and a barometer can tell. The strapdown's point at the ejection, the barometric apogee, the
+descent and the rest, and the plain statement that the drift under the chute is not measured. Served by the
+glider's captive portal (crates/beacon `esp`); it refreshes itself every 5 s.
+
+### `pub fn page(title: &str, boot: u32, summary: &Summary, note: Option<&str>) -> String`
+
+The page for boot `boot`'s `summary`, named `title` (the access point's name), with a `note` under the title
+(the firmware's: a summary read back after a reset).
+
+## `logger::pipeline`
+
+_Tested by its own `mod tests`._
+
+[`Logger`]: every frame through the logger's rules into the store (doc/specs/logger.md). The firmware calls
+[`Logger::sample`] for each frame the FIFO delivers, in order, and [`Logger::tick`] once a loop (10 ms):
+
+- crate::activity says whether a frame is kept (all of them while moving, one a second while still, the 160 ms
+  pre-roll when a motion starts), whether the launch is confirmed, and when the flight is complete;
+- crate::position follows the flight;
+- kept frames are encoded (crate::codec) into a chunk, which goes to the store (crate::store) when it is full or
+  [`FLUSH_MS`] after its first record; a sector that has no room for it is closed and the next opened, its
+  keyframe the state the chunk's records run from;
+- the tick erases ahead while the logger is still, up to [`RESERVE_SECTORS`] (~37 s of full-rate motion), so a
+  flight's boost, coast and ejection run with no erase at all (a 4 KiB erase stalls the C6's one core; the BMI323's FIFO covers 182 ms of it);
+- a launch protects the boot from [`PREROLL_PROTECT_S`] before its 3 g, and every sector after it;
+- the logger stops on the flight complete, on BOOT, from the console, or when the next sector could only come
+  from a flight ("flash full of flights"). Each stop is an event record, then the chunk is flushed.
+
+### `pub enum Phase`
+
+Where the logger is.
+
+### `pub struct Counts`
+
+What the logger counted.
+
+### `pub struct Logger<F: Flash>`
+
+The logger: the rules, the encoder and the store.
+
+- `fn new(store: Store<F>, boot: u32, period_us: u32, origin_ms: u32) -> Logger<F>` — Boot `boot`'s logger over `store`, at `period_us` a frame, its frame 0 at `origin_ms` on the MCU clock; stopped at once when the store is full of flights.
+- `fn halted(mut self, why: Event) -> Logger<F>` — The logger stopped for `why` from the start, writing nothing: a boot after a completed flight, which beacons and records nothing until BOOT.
+- `fn phase(&self) -> Phase` — Where the logger is.
+- `fn counts(&self) -> Counts` — What it counted.
+- `fn store(&self) -> &Store<F>` — The store.
+- `fn store_mut(&mut self) -> &mut Store<F>` — The store, to clean it (the console's `clean confirm`, only while stopped).
+- `fn still(&self) -> bool` — Whether the logger is still now.
+- `fn launched(&self) -> Option<u32>` — The launch's frame (where its 3 g began).
+- `fn summary(&self) -> Summary` — The flight as the page shows it.
+- `fn landed(&self) -> bool` — Whether the logger has come to rest after its launch: still, and something moved since the launch (the beacon's moment; a launch marked on a still bench lands only once it has moved and settled).
+- `fn origin(&self) -> Option<u32>` — The motion's first frame: the clock of [`Logger::summary`] (the launch's, once there is one).
+- `fn frame(&self) -> u32` — The latest frame.
+- `fn take_flights(&mut self) -> Option<Vec<Flight>>` — The flights, when they changed since the last call: the firmware saves them to NVS.
+- `fn sample(&mut self, sample: Sample)` — One frame, every frame the FIFO delivers, in order.
+- `fn tick(&mut self, now_ms: u32)` — One loop's housekeeping at `now_ms`: the chunk flushed when it is due, one erase when one is wanted.
+- `fn force_launch(&mut self)` — The launch, from the console (a bench test of the flight path): as if confirmed at the latest frame.
+- `fn force_complete(&mut self)` — The flight complete, from the console (a bench test): rested at the latest frame.
+- `fn stop(&mut self, why: Event)` — Stopped for `why` (an event record, then the chunk flushed and the sector closed); a second stop is nothing.
+
+### Constants
+
+- `const FLUSH_MS: u32 = 500` — A chunk goes to the flash this long after its first record at the latest, ms: what a power cut can cost.
+- `const PREROLL_PROTECT_S: f32 = 30.0` — A launch protects its boot from this long before its 3 g began, seconds.
+- `const RESERVE_SECTORS: usize = 64` — The erased sectors kept ahead while still: ~37 s of full-rate motion (6.8 KB/s measured) with no erase, the boost, the coast and the ejection; past them the logger erases as it goes (a 4 KiB erase ~45 ms, the FIFO 182 ms). The operator, 2026-10-18: half the unprotected space held erased had cost the ring half its history (a bench round overwritten). At most half the unprotected sectors on a small flash.
+- `const BEACON_REST_S: f32 = 5.0` — The rest after a launch is a landing this long into it, seconds: the beacon comes up then (firmware), and the strapdown stops at its start.
+
+## `logger::position`
+
+_Tested by its own `mod tests`._
+
+The position since the launch (doc/specs/logger.md "The beacon and its page"), on board, as src/logger/flight.py
+measures it on the host:
+
+- **On the pad** (still) the gravity vector and the gyro bias are averaged, and the pressure and temperature
+  are the ground's.
+- **From the first moving frame** a strapdown runs: the gyro attitude levelled on the pad's gravity, the bias
+  removed, the accelerometer integrated in that frame (trapezoids, as flight.py's `_strapdown`). A motion that
+  comes back to still without a launch is dropped.
+- **It stops at the ejection**: the first shock over 3 g at least 1 s after burnout (the specific force along the
+  pad's up axis turning negative), or the gyro at its +-2000 dps rail, past which the attitude is lost. TMS-7's
+  2026-10-03 flight: flight.py put the ejection at 8.50 s, 463 m up, 166 m downrange.
+- **The barometer** gives the apogee and the descent; the drift under the chute is the wind's, which no IMU sees.
+
+The horizontal axes are the logger's own +x and +y as they lay on the pad, projected onto the level: a direction a
+searcher can use when the logger's +x is marked on the airframe (there is no compass yet). The C6 has no FPU: f32
+in software costs a few microseconds a frame, ~3 % of the core at 800 Hz, and only from the first moving frame.
+
+### `pub enum Stop`
+
+Why the strapdown stopped.
+
+### `pub struct Point`
+
+Where the strapdown left the logger, metres from the pad: x and y along the logger's pad +x and +y projected onto
+the level (the reference axis is +y when +x stood within 20 degrees of vertical), z up.
+
+- `fn distance(&self) -> f32` — The horizontal distance from the pad, metres.
+
+### `pub struct Summary`
+
+What the page shows of a flight.
+
+- `fn to_bytes(&self) -> [u8; SUMMARY_BYTES]` — The summary as bytes, kept across a reset so the beacon's page outlives one.
+- `fn from_bytes(bytes: &[u8]) -> Option<Summary>` — A summary [`Summary::to_bytes`] wrote; None for bytes of another size or version.
+
+### `pub struct Estimator`
+
+The pad's averages, the strapdown, and the barometer's story.
+
+- `fn new(period_us: u32) -> Estimator` — Nothing seen yet, at `period_us` a frame.
+- `fn observe(&mut self, sample: &Sample, moving: bool, launched: bool)` — One frame: `moving` when something moved in the last second (crate::pipeline), `launched` once the launch is confirmed.
+- `fn rested(&mut self, frame: u32)` — The flight came to rest at `frame` (its last motion): the rest kept once, the strapdown stopped there if it still ran (a bench flight, or a flight with no ejection seen), so it cannot drift on the ground.
+- `fn origin(&self) -> Option<u32>` — The motion's first frame, once a launch keeps it.
+- `fn summary(&self) -> Summary` — What the page shows.
+
+### Constants
+
+- `const SUMMARY_BYTES: usize = 3 + 10 * 4` — The bytes of a [`Summary`] kept across a reset (the firmware's NVS): a version, the flags, the stop, ten f32.
+
+## `logger::sector`
+
+_Tested by its own `mod tests`._
+
+One 4 KiB sector of the `log` partition (doc/specs/logger.md "The store"): a header, then chunks of records.
+
+The header, 56 little-endian bytes at offset 0, programmed with one call when the sector opens:
+
+| off | type | field |
+|---|---|---|
+| 0 | `[u8; 4]` | magic `CLG5` |
+| 4 | u8 | layout version = 1 |
+| 5 | u8 | protected: 0xFF no, 0x00 yes. Outside the CRC, so a sector written before a launch can be protected later (a program only clears bits) |
+| 6 | u16 | reserved 0 |
+| 8 | u32 | sequence: +1 for every sector opened, across boots |
+| 12 | u32 | boot |
+| 16 | u32 | the frame period, us |
+| 20 | u32 | the MCU clock at the boot's frame 0, ms (the export's timestamps count from it) |
+| 24 | u32 | the MCU clock when the sector opened, ms (the cross-check, as the old segments' header) |
+| 28 | u32 | the keyframe's frame index |
+| 32 | `[i16; 6]` | the keyframe's IMU counts |
+| 44 | i32 | the keyframe's pressure |
+| 48 | i32 | the keyframe's temperature |
+| 52 | u32 | CRC-32 (zlib) over bytes 0..5 and 6..52 |
+
+A chunk: a length byte (1..=[`MAXIMUM_PAYLOAD`]), that many bytes of records (crate::codec), and a CRC-32 over the
+length byte and the records. One chunk is one flash program, so a power cut tears at most the one being written,
+and a reader stops at the first chunk that does not check out: an erased length byte (0xFF), a length past the
+sector, or a CRC that fails.
+
+### `pub struct Header`
+
+What a sector's header holds.
+
+- `fn to_bytes(&self, protected: bool) -> [u8; HEADER_BYTES]` — The header's bytes, with the protected byte as `protected` says.
+- `fn from_bytes(bytes: &[u8]) -> Option<(Header, bool)>` — The header in `bytes` (a sector's first [`HEADER_BYTES`] or more) and whether it is protected; None when the magic, the version or the CRC does not match (an erased sector, a torn header, another build's layout).
+
+### `pub fn encode_chunk(payload: &[u8], out: &mut Vec<u8>)`
+
+`payload` as a chunk's bytes, appended to `out`. `payload` is 1..=[`MAXIMUM_PAYLOAD`] bytes.
+
+### `pub fn chunks(sector: &[u8]) -> (Vec<&[u8]>, usize)`
+
+The chunks of a whole `sector` (its [`SECTOR_BYTES`]), each payload in order, up to the first that does not check
+out, and the offset where that is: the sector's end as written.
+
+### Constants
+
+- `const SECTOR_BYTES: usize = flash_ring::BLOCK_BYTES as usize` — A sector: one NOR erase unit.
+- `const MAGIC: [u8; 4] = *b"CLG5"` — The magic: no erased, programmed-out or old-logger (`CLG1`-`CLG3`) byte run reads as a sector.
+- `const VERSION: u8 = 1` — The layout version this build writes and reads: the header, the chunks and the records (crate::codec).
+- `const HEADER_BYTES: usize = 56` — The header's size: the first chunk starts here.
+- `const PROTECTED_AT: usize = 5` — Where the protected byte sits.
+- `const ERASED: u8 = 0xFF` — The erased byte.
+- `const MAXIMUM_PAYLOAD: usize = 250` — The longest chunk payload: its length must fit a byte that is never 0xFF.
+- `const CHUNK_OVERHEAD: usize = 1 + 4` — A chunk's bytes beyond its payload: the length byte and the CRC.
+
+## `logger::store`
+
+_Tested by its own `mod tests`._
+
+The `log` partition as a log of 4 KiB sectors (doc/specs/logger.md "The store"), over flash_ring's NOR
+[`Flash`]: the firmware plugs in `esp_partition_*`, the tests a [`flash_ring::MemoryFlash`] that cuts power.
+
+- **The scan** at boot reads every sector's header: a good one is a written sector, an all-0xFF one an erased
+  slot (proved all 0xFF by a read-back before it is opened), anything else foreign (a torn header, a torn erase,
+  another build's bytes): erased first.
+- **The writer** opens the next erased slot after the last one opened, in ring order (the wear spreads), programs
+  the header, then appends chunks (crate::sector), one program each.
+- **The eraser** erases one sector a step, while fewer than the reserve the caller asks for are erased: a foreign
+  slot first, then the oldest written sector that is not protected. It never takes the open sector.
+- **Flights are never erased.** A launch protects its boot from a sequence number on ([`Flight`], kept by the
+  firmware in NVS as the old logger kept `flights.txt`): those sectors get their protected byte programmed, and so
+  does every sector opened protected. When no sector can be erased and none is erased, the store is full of
+  flights and the writer has nowhere to go.
+
+One handle does both jobs: on the C6 one thread writes and erases, so nothing here takes a lock.
+
+### `pub struct Flight`
+
+A protected flight: its boot's sectors from `first_sequence` on.
+
+- `fn covers(&self, boot: u32, sequence: u32) -> bool` — Whether this flight protects a sector of `boot` numbered `sequence`.
+
+### `pub struct Written`
+
+A written sector, as its header told.
+
+### `pub enum Slot`
+
+What a slot holds.
+
+### `pub enum Erasure`
+
+What one [`Store::erase_step`] did.
+
+### `pub enum StoreError<E>`
+
+Why a store call failed.
+
+### `pub struct Store<F: Flash>`
+
+The partition as a log of sectors.
+
+- `fn scan(flash: F, flights: Vec<Flight>) -> Result<Store<F>, F::Error>` — The store on `flash`, its slots read from their headers; `flights` are the protected ones (from NVS).
+- `fn slots(&self) -> &[Slot]` — Every slot.
+- `fn flights(&self) -> &[Flight]` — The protected flights.
+- `fn flash(&self) -> &F` — The partition's handle.
+- `fn erased(&self) -> usize` — Erased slots.
+- `fn protected(&self) -> usize` — Protected sectors.
+- `fn open_sequence(&self) -> Option<u32>` — The open sector's sequence number.
+- `fn open(&mut self, header: &mut Header, protected: bool) -> Result<u32, StoreError<F::Error>>` — A sector opened for `header` (its sequence number filled in here, and returned), its protected byte set when `protected`: the next erased slot after the last one opened, proved all 0xFF first. The sector open before is closed.
+- `fn room(&self) -> usize` — The bytes one more chunk may still take in the open sector, its length byte and CRC included; 0 with none open.
+- `fn append(&mut self, chunk: &[u8]) -> Result<(), StoreError<F::Error>>` — `chunk` (crate::sector `encode_chunk`'s bytes) programmed at the open sector's end.
+- `fn close(&mut self)` — The open sector closed: the next chunk needs [`Store::open`].
+- `fn protect(&mut self, boot: u32, first_sequence: u32) -> Result<(), StoreError<F::Error>>` — `boot`'s sectors from `first_sequence` on protected, now and from here on: the open one and those already written get their protected byte programmed. Recorded in [`Store::flights`] (the firmware saves them).
+- `fn erasable(&self) -> bool` — Whether the eraser could free a sector: a foreign slot, or a written sector neither protected nor open.
+- `fn erase_step(&mut self, reserve: usize) -> Result<Erasure, StoreError<F::Error>>` — One erase, when fewer than `reserve` slots are erased: see [`Store::candidate`].
+- `fn clean(&mut self) -> Result<(), StoreError<F::Error>>` — Every slot erased, the flights forgotten: after a read-out ([`Store::forget_flights`], then [`Store::clean_slot`] for each slot; the console takes them one at a time).
+- `fn forget_flights(&mut self)` — The flights forgotten, and the open sector closed: a clean's first step.
+- `fn clean_slot(&mut self, slot: u32) -> Result<bool, StoreError<F::Error>>` — One slot of a clean: erased, flight or not, unless already proved erased; true when it was erased now. The console cleans slot by slot so the sampling loop, and the task watchdog it feeds, never wait on the whole flash (~28 s for 624 sectors).
+- `fn boots(&self) -> Vec<u32>` — The boots that left sectors, oldest first.
+- `fn sectors_of(&self, boot: u32) -> Vec<(u32, Written)>` — `boot`'s sectors as (slot, written), in sequence order.
+- `fn read(&self, slot: u32) -> Result<Vec<u8>, StoreError<F::Error>>` — The whole sector in `slot`.
+- `fn used(&self, slot: u32) -> Result<usize, StoreError<F::Error>>` — The bytes `slot`'s chunks fill (its header included): how much of the sector was written.
 
 # `mission` — `src/avionics/crates/mission`
 
@@ -8075,6 +9036,1143 @@ The stall rule, its limit fixed at bring-up from the watchdog's `stall_ms` and t
 - `fn new(stall_ms: f32, tick_ms: f32) -> Stall` — The rule for a `stall_ms` limit on a control thread that ticks every `tick_ms`.
 - `fn step(&self, now_ms: u32, last_tick_ms: u32, ticked: bool, controlling: bool) -> bool` — Whether the control thread has stalled: the board controls a flight, the thread has ticked, and its last tick is older than the limit.
 
+# `proper_ui` — `src/avionics/crates/proper_ui`
+
+_Uses: `drivers`, `gnss`. External: embedded-graphics, embedded-hal, serde_json._
+
+## `proper_ui`
+
+proper's user interface (doc/specs/proper.md "User interface"), the half that needs no hardware and so is tested
+here on the host. The firmware (src/avionics/proper) reads the pulse counter, the buttons, the INA226 and the ADC
+and hands their numbers in; it draws what these modules compose:
+
+- [`screen`]: the 128 x 128 frame, its text lines, and the SH1107 that shows it;
+- [`input`]: the encoder's clicks and the two buttons' pushes and holds, as the menu's events;
+- [`wiring`]: the buses' wire roles and the wiring checklist, with what proper proves by itself;
+- [`power`]: the INA226's current made true, the figures since a plug-in, the trace, the trims;
+- [`pins`]: the signal wires by number, a PWM's plan, a pulse train as RMT symbols, a waveform summed up;
+- [`probe`]: the I2C probe's two scans, the parts' id reads, an `expect=` pattern;
+- [`sd`]: an SD card's CID words and validate's card check judged;
+- [`settings`]: the calibration on its page, its bounds, the knob's edit;
+- [`validate`]: validate and tune on the parts' flight drivers, their verdicts counted and judged;
+- [`menu`]: the pages (bus, part, wiring, action, power, ALERT) and what each screen line says.
+
+## `proper_ui::field`
+
+_Tested by its own `mod tests`._
+
+The GNSS field page and its log row (doc/specs/proper.md "UART (GNSS)", the sky view): what a module tells of its
+fix, its signals and its antenna, for a test under open sky with proper on its battery. The flight engine
+(`gnss::Gnss`) keeps what the flight records (the fix, the four strongest C/N0); this keeps the rest the module
+sends: every satellite with its C/N0 and whether the solution uses it (GSV and GSA, or UBX NAV-SAT), the DOPs, a
+u-blox's accuracy estimates (NAV-PVT) and its front end (MON-HW: the antenna power, the AGC, the noise, the
+jamming indicator). Positions are never shown or logged.
+
+### `pub struct Satellite`
+
+One satellite in view.
+
+### `pub struct Field`
+
+What the field page knows of the module.
+
+- `fn new(started_us: u64) -> Field` — Nothing known yet, the page started at `started_us`.
+- `fn mode(&self) -> i32` — The fix mode now (1 none, 2 2D, 3 3D).
+- `fn sentence(&mut self, sentence: &str, now_us: u64)` — One checksum-valid NMEA sentence, received at `now_us`.
+- `fn message(&mut self, message: &ubx::Message, now_us: u64)` — One UBX message, received at `now_us`: NAV-PVT, NAV-SAT, MON-HW.
+- `fn lines(&self, now_us: u64, per_second: u32) -> Vec<String>` — The page's lines at `now_us`, the module's solutions a second `per_second`.
+- `fn bars(&self, full: i32) -> Vec<i32>` — The bars: a satellite a bar, strongest first, its height its C/N0 in `full`ths of [`CN0_FULL`]; a used one wide, an unused one thin.
+- `fn row(&self, now_us: u64, per_second: u32) -> String` — The log row at `now_us` ([`LOG_HEADER`]'s columns, `;`; an unknown value empty).
+
+### Constants
+
+- `const CN0_FULL: u32 = 50` — The bars' full scale, dB-Hz: a strong satellite under open sky (>= ~40 fixed in under a minute on the 2026-10-04 bench).
+- `const LOG_HEADER: &str = "seconds;utc;mode;used;in_view;hdop;pdop;vdop;h_acc_m;v_acc_m;cn0_top4;cn0_max;\ antenna;ant...` — The log's header row (`;`, as the device's CSVs).
+
+## `proper_ui::input`
+
+_Tested by its own `mod tests`._
+
+proper's controls (doc/specs/proper.md "User interface"): the KY-040's turns and push, and the XIAO's BOOT button
+as the fallback, as the menu's four [`Event`]s. The firmware reads the hardware (the pulse counter's running count,
+the encoder's two lines, the buttons' levels); this is the arithmetic.
+
+- **Turn**: one click is one full quadrature cycle of the KY-040 (CLK falls and rises once), which the pulse
+  counter, counting every edge of both lines, sees as [`COUNTS_PER_CLICK`]. A click counts once the count moved
+  3/4 of the way, so a knob resting on a contact's edge (one line chattering) never steps; whenever both lines
+  read high the knob sits on a click, and the count is taken as exact there.
+- **Push** (< [`SHORT_MS`]) selects; **hold** (>= [`HOLD_MS`]) goes back, at the moment it is reached, not on the
+  release; a press in between does nothing. BOOT: a click is the next item, a hold selects.
+
+### `pub enum Event`
+
+What the operator asked of the menu.
+
+### `pub struct Clicks`
+
+The turns, from the pulse counter's running count.
+
+- `fn new(count: i32) -> Clicks` — Starts at the counter's `count` (the knob at rest on a click).
+- `fn turned(&mut self, count: i32, resting: bool) -> i32` — The clicks since the last call, right positive. `resting` says both lines read high: the knob sits on a click, so the count is a whole number of clicks from the last one (the nearest, if an edge was missed).
+
+### `pub enum Press`
+
+What a button did.
+
+### `pub struct Button`
+
+One push button, debounced and timed.
+
+- `fn new() -> Button` — A released button.
+- `fn update(&mut self, pressed: bool, now_ms: u32) -> Option<Press>` — The button read `pressed` at `now_ms` (a free-running millisecond clock); what it did, if anything.
+
+### `pub fn encoder_event(press: Press) -> Event`
+
+The encoder's push as an event: a push selects, a hold goes back.
+
+### `pub fn boot_event(press: Press) -> Event`
+
+BOOT's press as an event: a click is the next item, a hold selects.
+
+### Constants
+
+- `const COUNTS_PER_CLICK: i32 = 4` — The pulse counter's counts per click.
+- `const SHORT_MS: u32 = 400` — A press shorter than this selects, ms.
+- `const HOLD_MS: u32 = 700` — A press held this long goes back, ms.
+- `const DEBOUNCE_MS: u32 = 20` — A level must hold this long to count (contact bounce), ms.
+
+## `proper_ui::menu`
+
+_Tested by its own `mod tests`._
+
+proper's menu (doc/specs/proper.md "User interface"): Bus -> Part -> the wiring checklist -> Action. A turn picks
+the next or the previous item, a push selects, a hold goes back. The console's `bus` jumps straight to a bus's
+checklist (the display follows the console).
+
+The screen is 16 lines: the top one is the status (the bus, the part's current and supply, the cell when there is
+no USB), then the page's title, its body, and at the bottom what a turn, a push and a hold do. The power action
+(P2) has its page, the trace over [`TRACE_LINES`] lines and the figures under it; the other actions and the known
+parts arrive with their milestones (P4..P10), and until then an action says which milestone brings it.
+
+**An ALERT** (the part past its current limit) takes the screen from any page: proper has let every wire float,
+and the page says to unplug the part. A push or a hold then opens the bus's checklist afresh, the supply wires
+first (doc/specs/proper.md "The wiring checklist").
+
+**The settings page** is the bus list's last entry: the calibration, edited by the knob (crate::settings). What a
+push there asks for (a zero, a value kept) waits in [`Menu::take_request`] for the firmware, which answers with
+[`Menu::notice`].
+
+### `pub enum Page`
+
+Where the menu is.
+
+### `pub enum Action`
+
+An action the firmware runs when the menu asks.
+
+### `pub struct Menu`
+
+The menu's state.
+
+- `fn new() -> Menu` — The bus list, AUTO first.
+- `fn page(&self) -> Page` — The page shown.
+- `fn bus(&self) -> Bus` — The chosen bus.
+- `fn checklist(&self) -> &Checklist` — The chosen bus's checklist.
+- `fn checklist_mut(&mut self) -> &mut Checklist` — The checklist, to hand it readings or the console's confirm.
+- `fn update(&mut self, values: Values)` — The settings as they are now: the page shows them, and an edit starts from them.
+- `fn take_request(&mut self) -> Option<Request>` — What the settings page asks for, once.
+- `fn notice(&mut self, text: String)` — The firmware's answer to a request, shown on the settings page.
+- `fn take_action(&mut self) -> Option<Action>` — The action the menu asks for, once.
+- `fn result(&mut self, title: String, lines: Vec<String>)` — An action's result: its page, when the menu is where the action left it (its result page, or the actions after a hold); a late result never covers an ALERT or a checklist put up meanwhile (the text is kept, unshown).
+- `fn offer_live(&mut self)` — The result just shown offers the live view: a push opens it.
+- `fn live(&mut self, lines: Vec<String>, trace: Option<Vec<i32>>)` — The live view's lines and a barometer's pressure trace, when the live page is still shown (a late refresh never takes the page back).
+- `fn live_trace(&self) -> Option<&[i32]>` — The live page's pressure trace, for the screen to draw over its first [`LIVE_TRACE_LINES`] lines.
+- `fn choose_bus(&mut self, bus: Bus)` — The console's `bus`: that bus's checklist, fresh.
+- `fn confirm_wiring(&mut self)` — The wiring checklist's push (the console's `wiring confirm` too): the list confirmed, the actions next -- unless a wire is shown wrong, when the list stays (the action waits for the wire).
+- `fn alert(&mut self, limit_ma: i64)` — The INA226's ALERT: the part went past `limit_ma`; the alert page from whatever page was shown.
+- `fn handle(&mut self, event: Event)` — One event from the controls.
+- `fn body(&self, colours: &Colours, power: &[String]) -> (String, Vec<String>, Option<usize>)` — The page's title, body lines (at most [`LINES`] - 3) and the body line shown selected, if any. `power` is the power page's figure lines (crate::power::page_lines), shown under the trace's blank lines.
+- `fn hints(&self) -> &'static str` — What a turn, a push and a hold do on this page: the screen's bottom line.
+
+### `pub fn status_line(bus: Bus, current_ua: Option<i32>, supply_mv: Option<i32>, cell_mv: Option<i32>) -> String`
+
+The status line on top of every screen: the bus, the part's current, its supply's volts, and the cell when proper
+runs on it (no USB): `i2c   1.8mA 3.29V`, `servo 150mA 5.02V`, `i2c   0.12mA 3.29V b3.62V`. A reading not had yet
+shows as `--`.
+
+### Constants
+
+- `const ACTIONS: [(&str, &str); 6] = [` — The actions, in the menu's order, with the milestone that brings each.
+- `const PARTS: [&str; 1] = ["any"]` — The parts a bus offers: `any` until the part tables arrive (P4).
+- `const TRACE_LINES: usize = 6` — The body lines the power page leaves blank at its top for the trace.
+- `const LIVE_TRACE_LINES: usize = 4` — The body lines the live page leaves blank at its top for a barometer's pressure trace.
+
+## `proper_ui::pins`
+
+_Tested by its own `mod tests`._
+
+The pin layer's arithmetic (doc/specs/proper.md "Pins"): the six signal wires by number (never by GPIO, so a typo
+cannot reach the USB, the flash or the instrument bus), a PWM's resolution and duty on the C6's LEDC, a pulse train
+as RMT symbols, and a received waveform summed up. The firmware drives the peripherals with these numbers.
+
+### `pub struct PwmPlan`
+
+A PWM as the LEDC runs it.
+
+### `pub struct Waveform`
+
+A waveform summed up: the complete high and low times (the first and the last level are cut by the window).
+
+- `fn frequency_hz(&self) -> Option<f64>` — The frequency of a periodic waveform (one mean high and one mean low a period), Hz; None without both.
+- `fn duty_permille(&self) -> Option<f64>` — The share of the period high, per mille; None without both.
+
+### `pub fn gpio(wire: u8) -> Option<i32>`
+
+A wire's GPIO; None for a number J1 has no signal wire at.
+
+### `pub fn index(wire: u8) -> Option<usize>`
+
+A wire's index in [`WIRES`].
+
+### `pub fn analog_channel(wire: u8) -> Option<u32>`
+
+The ADC1 channel of a wire that has one: wires 8 and 9 (GPIO0, GPIO1) only.
+
+### `pub fn pwm_plan(hz: u32, duty_permille: Option<u32>, high_us: Option<u32>) -> Result<PwmPlan, String>`
+
+A PWM at `hz` with its high time as a share (`duty_permille`) or a time (`high_us`), exactly one of them.
+
+Errors: a frequency out of [`PWM_LOWEST_HZ`] ..= [`PWM_HIGHEST_HZ`], both or neither high time given, or a high
+time longer than the period.
+
+### `pub fn pulse_levels(us: u32, count: u32, gap_us: u32) -> Vec<(bool, u32)>`
+
+A pulse train in the active-high sense the RMT sends (the firmware inverts the output for a low pulse): `count`
+pulses of `us`, each but the last followed by `gap_us` idle, as (level, ticks of [`PULSE_TICK_HZ`]); a level longer
+than a half-symbol holds is split.
+
+### `pub fn symbols(levels: &[(bool, u32)]) -> Vec<u32>`
+
+Levels packed into RMT symbol words (two levels a word: duration0, level0, duration1, level1); an odd last level
+gets an empty second half, which ends the transmission.
+
+### `pub fn levels(words: &[u32]) -> Vec<(bool, u32)>`
+
+Received RMT symbol words back into levels, (level, ticks); an empty half ends them.
+
+### `pub fn clock_hz(levels: &[(bool, u32)], tick_ns: f64) -> Option<f64>`
+
+A bus clock from its clock line's levels at `tick_ns` a tick, Hz: the median of the complete high-then-low pairs'
+periods, so a START, a STOP, an acknowledge's longer low or a clock stretch does not move it; None with fewer than
+three pairs.
+
+### `pub fn waveform(levels: &[(bool, u32)], tick_ns: f64) -> Option<Waveform>`
+
+The levels received at `tick_ns` a tick, summed up; None when no complete level is among them.
+
+### Constants
+
+- `const WIRES: [(u8, i32); 6] = [(4, 18), (5, 20), (6, 19), (7, 17), (8, 0), (9, 1)]` — The signal wires and their GPIOs, wire 4 first (XIAO D10, D9, D8, D7, D0, D1).
+- `const PWM_CLOCK_HZ: u32 = 80_000_000` — The LEDC's clock: the C6's PLL_F80M, Hz.
+- `const PWM_LOWEST_HZ: u32 = 5` — The slowest PWM: 14 bits under the LEDC's largest divider (1024), Hz.
+- `const PWM_HIGHEST_HZ: u32 = 10_000_000` — The fastest PWM: 3 bits of duty left at 80 MHz, Hz.
+- `const PULSE_TICK_HZ: u32 = 1_000_000` — A pulse's tick on the RMT: 1 us.
+
+## `proper_ui::power`
+
+_Tested by its own `mod tests`._
+
+proper's power meter (doc/specs/proper.md "Power and measurement", "Power reporting"): the INA226's current made
+true, the part's own volts, and what the part drew since it was plugged in.
+
+- **The calibration** is two numbers: the zero (`power zero`, the INA226's own offset with J1 empty) and the
+  current trim (`power trim ohms=`, from a measured resistor: the first board's shunt path reads x1.137, its header
+  pins and solder counted with the R100).
+- **The resolution**: one INA226 step is 25 uA on the R100, and its own offset is about one step, so a current
+  under [`RESOLVED_UA`] cannot be told from nothing (a 326 kOhm on 3.3 V, 10 uA, read as 14): it shows as
+  `<0.10mA`, and it neither plugs a part in nor proves a wire.
+- **The part's volts** are its supply less the shunt path's drop, which lifts its ground: 0.1 mV per mA.
+- **A plug-in** is the current rising past [`RESOLVED_UA`]; it starts the figures afresh: now, min, average, max,
+  the peak in the first [`PLUG_PEAK_MS`], the charge and the energy, and the [`Trace`]. Under the threshold for
+  [`UNPLUG_MS`] is an unplug; the figures stay for reading until the next part.
+
+### `pub struct Calibration`
+
+The INA226's correction.
+
+- `fn current_ua(&self, raw_ua: i32) -> i32` — The true current for the INA226's reading.
+- `fn raw_ma(&self, true_ma: i64) -> i64` — The INA226's own milliamps at a true current (the scale its alert limit is written in).
+
+### `pub struct Trace`
+
+The current over time since the plug-in, in at most [`Trace::WIDTH`] columns, each the largest reading of its
+span; when the columns are full, neighbours merge and each spans twice as long, so the whole time always fits.
+
+- `fn new() -> Trace` — An empty trace.
+- `fn push(&mut self, value: i32)` — One more reading.
+- `fn columns(&self) -> &[i32]` — The columns, oldest first.
+- `fn span(&self) -> u32` — Readings per column.
+
+### `pub struct Figures`
+
+What the part drew since its plug-in.
+
+### `pub enum Plug`
+
+A change of the part on the cable.
+
+### `pub struct Meter`
+
+The meter: the figures since the plug-in.
+
+- `fn new() -> Meter` — An empty meter: no part yet.
+- `fn plugged(&self) -> bool` — Whether a part draws now.
+- `fn plugged_at(&self) -> Option<u32>` — When the part drawing now was plugged in, ms (None: nothing draws): one plug-in's mark, so a fact learnt about the part (an SD card in SPI mode) lasts exactly until its unplug.
+- `fn figures(&self) -> Option<Figures>` — The figures of the present part (or the last one, after its unplug); None before the first.
+- `fn trace(&self) -> &Trace` — The trace of the present (or last) part.
+- `fn sample(&mut self, now_ms: u32, current_ua: i32, part_mv: i32) -> Option<Plug>` — One reading: the true current and the part's volts at `now_ms`; a plug-in or an unplug, if it was one.
+
+### `pub fn part_mv(supply_mv: i32, raw_ua: i32) -> i32`
+
+The part's own volts: its supply less the drop the INA226's reading says the shunt path lifts its ground by
+(0.1 Ohm by the calibration: 1 mV per 10 mA of reading).
+
+### `pub fn current_text(microamps: i32) -> String`
+
+A current as the screen shows it: `<0.10mA` under [`RESOLVED_UA`].
+
+### `pub fn current_trim(ohms: f64, rail_mv: i32, raw_ua: i32, zero_ua: i32) -> Result<i64, String>`
+
+The current trim from a measured load: `ohms` on a rail of `rail_mv` (its INA226 or sense reading), the INA226's
+mean reading `raw_ua` through it and the zero.
+
+Errors: under [`TRIM_LEAST_UA`] (too few steps for a 1 % trim), or a trim past [`CURRENT_TRIM_MOST`].
+
+### `pub fn voltage_trim(meter_mv: i32, untrimmed_mv: i32) -> Result<i64, String>`
+
+A divider's trim from a meter's reading and the untrimmed one, ppm.
+
+Errors: no untrimmed reading, or a trim past [`VOLTAGE_TRIM_MOST`] (a wrong probe point).
+
+### `pub fn zero(raw_mean_ua: i32) -> Result<i32, String>`
+
+The zero from the INA226's mean reading with J1 empty.
+
+Errors: past [`ZERO_MOST_UA`]: a part is still drawing.
+
+### `pub fn page_lines(meter: &Meter, part_mv: Option<i32>, limit_ma: i64, alerts: u32) -> Vec<String>`
+
+The power page's figure lines (the trace above them is drawn apart): the part's volts and power, then the
+figures since its plug-in, the alert's limit and count.
+
+### Constants
+
+- `const PPM: i64 = 1_000_000` — A trim's unit: parts per million.
+- `const RESOLVED_UA: i32 = 100` — The smallest current proper tells from nothing (4 INA226 steps), uA.
+- `const UNPLUG_MS: u32 = 500` — Below [`RESOLVED_UA`] this long, the part is taken as unplugged, ms.
+- `const PLUG_PEAK_MS: u32 = 200` — The plug-in's peak is the largest reading this long after it, ms.
+- `const TRIM_LEAST_UA: i32 = 2000` — The current a trim's load must draw for a 1 % trim (80 steps), uA.
+- `const CURRENT_TRIM_MOST: i64 = 250_000` — The current trim's farthest from 1, ppm: the first board's x0.88 is inside, a wrong `ohms=` is not.
+- `const VOLTAGE_TRIM_MOST: i64 = 50_000` — A divider's trim farthest from 1, ppm (a wrong probe point past it).
+- `const ZERO_MOST_UA: i32 = 250` — A zero past this is a part still drawing, not the INA226's offset, uA.
+
+## `proper_ui::probe`
+
+_Tested by its own `mod tests`._
+
+The I2C probe's arithmetic (doc/specs/proper.md "probe", "I2C"): which addresses count, what each answers to the
+read-only id reads, and an `expect=` pattern against the bytes read. The firmware runs the scans on the shared bus
+layer; the identification runs over any `embedded_hal::i2c::I2c`, so the mock bus checks every read here.
+
+- **Two scans**: only an address that answered both counts (a sleeping SDP810 NAKs its first touch, a converting
+  ICP-10111 NAKs, a new bus shows ghosts).
+- **The table** is the spec's, by address. Only 0x29 is shared (a BNO055 with COM3 high, a VL53L1X, a VL53L4CX), so
+  its order is fixed: the 8-bit register 0x00 first (0xA0 is a BNO055), the 16-bit 0x010F after -- never the other
+  way, since the 16-bit read writes 0x0F into a BNO055's register 0x01.
+- **Read-only**: nothing here resets, saves or reconfigures a part; the SDP810's stop (it may be streaming) is the
+  only command, and the spec allows it.
+- **SPI** (doc/specs/proper.md "SPI" step 2): the sensors' id reads on the one chip select, each first byte with
+  bit 7 set (a read on every part, never an SD command); a silent bus classified as the drivers do (0x00: CS not
+  asserting or unpowered; 0xFF: nothing drives MISO).
+
+### `pub struct Identity`
+
+What answered at an address.
+
+### `pub struct Report`
+
+What an I2C probe found: the lines, the two scans, each address identified.
+
+- `fn wandering(&self) -> Option<Vec<u8>>` — The addresses answered once each when nothing answered steadily and more than one did: the one part on the cable changes its address between transactions, a floating address strap (an INA3221's A0 that follows SCL answers at 0x40 and 0x43 by turns). None for a steady part, with or without a stray answer beside it.
+- `fn lines(&self) -> Vec<String>` — The result page's lines.
+- `fn result_lines(&self) -> Vec<String>` — The result lines (doc/specs/proper.md "Results"): `result;probe;i2c;<part>;<address>;<verdict>;<reasons>`, one per address, or one saying why there is none.
+- `fn proofs(&self) -> Vec<(u8, Result<String, String>)>` — What the probe proves of the checklist: a known part's acknowledge proves its ground, supply, SDA and SCL (it answered, so it is powered and both lines reach it); a line low refutes its wire.
+
+### `pub struct SpiId`
+
+One SPI id read: the frame sent, the answer's place in it, the identity it reads on its part.
+
+### `pub struct SpiReport`
+
+What the SPI probe found on the chip select.
+
+- `fn lines(&self) -> Vec<String>` — The result page's lines.
+- `fn result_lines(&self) -> Vec<String>` — The result line (crate::probe's `result;...` shape, the chip select for the address).
+- `fn proofs(&self) -> Vec<(u8, Result<String, String>)>` — What the probe proves of the SPI checklist: a part's identity read proves its supply and all four bus wires; an idle 0x00 refutes CS (wire 7), an idle 0xFF MISO (wire 6).
+
+### `pub fn both(first: &[u8], second: &[u8]) -> Vec<u8>`
+
+The addresses that answered both scans, ascending.
+
+### `pub fn identify<B: I2c>(bus: &mut B, delay: &mut impl DelayNs, address: u8) -> Identity`
+
+Identifies the part at `address` by the spec's read-only id reads.
+
+### `pub fn identify_spi<D: SpiDevice>(device: &mut D) -> SpiReport`
+
+The SPI id reads on `device` (its chip select, mode and clock as the caller made them).
+
+### `pub fn strap_report(low: &[u8], high: &[u8]) -> (Vec<String>, Result<String, String>)`
+
+The strap test's verdict (doc/specs/proper.md "I2C" step 4): the addresses that answered with SDO driven low and
+driven high (the parts read the strap at every transaction: no replug). Two addresses of one pair prove wire 6
+reaches the part's SDO; the screen's lines and the proof (or why not) for wire 6.
+
+### `pub fn pattern(text: &str) -> Result<Vec<(u8, u8)>, String>`
+
+An `expect=` pattern: two hex digits a byte, `.` any nibble (`..6c`).
+
+Errors: an odd count, or a character that is neither.
+
+### `pub fn matches(pattern: &[(u8, u8)], bytes: &[u8]) -> bool`
+
+Whether `bytes` match the pattern (masks and values, byte for byte, the same length).
+
+### Constants
+
+- `const WANDER_TRIES: usize = 8` — The id reads at each address a wandering part answered at ([`Report::wandering`]), until one names it: its address changes between transactions, so a read lands by luck.
+- `const STEADY_READS: usize = 8` — The id reads at each found address: a part that names itself in only some of them answers by turns (an address strap floating that happened to hold for both scans).
+- `const SPI_IDS: [SpiId; 5] = [` — The spec's SPI id reads, in its order: WHO_AM_I, CHIP_ID, CHIP_ID, CHIP_ID after its dummy byte, DEVID.
+- `const PAIRS: [(u8, u8, &str); 7] = [` — The dual-mode parts' address pairs, by their SDO (or ALT ADDRESS, or A0) strap: one address for each level. The INA226 and the INA3221 share theirs (A0 to GND or VS; the INA226's A1 to GND).
+
+## `proper_ui::screen`
+
+_Tested by its own `mod tests`._
+
+proper's display: the SH1107 128 x 128 OLED at 0x3C on the instrument bus (doc/specs/proper.md "Hardware"), and
+the frame drawn for it.
+
+[`Screen`] holds the frame in the panel's own layout -- 16 pages of 128 columns, one byte per column of 8 rows,
+the least significant bit on top -- so a page goes out as it is. It is an embedded-graphics draw target, and its
+text is the 5 x 8 font: 16 lines of 25 characters, as long as a checklist row needs (`2 GND  brown ok 1.8mA`).
+
+[`Sh1107`] sets the panel up and sends only the pages that changed since it last sent them: a whole frame is
+2 KB, about 50 ms at 400 kHz, while a top line's new milliamps is one page. Its set-up is the bring-up check's
+(tools/proper_bringup.py), which drew upright on the first board.
+
+### `pub struct Screen`
+
+The frame being composed.
+
+- `fn new() -> Screen` — A dark frame.
+- `fn clear(&mut self)` — Darkens the whole frame.
+- `fn pixel(&self, x: usize, y: usize) -> bool` — Whether the pixel at `x`, `y` is lit (false off the panel).
+- `fn line(&mut self, line: usize, text: &str)` — Writes `text` on line `line` (0 on top), cut to [`COLUMNS`] characters; the line is cleared first.
+- `fn highlight(&mut self, line: usize, text: &str)` — Writes `text` on line `line` dark on a lit bar: the selected item.
+- `fn bars(&mut self, top_line: usize, lines: usize, values: &[i32])` — Draws `values` as bars, one column each from the left, over `lines` text lines from `top_line` (cleared first), scaled so the largest fills the height: the power page's trace.
+- `fn bars_to(&mut self, top_line: usize, lines: usize, values: &[i32], full: i32)` — Draws `values` as bars as [`Screen::bars`] does, `full` filling the height (a value past it is cut): the live view's pressure trace, whose scale is its span, not its largest bar.
+
+### `pub struct Sh1107`
+
+The SH1107 panel: what it shows now, so a flush sends only the changes.
+
+- `fn new() -> Sh1107` — A panel whose content is not known yet.
+- `fn setup<Bus: I2c>(&mut self, bus: &mut Bus) -> Result<(), Bus::Error>` — Sets the panel up (the next flush sends every page).
+- `fn flush<Bus: I2c>(&mut self, bus: &mut Bus, screen: &Screen) -> Result<usize, Bus::Error>` — Sends the pages of `screen` that differ from what the panel shows; how many went.
+
+### Constants
+
+- `const WIDTH: usize = 128` — The panel's width, pixels.
+- `const HEIGHT: usize = 128` — The panel's height, pixels.
+- `const LINES: usize = PAGES` — The text lines on the screen: one per page.
+- `const COLUMNS: usize = WIDTH / 5` — The characters a line holds: the font is 5 pixels wide.
+- `const ADDRESS: u8 = 0x3C` — The SH1107's I2C address (the module's SA0 low).
+
+## `proper_ui::sd`
+
+_Tested by its own `mod tests`._
+
+An SD card on the SPI wires (doc/specs/proper.md "SPI" step 3, validate's SD row): what its CID and CSD say, and
+validate's check judged. The firmware runs ESP-IDF's sdspi host and FAT, the C6 recorder's path; this module words
+and judges what it measured, so the host tests pin the verdict.
+
+- **The check never formats**: a FAT mount, one test file written and synced, read back with a CRC-32, removed.
+- **The limits start conservative**: a read-back that differs rejects; a sustained write under [`MIN_WRITE_KBS`]
+  or one chunk's write stalled past [`STALL_MS`] is marginal (a logger drops lines behind a stall).
+- **The ladder's bar is the fleet's clock, not a step past it** ([`ladder_report`]): above 20 MHz ESP-IDF switches
+  a card to its high-speed mode (CMD6), which a card need not take over SPI; 20 MHz is the default speed's top, so
+  a card clean through it passes and what it does above is told, not judged.
+
+### `pub struct Card`
+
+What a card's init read back.
+
+- `fn lines(&self) -> Vec<String>` — The probe's page lines.
+- `fn result_line(&self) -> String` — The probe's result line.
+- `fn proofs() -> Vec<(u8, Result<String, String>)>` — What the card's answer proves of the SPI checklist: its supply and all four bus wires.
+
+### `pub struct CardCheck`
+
+What validate's check measured on a mounted card.
+
+### `pub fn validation(check: &CardCheck) -> Validation`
+
+The check's verdict and the page: reject when the read back differs; marginal when slow or stalling.
+
+### `pub fn ladder_report(steps: &[Step]) -> (Verdict, String, Vec<String>)`
+
+The card ladder's verdict and page: pass when every step up to [`FLEET_HZ`] ran clean, reject when one failed
+(the clean run from the lowest step ends below it); the steps above it told as they ran.
+
+### `pub fn crc32(crc: u32, bytes: &[u8]) -> u32`
+
+The CRC-32 (IEEE, reflected, as zlib's) of `bytes` continued from `crc` (0 to start).
+
+### `pub fn pattern(index: u32, chunk: &mut [u8])`
+
+The test file's chunk number `index`, filled into `chunk`: a pattern no two chunks share, so a misplaced block shows.
+
+### Constants
+
+- `const MIN_WRITE_KBS: u32 = 300` — The slowest sustained write a card passes at, KB/s.
+- `const STALL_MS: u32 = 250` — The longest a single chunk's write may stall, ms.
+- `const FLEET_HZ: u32 = 20_000_000` — The fleet's card clock (the C6 recorder's, ESP-IDF's default), Hz: the card ladder's bar.
+- `const LADDER_KIB: u32 = 256` — The card ladder's files, KiB each: the reference read at every step, and the one written where the reads were clean.
+
+## `proper_ui::servo`
+
+_Tested by its own `mod tests`._
+
+A servo's validate (doc/specs/proper.md "validate", P8): the flight drivers' probe sweep (`drivers::sg90`'s
+[`Servo::probe_targets`], the pulse map, [`Servo::probe_verdict`] with the type's mW floor and ceiling), timed as
+the flight firmware's fins.rs times it (neutral, [`PROBE_SETTLE_MS`], the baseline; then each stop sampled
+[`PROBE_SAMPLES`] times [`PROBE_SAMPLE_MS`] apart), on proper's power: the INA226's true current times the 5 V it
+measures. Beside the flight verdict: the current at rest (no pulses: a stalled or stripped gear holds current), the
+holding current at neutral, the energy each stop's move took, and hunting at the held neutral (its draw swinging:
+a worn pot). The firmware drives the pulses and samples; this judges, so the host tests pin the verdict.
+
+### `pub struct Sweep`
+
+What the firmware measured through a sweep.
+
+### `pub fn servo(name: &str) -> Option<Servo>`
+
+The flight driver for the type `name` with its default settings (no trim, the type's full range), None for an
+unknown type.
+
+### `pub fn stops(servo: &Servo) -> [(&'static str, i32, i32); 3]`
+
+The sweep's stops as the flight probe takes them with the fleet's limit ([`LIMIT_DEGREES`]): the stop's
+name, its angle and its pulse, us.
+
+### `pub fn validation(name: &str, sweep: &Sweep) -> Validation`
+
+The verdict on a sweep of the type `name` (one of [`SERVOS`]): the flight probe's (no draw rejects; a rise past
+the type's ceiling passes with its flag, as in flight; no power readings is marginal: no verdict), and hunting at
+the held neutral marginal. A peak at the shunt's top is told as such: every move's start clips there on proper's
+0.1 Ohm shunt (MEASURED ~3.7 W on the operator's servo), so it is a floor, not the peak.
+
+### Constants
+
+- `const SERVOS: [&str; 2] = ["sg90", "mg90s"]` — The servo types validate knows, by the names `part=` takes.
+- `const LIMIT_DEGREES: i32 = 45` — The sweep's half range, degrees: TMS-8's `fins.mixer.limit_deg`, the range the fins fly (the flight probe's own limit). The full range drives into the end stops: MEASURED on the operator's servo, ~3.6 W at 500 and 2500 us, past the SG90's 3500 mW ceiling; an MG90S stalls there (0 and 170 degrees and up).
+
+## `proper_ui::settings`
+
+_Tested by its own `mod tests`._
+
+proper's settings page (the operator's ask, 2026-10-19): the calibration the board keeps in NVS, visible and
+editable on the screen as on the console (`settings`, `settings set`). Each value has its bounds here, so the knob,
+the console and a corrupt NVS key are held to the same ones.
+
+- **the zero** (`zero_ua`): the INA226's own reading with J1 empty; a push re-zeroes from the last readings;
+- **the current trim** (`current_ppm`), **the 5 V and cell trims** (`vbus_ppm`, `cell_ppm`): a push edits, each
+  turn a step of [`TRIM_STEP_PPM`] (0.01 %), the corrected reading shown live beside it so the operator turns until
+  proper agrees with a meter; a push saves, a hold cancels;
+- **the ALERT's limit** (this bus's, `power limit`): edited the same way in steps of [`LIMIT_STEP_MA`], kept until
+  the bus changes (not in NVS: it belongs to the part on the cable).
+
+### `pub enum Item`
+
+One setting on the page.
+
+- `fn key(self) -> &'static str` — Its key: NVS's and the console's.
+- `fn from_key(key: &str) -> Option<Item>` — The item a key names.
+- `fn bounds(self) -> (i64, i64)` — The values it takes, both ends included.
+- `fn step(self) -> i64` — One click's step; the zero is re-measured, never turned.
+- `fn check(self, value: i64) -> Result<i64, String>` — `value` if inside the bounds.
+
+### `pub struct Values`
+
+The values the page shows, and the raw readings the live corrected values are made from.
+
+- `fn get(&self, item: Item) -> i64` — An item's value.
+- `fn line(&self, item: Item, value: i64) -> String` — An item's page line with `value` in place of its own (the value being edited): the value, and what it makes of the reading now.
+
+### `pub enum Request`
+
+What the page asks the firmware to do.
+
+### `pub struct Editor`
+
+The page's cursor and the value being edited.
+
+- `fn item(&self) -> Item` — The item under the cursor.
+- `fn turn(&mut self, clicks: i64)` — A turn: the next or the previous item, or while editing the value a step (held to the bounds).
+- `fn push(&mut self, values: &Values) -> Option<Request>` — A push: the zero re-measured, an edit started (from `values`), or the edit kept.
+- `fn cancel(&mut self) -> bool` — A hold while editing: the edit dropped; true when there was one (else the hold leaves the page).
+- `fn lines(&self, values: &Values) -> (Vec<String>, usize)` — The page's lines, with the edited value in place (marked `*`) and the item under the cursor selected.
+
+### Constants
+
+- `const TRIM_STEP_PPM: i64 = 100` — A trim's step per click, ppm (0.01 %).
+- `const LIMIT_STEP_MA: i64 = 5` — The limit's step per click, mA.
+
+## `proper_ui::uart`
+
+_Tested by its own `mod tests`._
+
+The UART bus's probe (doc/specs/proper.md "UART (GNSS)", P7): what a listen heard, and the probe's report. The
+firmware reads the bytes; this module counts and names them, so the host tests pin the verdict.
+
+- **The rate is found by listening**, never by sending: a u-blox ignores valid frames for about a second after one
+  sent at the wrong rate (firmware/src/gnss.rs). Only checksum-valid traffic counts: NMEA `$...*hh` and UBX `B5 62`
+  frames, through the flight code's own checks (`gnss::checksum_ok`, `gnss::ubx::Frames`).
+- **Then asked at that rate**: u-blox MON-VER (which module, and proof that it hears proper) and MON-HW (the
+  antenna, safe boot, jamming); the CASIC `$PCAS06,0` and `,1` (the firmware and the hardware, answered as `$GPTXT`
+  texts). Each family ignores the other's polls.
+- **Silent at every rate**: one MON-VER at 9600. An answer from a module that sends nothing else is a safe-boot
+  suspect (the M8N #1 of 2026-10-15 answered and acknowledged, and never navigated).
+
+### `pub struct Heard`
+
+What one listen heard.
+
+- `fn valid(&self) -> bool` — Whether anything checksum-valid came.
+- `fn solutions(&self) -> u32` — The solutions so far: RMC sentences and NAV-PVT frames.
+- `fn count(&self, kind: &str) -> u32` — How many messages of `kind` came.
+
+### `pub struct Listener`
+
+A listen in progress: bytes in, [`Heard`] out.
+
+- `fn new() -> Listener` — Nothing heard yet.
+- `fn with_engine() -> Listener` — Nothing heard yet, every sentence to come fed to the flight engine as well.
+- `fn for_field(now_us: u64) -> Listener` — Nothing heard yet, every sentence and frame to come fed to the flight engine and the field page (started at `now_us`).
+- `fn field(&self) -> Option<&Field>` — The field page, when this listener feeds one.
+- `fn push_at(&mut self, bytes: &[u8], now_us: u64)` — More bytes, received at `now_us` (the engine's clock).
+- `fn push(&mut self, bytes: &[u8])` — More bytes.
+- `fn heard(&self) -> &Heard` — What was heard so far.
+- `fn engine(&self) -> Option<&Gnss>` — The flight engine, when this listener feeds one.
+- `fn finish(self) -> Heard` — What was heard.
+
+### `pub struct Setup`
+
+A module's flight setup at [`FLEET_HZ`], as its flight driver sends it (`gnss::drivers`).
+
+### `pub struct UartReport`
+
+What the UART probe found.
+
+- `fn module(&self) -> Option<String>` — The module's name: a u-blox's `MOD=` extension, else its hardware generation; a CASIC module's `HW=` text; None when nothing named it.
+- `fn verdict(&self) -> (&'static str, String)` — The verdict and its reason: pass for a module that talks and answers; reject for a safe boot, or a module that answers a poll and sends nothing else; marginal for one that talks and never answers (wire 4?); none for silence.
+- `fn lines(&self) -> Vec<String>` — The result page's lines.
+- `fn result_line(&self) -> String` — The result line: `result;probe;uart;<module>;<rate>;<verdict>;<reason>`.
+- `fn proofs(&self) -> Vec<(u8, Result<String, String>)>` — What the probe proves of the checklist: checksum-valid bytes prove the part's TX on wire 5 (and its supply and ground); an answer to a poll proves its RX on wire 4.
+
+### `pub fn polls() -> Vec<Vec<u8>>`
+
+The polls the probe sends once the rate is found: u-blox MON-VER and MON-HW, CASIC PCAS06 0 and 1.
+
+### `pub fn flight_setup(module: &str) -> Option<Setup>`
+
+The flight setup of the module named `module`; None for one validate has no setup for.
+
+### `pub fn field_sky(module: &str) -> Vec<Vec<u8>>`
+
+The sky every second for the field page, as frames for `module` (the fleet's setup sends it every 10 s; RAM only,
+never saved): a NEO-6M's GSV and GSA every 5th fix, an ATGM's GSA, GSV and antenna text every 10th (2 s: 9600 baud
+holds no more beside its 5 Hz RMC), a NEO-M8N's NAV-SAT every 5th solution. None for another module.
+
+### `pub fn hardware_poll() -> Vec<u8>`
+
+The MON-HW poll: a u-blox's antenna status and power, AGC, noise and jamming indicator, for the field page.
+
+### `pub fn navigation_poll() -> Vec<u8>`
+
+The CFG-NAV5 poll: a u-blox's dynamic model read back (never a save: validate leaves the module's flash alone).
+
+### `pub fn validation(module: &str, probe: &UartReport, setup: &Setup, answered: &Heard, read: &Heard) -> Validation`
+
+validate's verdict on a GNSS module (doc/specs/proper.md "validate"): `probe` the probe's report, `setup` the
+setup sent, `answered` what came back to it (and to the NAV5 poll on a u-blox), `read` [`VALIDATE_MS`] of its
+output through the flight engine. Reject: a safe boot, a configuration refused (a NAK, a CASIC `inv format`), a
+u-blox's dynamic model not airborne, no solution at all (RMC, or a NEO-M8N's NAV-PVT). Marginal: an ACK missing,
+the model not read back, solutions under [`RATE_SHARE`] % of [`FLEET_HZ`], no GGA (NMEA). A fix is not asked
+for (indoors).
+
+### `pub fn silent_polls() -> Vec<Vec<u8>>`
+
+The polls sent at 9600 to a module silent at every rate: MON-VER (does it hear proper at all) and MON-HW (its
+safe-boot flag tells a module in safe boot from one whose output was turned off).
+
+### Constants
+
+- `const RATES: [u32; 8] = [9600, 38_400, 115_200, 4800, 19_200, 57_600, 230_400, 460_800]` — The rates the probe listens at, the likeliest first: the u-blox and ATGM power-on 9600, the NEO-M8N's raised 38400, then the rest.
+- `const LISTEN_MS: u32 = 1200` — How long the probe listens at each rate, ms: past a u-blox's ~1 s deafness and a 1 Hz module's every sentence.
+- `const FLEET_HZ: i32 = 5` — The fleet's fix rate, Hz (TMS-8's gnss entry, `hz`): validate sets the module up at it.
+- `const VALIDATE_MS: u32 = 5000` — How long validate reads the module after its setup, ms.
+
+## `proper_ui::validate`
+
+_Tested by its own `mod tests`._
+
+validate and tune (doc/specs/proper.md "validate", "tune") over any `embedded_hal::i2c::I2c`, so the mock bus
+checks every step here and the board runs the same code on its test port. A part runs on its flight driver
+(`crates/drivers`) through the calls the firmware's part layer makes (`crates/parts`): the driver's setup, its
+self-test, then its reads at the fleet's period, each judged by the driver's own verdict. tune runs the driver's
+identity read and its read back to back at each clock step and counts what went wrong.
+
+- **The verdicts are the driver's**: a BMP280 read is fresh, unchanged, stale, torn or implausible as
+  `drivers::bmp280::Outcome` says; a BNO055 read is live, starting or stalled as `drivers::bno055::Fusion` says;
+  an LSM6DSO32 read is fresh when either half's flag (or its raced bytes) says so, stale past the firmware's
+  [`drivers::lsm6dso32::STALE_LIMIT`] ticks without one, implausible when all twelve output bytes are zero.
+  proper only counts them, so a part that passes here passes the code that flies it.
+- **The limits start conservative** (the spec: they move with data): a fault in more than 1 read of 100 rejects,
+  any fault is marginal, and torn pairs past 1 in 10 are marginal. A torn pair is mostly a conversion landing
+  between the two bursts: the firmware measured 1 in 80 at its 10 ms tick, and tune's back-to-back pairs at 100 kHz
+  (2 ms of the BMP280's 12 ms conversion) tear 1 in 20 on a healthy part.
+
+### `pub trait Bench`
+
+What proper offers a part's self-test besides its bus: wire 8 (INT, ALERT) and the 3.3 V it measures itself.
+
+- `fn line(&mut self) -> Result<bool, String>` — Wire 8's level, the C6's pull-up on (an open-drain ALERT idles high): true for high.
+- `fn supply_mv(&self) -> Option<i32>` — The 3.3 V at J1-3 as proper's own INA226 reads it, mV; None before its first reading.
+
+### `pub struct Wire9(Box<dyn FnMut(bool) -> Result<(), String>>)`
+
+Wire 9 (XSHUT, RST) as the drivers drive a line: the board's pad, or a mock's pin in the host tests.
+
+- `fn new(drive: impl FnMut(bool) -> Result<(), String> + 'static) -> Wire9` — The line `drive` sets: true high.
+
+### `pub struct Tally(Vec<(&'static str, u32)>)`
+
+What a run of reads counted, by the driver's verdict names, in the order each first came.
+
+- `fn add(&mut self, name: &'static str)` — One more `name`.
+- `fn get(&self, name: &str) -> u32` — How many `name`s.
+- `fn total(&self) -> u32` — Every count.
+- `fn faults(&self) -> u32` — The faults counted.
+- `fn good(&self) -> u32` — The good reads counted.
+- `fn counts(&self) -> &[(&'static str, u32)]` — The counts as `name count` pairs.
+- `fn text(&self) -> String` — The counts on one line: `fresh 180 torn 2`.
+
+### `pub enum Verdict`
+
+A part's verdict.
+
+- `fn word(self) -> &'static str` — The verdict's word, as the result lines carry it.
+
+### `pub struct PressureTrace`
+
+The live view's pressure trace: the last [`PRESSURE_SAMPLES`] readings of the first barometer.
+
+- `fn push(&mut self, pressure_pa: f32)` — One more reading.
+- `fn bars(&self) -> Vec<i32>` — The bars, one a reading, in [`TRACE_FULL`]ths of the span over the window's lowest reading (which still shows one pixel's worth): what [`crate::screen::Screen::bars_to`] draws.
+- `fn span_line(&self) -> Option<String>` — The trace's span as a line under it: `span 20 Pa`.
+
+### `pub trait Runs<B>`
+
+A part on its flight driver over the bus `B` ([`Part`] on I2C, [`SpiPart`] on SPI): what validate, tune and the
+live view ask of it.
+
+- `fn name(&self) -> &'static str` — The part's name.
+- `fn place(&self) -> String` — Where it sits on its bus: `0x6a`, `cs 7`.
+- `fn period_ms(&self) -> u32` — How often the firmware reads it, ms.
+- `fn setup(&mut self, bus: &mut B, delay: &mut dyn DelayNs) -> Result<(), String>` — The driver's setup, as the firmware's bring-up runs it.
+- `fn self_test(&mut self, bus: &mut B, delay: &mut dyn DelayNs, bench: &mut dyn Bench) -> Result<String, String>` — The part's own self-test, `bench` for what it needs of proper (a line, the supply): the evidence, one screen line or a few, `\n` between them.
+- `fn identify(&self, bus: &mut B) -> &'static str` — The driver's identity read: `id` when the part answers as itself, `identity` as another, `bus` not at all.
+- `fn read(&mut self, bus: &mut B, delay: &mut dyn DelayNs, now_us: u64) -> &'static str` — One read as the firmware makes it at `now_us`, by the driver's verdict's name; a good one kept. `delay` is for a read that is a whole conversion (the ICP-10111's: the command, its wait, the frame).
+- `fn last(&self) -> Option<&str>` — The last good reading, in a few words.
+- `fn view(&self) -> &[String]` — The last good reading as the live view's lines.
+- `fn pressure_pa(&self) -> Option<f32>` — A barometer's last pressure, Pa (the live view's trace); None for any other part.
+
+### `pub struct Part`
+
+A part on its flight driver, and its last good reading.
+
+- `fn new(name: &str, address: u8) -> Option<Part>` — The part named `name` (one of [`PARTS`]) at `address`; None for a part validate does not run yet.
+- `fn default_address(name: &str) -> Option<u8>` — The default address of the part named `name` (its driver's), None for one validate does not run.
+- `fn name(&self) -> &'static str` — The part's name.
+- `fn address(&self) -> u8` — The part's address.
+- `fn fleet_hz(&self) -> u32` — The clock the fleet runs the part at, Hz: i2c:1's 100 kHz for the ICP-10111, the laser and the pitot (their bus on the v1.x boards and TMS-8), i2c:0's 400 kHz for the rest (the LSM6DSO32 flies on SPI; 400 kHz is its I2C fleet clock should a config name i2c).
+- `fn setup<B: I2c>(&mut self, bus: &mut B, delay: &mut dyn DelayNs) -> Result<(), String>` — The driver's setup, as the firmware's bring-up runs it.
+- `fn self_test<B: I2c>(&mut self, bus: &mut B, delay: &mut dyn DelayNs, bench: &mut dyn Bench) -> Result<String, String>` — The part's own self-test: the BMP280's calibration sanity, the BNO055's power-on and built-in self-tests, the ICP-10111's OTP CRCs, the LSM6DSO32's ST procedure and gravity scale, the BMI323's feature-engine self-test, the BMP581's NVM integrity, the BMM350's TMR self-test (each part's flight configuration written again after), the INA226's registers, its ALERT line on wire 8 and its bus voltage against proper's own 3.3 V. The evidence is one screen line or a few, `\n` between them; a failure's reasons are `, ` apart.
+- `fn with_xshut(mut self, xshut: Wire9) -> Part` — The part with its XSHUT on wire 9, driven by `xshut` (a laser's; any other part is left as it is): setup pulses it, and the self-test proves it silences the part.
+- `fn live<B: I2c>(&mut self, bus: &mut B, delay: &mut dyn DelayNs, now_us: u64) -> Vec<String>` — One read for the live view ([`live`]).
+- `fn pressure_pa(&self) -> Option<f32>` — A barometer's last pressure, Pa (the live view's trace).
+
+### `pub struct SpiPart`
+
+A part on SPI on its flight driver: the LSM6DSO32 through `OverSpi`, on the caller's device (its chip select), no
+INT1 declared.
+
+- `fn new(name: &str) -> Option<SpiPart>` — The part named `name` (one of [`SPI_PARTS`]); None for one validate does not run on SPI.
+
+### `pub struct Validation`
+
+What a validate found.
+
+### `pub struct Step`
+
+One clock step of a tune, as it ran.
+
+- `fn clean(&self) -> bool` — Clean: no fault, no wedge, a good read, and torn pairs within 1 in [`READS_PER_TORN`] reads (each round counts twice: its identity read and its read).
+- `fn fault_percent(&self) -> f32` — The step's faults, percent of its transactions.
+- `fn line(&self) -> String` — The step on one screen line: the clock asked, the clock measured (kHz, under [`STEPS_HEADER`]'s `real`), the faults' share, then `clean` or the largest fault: `1000k 833 0.0% clean`.
+
+### `pub fn live<B, P: Runs<B>>(part: &mut P, bus: &mut B, delay: &mut dyn DelayNs, now_us: u64) -> Vec<String>`
+
+One read for the live view: the part's name and the read's verdict, then the last good reading's lines (an IMU's
+axes, a fusion's attitude, a barometer's pressure, temperature and elevation).
+
+### `pub fn validate<B, P: Runs<B>>(part: &mut P, bus: &mut B, delay: &mut dyn DelayNs, now: &mut dyn FnMut() -> u64, bench: &mut dyn Bench, reads: u32) -> Validation`
+
+validate: the driver's setup, the self-test (`bench` what it needs of proper), then `reads` driver reads at the
+fleet's period, `now` their microsecond clock. The bus runs at the clock the caller set (the fleet's).
+
+### `pub fn step<B, P: Runs<B>>(part: &mut P, bus: &mut B, delay: &mut dyn DelayNs, now: &mut dyn FnMut() -> u64, rounds: u32) -> Tally`
+
+One tune step: `rounds` of the driver's identity read and its read, back to back, `now` their microsecond clock.
+The bus runs at the step's clock (the caller set it).
+
+### `pub fn clock_text(hz: u32) -> String`
+
+A clock as the screen shows it: `400k`, `1000k`, and past 1 MHz `5M` (the measured column follows the unit).
+
+### `pub fn tune_report(steps: &[Step], fleet_hz: u32) -> (Verdict, String, Vec<String>)`
+
+tune's result: its verdict, the reason, and the page (a line per step, the highest clean step, the advice one step
+back, its margin over the fleet's clock).
+
+The highest clean step is the last of the clean run from the lowest step (a clean step above a failed one is luck);
+the advice is one step below it, as bustune's rule. Pass when the advice is at or above the fleet's clock, marginal
+when only the highest clean step is, reject when even that is below it.
+
+### Constants
+
+- `const PARTS: [&str; 12] = [` — The parts validate and tune run on I2C, by the probe's names.
+- `const PART_CHOICES: [&str; 16] = [` — What the console's `part=` takes: `any` (the probe's), every part validate runs on I2C or SPI, the SD card and the servo types (proper_ui::servo::SERVOS). A test keeps it whole: a part added to a list and missing here could not be named.
+- `const SPI_PARTS: [&str; 1] = ["lsm6dso32"]` — The parts validate and tune run on SPI.
+- `const STEPS_HZ: [u32; 6] = [100_000, 200_000, 400_000, 600_000, 800_000, 1_000_000]` — The clock steps tune climbs on I2C, Hz (the spec's I2C ladder).
+- `const SPI_STEPS_HZ: [u32; 10] = [` — The clock steps tune climbs on SPI, Hz (the spec's SPI ladder; 40 MHz is the C6's GPIO-matrix limit).
+- `const SPI_FLEET_HZ: u32 = 5_000_000` — The fleet's SPI clock (TMS-8's IMU bus, mode 3), Hz.
+- `const ROUNDS: u32 = 400` — The rounds of a tune step: each an identity read and a driver read (about 1000 transactions on a BMP280).
+- `const READS: u32 = 200` — The reads of a validate.
+- `const PRESSURE_SAMPLES: usize = 128` — Readings the live view's pressure trace keeps: one a screen column.
+- `const MIN_SPAN_PA: f32 = 20.0` — The pressure trace's smallest span, Pa: pad noise (~2 Pa) stays a few pixels, a lift of a metre or two (12-24 Pa) shows.
+- `const TRACE_FULL: i32 = 1000` — The pressure trace's full scale, as [`PressureTrace::bars`] hands it to the screen.
+- `const STEPS_HEADER: &str = "clock real faults"` — The column names over the steps' lines ([`Step::line`]).
+
+## `proper_ui::wiring`
+
+_Tested by its own `mod tests`._
+
+The buses and the wiring checklist (doc/specs/proper.md "The test cable", "The wiring checklist").
+
+Each [`Bus`] gives the J1 wires their roles, from the spec's cable table: which wires it needs and which a part
+may or may not have (marked `opt`). Once a bus is chosen and the part plugged in, the [`Checklist`] shows each wire
+with the cable's own colour and its state: `??` while unproven, `ok <evidence>` once proper proved it, `ok` once
+the operator confirmed it with a push. proper proves here what the INA226 shows: the part draws current, so its
+ground (wire 2, the part's only one) and its supply (wire 3, or wire 1 for a servo) are in. The bus-level proofs
+(lines high, an ACK, an id) come with each bus's milestone.
+
+### `pub enum Bus`
+
+What the test wires are.
+
+- `fn name(self) -> &'static str` — Its name, on the console (`bus i2c`) and the screen alike: all the screen's words are lower case.
+- `fn from_name(name: &str) -> Option<Bus>` — The bus a console name means.
+- `fn wires(self) -> &'static [Wire]` — Its wires, in J1's order.
+- `fn supply(self) -> u8` — The wire that supplies the part: the 5 V (wire 1) for a servo, the 3.3 V (wire 3) for everything else.
+
+### `pub struct Wire`
+
+One J1 wire's role on a bus.
+
+### `pub struct Colours`
+
+The cable's colours, one name per J1 wire (`cable colour wire=<n> name=<text>`, kept in NVS by the firmware).
+
+- `fn get(&self, number: u8) -> &str` — The colour of wire `number` ('' when not named, or not a J1 wire).
+- `fn set(&mut self, number: u8, name: &str) -> bool` — Names wire `number`'s colour; false for a wire J1 does not have.
+
+### `pub enum State`
+
+One wire's state on the list.
+
+### `pub struct Checklist`
+
+The wiring checklist of one bus.
+
+- `fn new(bus: Bus) -> Checklist` — A fresh list: nothing proven yet.
+- `fn bus(&self) -> Bus` — The bus.
+- `fn observe(&mut self, current_ua: i32, supply_mv: i32)` — A reading of the part's current and its supply's voltage: a current of [`PROVEN_UA`] or more proves the ground and the supply wire. A proof stands once made (a part may sleep after its start).
+- `fn prove(&mut self, number: u8, evidence: String)` — Wire `number` proven by what a bus saw (`ack 0x63`); a wire not on this bus's list is ignored.
+- `fn refute(&mut self, number: u8, hint: String)` — Wire `number` shown wrong, with the likely cause.
+- `fn refuted(&self) -> bool` — Whether a wire is shown wrong (the action waits).
+- `fn confirm(&mut self)` — The push: every wire not proven is taken on the operator's word; a wire shown wrong stays so.
+- `fn all_proven(&self) -> bool` — Whether every wire the bus needs is proven (the action may run without a push).
+- `fn confirmed(&self) -> bool` — Whether the list was confirmed: nothing unproven, nothing shown wrong.
+- `fn entries(&self) -> impl Iterator<Item = (&Wire, &State)>` — Each wire with its state.
+- `fn rows(&self, colours: &Colours) -> Vec<String>` — The list's screen rows: `2 GND brown ok 1.8mA`, the colour cut to 5 characters.
+
+### `pub fn milliamps(microamps: i32) -> String`
+
+Milliamps as the screen shows them: two decimals under 1 mA, one under 100, none above (`0.12mA`, `1.8mA`,
+`150mA`).
+
+### `pub fn volts(millivolts: i32) -> String`
+
+Volts as the screen shows them, from millivolts (`3.29V`).
+
+### `pub fn state_text(wire: &Wire, state: &State) -> String`
+
+A wire's state as the screen and the console show it.
+
+### Constants
+
+- `const PROVEN_UA: i32 = 100` — The part's current that proves its ground and supply wires: 4 of the INA226's 25 uA steps, above its noise.
+
+# `coludo_bench` — `src/avionics/crates/coludo_bench`
+
+_Uses: `board_config`, `cc_protocol`, `control`, `controller`, `databoard`, `flash_ring`, `recorder`, `recorder_wire`, `sequencer`, `sim_link`. External: libm, serde_json._
+
+## `coludo_bench`
+
+coludo_bench (doc/benches/coludo): one benchmark suite for every board we fly or might, so boards rank on the
+same code and a change to the flight code shows in every board's numbers. This crate holds what is portable:
+ * [`report`]: the result lines (`coludo_bench;<group>;<name>;<value>;<unit>`), kept for the closing dump that
+   tools/coludo_bench.py collects;
+ * [`measure`]: the clock a runner provides (its cycle counter), the cost of a call (best of 5) and latency
+   samples (p50 .. max);
+ * [`cpu`]: integer and float kernels, the same code on every platform (transcendentals through libm);
+ * [`memory`]: bandwidth and latency over a buffer the runner allocates in each kind of RAM it has;
+ * [`codec`]: the no_std flight crates' own code -- the recorder wire's row and wrapper, the flash ring's chunk
+   and block header, the CC protocol;
+ * [`flight`] (std): the flight code itself on the TMS-8 config: the databoard, the PID, the mixer, the attitude
+   filter and the whole control tick (crates/controller `ControlCore`, the board's and the SITL's), stage by stage.
+
+The runners add their platform's own cases (flash, timer pacing, threads, die temperature): src/avionics/bench
+for ESP-IDF, src/avionics/bench_rp2350 for the RP2350; a host runs `cargo run --release -p coludo_bench`.
+
+### Constants
+
+- `const SUITE_VERSION: &str = "3"` — The suite's version: a new case or a changed one bumps it, so the cross-check compares like with like. 2 (2026-11-08): memory read and write unrolled, the latency chase on addresses, divide and sqrt without an add on their chains, the flight's tick as two series (with a fresh frame, and between), the ESP32s' 1 kHz lateness against the earliest ISR in cycles, the RP2350's warm XIP read on 4 KB. 3 (2026-11-08, after a review of 2): the memory read a load a word and nothing else (2's add a word held it at 1.74 bytes a cycle on every core), the ESP32s' lateness grid a least-squares line (2's line through the first, cold, ISR made every sample a ramp).
+
+## `coludo_bench (binary host)`
+
+coludo_bench on a host (Linux, any architecture): the portable suite and the flight code on a build machine, for
+the sessions' own comparison of the hosts. Its log is a build machine's and stays out of the repository:
+`cargo run --release -p coludo_bench > <log>`, then `tools/coludo_bench.py parse <log> <folder> --board <host>`
+with the folder in ~/src/dooing/claude/<project>/data/ (parse refuses a folder inside the repository). A host has
+no flash or pacing cases: its runner is std alone.
+
+## `coludo_bench::codec`
+
+The flight crates that build without std, timed as they are: what the recorder does with a row before it reaches
+the card (the text row and the CRC wrapper the saver and the tees write), what the ring does with a chunk before
+it is programmed (the chunk framing and the block header), and what every console line costs (the CC protocol's
+build and parse). Every platform runs these, the no_std ones too.
+
+### `pub fn run<C: Clock>(clock: &C, report: &mut Report)`
+
+Every case, in order.
+
+## `coludo_bench::cpu`
+
+The same kernels on every platform: what the core does with integers and floats. Latency is one dependent
+operation after another (loop and call included, as bench.rs and cases.rs time theirs, so the old numbers carry
+over); throughput is independent chains, sixteen of them, which a pipelined core overlaps (a host's compiler may
+vectorise them too: that is the platform's throughput for this code).
+
+The transcendentals go through libm, one pure-Rust algorithm everywhere, so their numbers rank the core and not
+the platform's C library. A std platform adds its own library's (`_native`): that is what the flight code calls.
+
+### `pub fn run<C: Clock>(clock: &C, report: &mut Report)`
+
+Every kernel, in order.
+
+## `coludo_bench::flight`
+
+_Tested by its own `mod tests`._
+
+The flight code itself, on the TMS-8 launch config (launches/20261205/TMS-8): what a board runs at boot and on
+every tick, timed on whatever runs this suite, so a board's number moves when the code does.
+
+* the boot: the config's JSON parsed, its directory and the databoard's topology built, the control core set up;
+* the databoard: one push, and a read of a quantity two sources provide (TMS-8's accel: the LSM6DSO32 and the
+  BMI323), as the tick reads it;
+* one PID step, one mix of the three surfaces, one attitude filter step, a SENSORS frame encoded and decoded;
+* the whole control tick (crates/controller `ControlCore`: the attitude filter, the stage machine and the flight
+  law, in the board's order -- the SITL's code path, never a copy of it), held in each stage in flight order and
+  armed, fed SENSORS frames through the board's own `hitl` writers at the HITL host's 50 Hz on TMS-8's 100 Hz
+  tick. The frames are plausible, not flown: a tick's cost depends on which code runs, not on the trajectory.
+  Nothing is recorded (the SITL's rows); the codec group prices the recorder's framing.
+
+The clock here is the suite's [`Clock`], for the timing; the flight code runs on its own simulated time.
+
+### `pub struct FlightLoop`
+
+The control tick as a board's control thread runs it: the TMS-8 HITL board's `ControlCore`, armed, fed the host's
+SENSORS frames through the `hitl` writers (one every other tick: 50 Hz on the 100 Hz tick), on simulated time.
+The suite steps it here held in each stage; a runner steps it inside its own paced loop (`control_loop`: its
+timer's interrupt, its scheduler), which is what tells how tight a loop the board can hold.
+
+- `fn new() -> Result<FlightLoop, String>` — The TMS-8 HITL board's control tick, armed in SETTING, over the shared world (only its flight word, a few bytes, is new each time). Errors: the config does not set one up.
+- `fn hold(&mut self, stage: Stage) -> Result<(), String>` — Hold `stage` from the next tick on (SETTING returns to the ground, armed as before).
+- `fn stage(&self) -> Stage` — The stage the flight word holds.
+- `fn frame_due(&self) -> bool` — Whether this tick gets a frame first (every other tick).
+- `fn publish(&mut self)` — The host's frame for this tick, published into the databoard.
+- `fn tick(&mut self)` — One control tick at this tick's time, then the clock a tick on.
+- `fn step(&mut self)` — One whole step, as the board's thread runs it: the frame when due, then the tick.
+- `fn actuations(&self) -> u32` — The ticks the law has actuated the fins in so far.
+- `fn tick_us(&self) -> u64` — The config's tick, µs.
+
+### `pub fn run<C: Clock>(clock: &C, report: &mut Report)`
+
+Every case, in order: the boot, the parts, the whole tick.
+
+### `pub fn stage_ticks() -> Vec<(Stage, u32)>`
+
+The ticks the suite runs, by stage (a test reads them).
+
+### Constants
+
+- `const CONFIG: &str = include_str!("../../../../../launches/20261205/TMS-8/tms8.config")` — The launch config the suite flies: the next launch's.
+
+## `coludo_bench::measure`
+
+_Tested by its own `mod tests`._
+
+How a case is timed. The runner's [`Clock`] is its finest free-running counter: the core's cycle counter on the
+ESP32s and the RP2350 (32 bits: it wraps after ~12 s at 360 MHz, so no single run lasts that long), a monotonic
+clock in nanoseconds on a host.
+
+* [`cost`]: nanoseconds per call of a body, loop and call included, the best of [`RUNS`] runs (the one the fewest
+  interrupts landed in), each run sized first to about [`RUN_BUDGET_US`] by doubling the count, so a slow core
+  runs fewer calls and every case takes about the same time on every platform;
+* [`Samples`]: one duration per event (a wake-up, a round trip, an erase, a control tick), reported as p50, p99,
+  p99.9, max and mean.
+
+### `pub trait Clock`
+
+A free-running counter.
+
+- `fn ticks(&self) -> u32` — The counter now, wrapping at 2^32.
+- `fn hertz(&self) -> u32` — Its rate, Hz.
+
+### `pub struct Samples`
+
+One duration per event, in the units of a counter of `hertz`.
+
+- `fn new(hertz: u32, capacity: usize) -> Samples` — Room for `capacity` durations of a counter of `hertz` (a clock's, or 1 MHz for microseconds).
+- `fn push(&mut self, value: u32)` — One more duration.
+- `fn len(&self) -> usize` — How many durations.
+- `fn is_empty(&self) -> bool` — Whether there are none.
+- `fn per_mille_us(&mut self, rank: usize) -> Option<f64>` — The duration at `rank` per mille (0 the least, 1000 the largest), microseconds; None when empty.
+- `fn mean_us(&self) -> Option<f64>` — The mean, microseconds; None when empty.
+- `fn report(&mut self, report: &mut Report, group: &str, name: &str)` — `<name>_p50`, `_p99`, `_p999`, `_max` and `_mean` in µs into `report` under `group`; a note when empty.
+
+### `pub fn nanoseconds<C: Clock>(clock: &C, ticks: u64) -> f64`
+
+`ticks` of `clock` in nanoseconds.
+
+### `pub fn calibrate<C: Clock>(clock: &C, budget_us: u32, body: &mut impl FnMut()) -> u32`
+
+The calls a run takes to last about `budget_us`: doubled from one until a run does (a body slower than the budget
+runs once).
+
+### `pub fn cost<C: Clock>(clock: &C, mut body: impl FnMut()) -> f64`
+
+Nanoseconds per call of `body`: the best of [`RUNS`] runs of about [`RUN_BUDGET_US`] each.
+
+### `pub fn cost_within<C: Clock>(clock: &C, budget_us: u32, body: &mut impl FnMut()) -> f64`
+
+As [`cost`], each run about `budget_us`.
+
+### Constants
+
+- `const RUNS: u32 = 5` — Runs per [`cost`]: the best is kept.
+- `const RUN_BUDGET_US: u32 = 2_000` — About how long one run of a [`cost`] lasts, µs.
+
+## `coludo_bench::memory`
+
+_Tested by its own `mod tests`._
+
+Bandwidth and latency of one kind of RAM, over a buffer the runner allocated in it (internal SRAM, PSRAM, a
+host's DRAM): sequential read, write and copy at sizes from cache-resident up to as large as the buffer allows,
+and the latency of a dependent load at a random 64-byte line (a cache miss once the size passes the caches).
+The runner decides how much it offers (all of a board's PSRAM, or a configured cap), so the same suite runs on a
+board with 2 MB and one with 32 MB; a size past the buffer is simply not measured.
+
+### `pub fn size_label(bytes: usize) -> alloc::string::String`
+
+A size's label: `4k`, `64k`, `4m`.
+
+### `pub fn run<C: Clock>(clock: &C, report: &mut Report, kind: &str, buffer: &mut [u32])`
+
+Every case over `buffer`, the RAM called `kind` (`internal`, `psram`, `dram`).
+
+### `pub fn chain(words: &mut [u32], lines: usize)`
+
+Writes one random cycle through the `lines` lines of `words`: line i's first word names the next line.
+
+### Constants
+
+- `const SIZES: [usize; 5] = [4 << 10, 64 << 10, 512 << 10, 4 << 20, 16 << 20]` — The bandwidth sizes, bytes: inside the L1, inside the L2 (where there is one), past it, and large.
+- `const LATENCY_SIZES: [usize; 4] = [16 << 10, 256 << 10, 4 << 20, 16 << 20]` — The latency sizes, bytes.
+
+## `coludo_bench::report`
+
+_Tested by its own `mod tests`._
+
+The result lines. Each is printed as it is taken, `coludo_bench;<group>;<name>;<value>;<unit>`, and kept: the run
+closes with a dump of every kept line between `coludo_bench;begin;<lines>` and `coludo_bench;end;<lines>;<crc32>`
+(zlib's CRC-32 over the dumped lines, each with its `\n`, as 8 hex digits), which the runner repeats, so
+tools/coludo_bench.py gets the whole run however late it attached, and knows it got all of it.
+
+A `meta` line carries a fact in its value field and no unit (`coludo_bench;meta;chip;esp32p4;`): the platform,
+its clock and memory, the build. A `note` line is progress or a case skipped and why: printed, never kept.
+
+### `pub struct Report<'s>`
+
+The lines of one run, and where they print.
+
+- `fn new(sink: &'s mut dyn FnMut(&str)) -> Report<'s>` — An empty run printing through `sink`.
+- `fn value(&mut self, group: &str, name: &str, value: f64, unit: &str)` — A measured `value` of `name` in `group`, in `unit`, with three decimals (a NaN prints as `NaN`: the collector counts it as no value).
+- `fn meta(&mut self, name: &str, text: &str)` — A fact about the platform or the build: `text` (a `;` or a line break in it becomes a space).
+- `fn probe(&mut self, name: &str, passed: bool, detail: &str)` — One hardware probe of stage 1 (doc/benches/coludo "Two stages"): whether `name` holds on this board, and how it was found (`supported`, `trapped`, `wrong-result`, a size).
+- `fn fact(&mut self, group: &str, name: &str, value: &str, detail: &str)` — A text `value` of `name` in `group`, with its `detail` in the unit field (each cleaned as [`Report::meta`]).
+- `fn note(&mut self, text: &str)` — A line printed and not kept: progress, or a case skipped and why.
+- `fn dump(&mut self)` — Print every kept line again between the begin and end markers, the end carrying the count and the CRC.
+- `fn lines(&self) -> &[String]` — The kept lines so far.
+
+### Constants
+
+- `const TAG: &str = "coludo_bench"` — Every line's first field.
+
 # `parts` — `src/avionics/crates/parts`
 
 _Uses: `board_config`, `control`, `controller`, `databoard`, `drivers`, `recorder`. External: embedded-hal, log, serde, serde_json._
@@ -8091,7 +10189,7 @@ drivers' run loops), over embedded-hal, so the host tests drive them on the driv
 - what runs each board-config implementation ([`Kind`], [`classify`]);
 - [`Part`]: one I2C part's driver, built afresh from its entry for every setup attempt, as plan B creates a task
   per attempt; its owner sets it up, re-arms it after a general call and asks its diagnose when the last attempt
-  failed;
+  failed; its probe, and the deep probe's datasheet self-test;
 - [`Member`]: a part that came up, with its [`Run`] (its channels, its stream, its health; plan B's run loop) and
   its [`Shared`] state, which the owner publishes ([`published::Published`]) and the executor reads (plan B's
   `inspect`, [`own`]);
@@ -8116,6 +10214,8 @@ blocks: the owner calls them on its wake.
 - `fn take_second_edges(&self) -> u32` — The second IMU's INT1 edges since the last take.
 - `fn arm_alert_interrupt(&self, gpio: u8) -> Result<(), String>` — Counts the power monitor's ALERT edges on `gpio` from now on.
 - `fn alert_edges(&self) -> u32` — The power monitor's ALERT edges since boot.
+- `fn forget_alert_edges(&self, edges: u32)` — `edges` taken back off [`Platform::alert_edges`]: the ones a deep probe's ALERT line test made, so the trip count stays the over-currents'.
+- `fn line(&self, gpio: u8) -> Result<bool, String>` — The level of the input line on `gpio` (a deep probe's line tests: an INA226's ALERT, a laser's GPIO1), its input and pull-up enabled first, its interrupt left as it was.
 - `fn lapses(&self, name: &str) -> Vec<(String, u32)>` — The lapses of source `name`'s channels the control thread watched, by quantity.
 - `fn rows(&self, name: &'static str) -> Rows<'static>` — The rows of the stream registered under `name` (a refused row logged once a run).
 
@@ -8286,7 +10386,9 @@ One I2C part, as its bus owner drives it; `Pin` is a laser's XSHUT line.
 - `fn rearm<Bus: I2c>(&mut self, port: &mut Bus, delay: &mut dyn DelayNs) -> Result<(), String>` — What a general call took from the part, restored (never its setup: that would re-zero a barometer's ground and reload the pitot's tare).
 - `fn diagnose<Bus: I2c>(&self, port: &mut Bus, id: u8) -> String` — Plan B's diagnose after the last failed attempt: what the part answers at the wire level, on port `id`.
 - `fn probe<Bus: I2c>(&mut self, name: &str, port: &mut Bus, delay: &mut dyn DelayNs) -> Option<String>` — Plan B's on-demand self-test (`probe`): the part identifies itself and one reading comes back, logged in plan B's shape (`<name> :: probe: <step> ...`, then `probe: <step> ok <value>` or `probe FAILED: <step>: <why>`). None when healthy, else the failure, as plan B answers. The ICP-10111 and the SDP810 take one reading of their own, where plan B waited for its run loop's (D16 of the M5 plan: the owner cannot race itself). A driver identifies and reads in one call, so a two-step probe logs its steps as one.
+- `fn self_test<Bus: I2c>(&mut self, name: &str, port: &mut Bus, delay: &mut dyn DelayNs, line: Option<u8>, platform: &dyn Platform) -> Option<String>` — The deep probe's datasheet self-test (`probe deep`), run after a passing [`Part::probe`], whose own conversion drained the ICP-10111's in flight: the BMI323's feature-engine self-test, the BMM350's TMR self-test, the BMP280's calibration sanity, the BMP581's NVM integrity, the BNO055's power-on result and built-in test, the ICP-10111's OTP CRCs, the LSM6DSO32's ST procedure, the SDP810's product id and scale (its stream stopped and started again); the INA226's registers and, with its ALERT on `line`, the line forced and released (the edges that made taken back off the trip count); a laser's XSHUT silencing it and, with its GPIO1 on `line`, the line following a measurement. On an assembled board the lines are the point: the silicon passed proper before it was soldered, the joints did not. Each part is left in its flight configuration (the drivers' rule), but the BNO055's fusion is off ~0.5 s and the bring-ups take their time, so the run's channels lapse meanwhile: SETTING only, disarmed. Logged as the probe is (`<name> :: self-test: <step> ...`, then `ok <evidence>` or `self-test FAILED: <step>: <why>`). None when it passed, else the failure.
 - `fn tick<Bus: I2c>(&mut self, name: &str, run: &mut Run, port: &mut Bus, delay: &mut dyn DelayNs, now_us: u64) -> Option<Event>` — One owner tick for the part named `name` (M6: the ICP-10111's two-phase measurement, plan B's run loop), publishing through `run`. Returns [`Event::Rearm`] when the part's recovery asks the owner to re-arm the port's other parts.
+- `fn scan_knocks(&self) -> bool` — Whether a port scan knocks the part out of its run, so its owner re-arms it after one: the BNO055. MEASURED on the taster: the scan's address-only probes left it in CONFIG mode (SYS_ERR 5, then 9), its fusion off and its data frozen, while its run still read it healthy. The boot's scan comes before its setup; a `detect` comes after.
 - `fn first(&self) -> bool` — Whether the part is an IMU, whose run goes first in each owner wake (D13 of the M9 plan): the lowest latency for the backup IMUs, the BMI323 (v1.x) and the BNO055 (v0.1; a bench board can carry both).
 - `fn calibration(&self) -> &'static str` — The calibration the part waits for, in plan B's words (`calibration()`); empty when none. The ICP-10111 asks for its ground until it holds one (setup captures it, so an up ICP never asks); the BMM350's and the BNO055's are worded on the executor from their published state ([`crate::MagnetometerState::instruction`], [`crate::AbsoluteState::instruction`]).
 - `fn rezeroes(&self) -> bool` — Whether the part re-zeroes a barometer's ground, as [`crate::rezeroes`] says of its implementation: its `update` and `calibrate` also run at DONE.
@@ -8299,6 +10401,13 @@ BMI323). Each variant is boxed, so the other members of a port do not pay for th
 
 - `fn new<Pin>(member: &Member<Pin>, topology: &'static Topology, entry: Option<&'static DeviceEntry<'static>>, platform: &'static dyn Platform) -> Option<Run>` — The run `member`'s part needs on its owner's tick, its writers claimed from `topology` for its source name, writing the health of its table `entry`, publishing to its shared state; None for a part with nothing to run.
 - `fn stops_at_done(&self) -> bool` — Whether the run stops at DONE (M11b): the IMU, the magnetometer and the pitot; the beacon's sources go on.
+
+### `pub fn lsm6_judged(tested: &drivers::lsm6dso32::SelfTest) -> Result<String, String>`
+
+The LSM6DSO32's self-test verdict (ST's procedure and the gravity scale) as the deep probe logs it, on either
+transport: the I2C [`Part`] and the control thread's SPI IMU.
+
+Errors: what failed.
 
 ## `parts::pitot`
 
@@ -8420,7 +10529,7 @@ then runs the tick due at its own time, then is answered: what a realtime board 
 
 # `firmware` — `src/avionics/firmware`
 
-_Uses: `beacon`, `board_config`, `cc_protocol`, `control`, `controller`, `databoard`, `drivers`, `flash_ring`, `gnss`, `layout`, `mission`, `panics`, `parts`, `recorder`, `recorder_wire`, `sequencer`, `sim_link`, `warmstart`. External: anyhow, base64, embedded-hal, esp-idf-svc, log, serde, serde_json, sha2._
+_Uses: `beacon`, `board_config`, `buses`, `cc_protocol`, `control`, `controller`, `databoard`, `drivers`, `flash_ring`, `gcl`, `gnss`, `layout`, `mission`, `panics`, `parts`, `recorder`, `recorder_wire`, `sequencer`, `sim_link`, `warmstart`. External: anyhow, base64, embedded-hal, esp-idf-svc, log, serde, serde_json, sha2._
 
 ## `firmware`
 
@@ -8771,111 +10880,11 @@ The radio, forever: the recovery beacons (M11b, M20: the battery's capacity from
 when the config gives one; the remote recorder's report to beacon.csv every few seconds, its radio off until
 DONE), then Wi-Fi through the C6 and the CC hub (crate::link).
 
-## `firmware::buses::i2c`
-
-The I2C ports, on IDF's new `i2c_master` driver (doc/specs/avionics-port.md M5, design decisions). Each port is
-created exactly once, by its owner thread on core 1 (crate::owner in the binary), so its interrupt runs on core 1;
-a second `i2c_new_master_bus` on a live port would tear its pins down (i2c_master.c:1058, 1170-1173). Port 0
-(SDA 7 / SCL 8) also carries the camera's SCCB, whose own 400 kHz device handle esp_video adds to the bus
-published here ([`port0`]). The legacy driver (esp-idf-hal's I2cDriver) must never touch either port.
-
-[`I2cPort`] is plan B's i2cbus.Bus on that driver: an `embedded_hal::i2c::I2c` for the drivers crate, one device
-handle per address at the port's speed, and plan B's wedge rule -- 4 consecutive failures across the port, cured,
-counting on from zero (i2cbus.py:22, 138-184). What counts is a wire failure: `ESP_ERR_INVALID_STATE` (a NAK, an
-SCL timeout, lost arbitration; the driver cannot tell them apart). A bus-lock timeout (`ESP_ERR_TIMEOUT`: the
-camera can hold the lock for its 500 ms SCCB timeout) is not the bus's fault, nor is a caller error, a probe or a
-scan. The cure is `i2c_master_bus_reset` (an FSM reset and 9 SCL pulses); the handles survive it, and are made
-again only when the live speed differs from the configured one (after a bustune), as plan B's `reclock()`.
-
-### `pub enum I2cError`
-
-Why an I2C transaction failed.
-
-### `pub struct PortFigures`
-
-A port's counters, for `i2c touch`, `bustune` and `inspect`.
-
-### `pub struct I2cPort`
-
-One I2C port: its bus, its device handles and plan B's wedge counter.
-
-- `fn create(id: u8, sda: u8, scl: u8, clock_hz: u32) -> anyhow::Result<I2cPort>` — Creates port `id`'s bus on pins `sda`/`scl` at `clock_hz`, with plan B's MicroPython settings: the XTAL clock, a glitch filter of 7, internal pull-ups on (beside the board's), the synchronous driver (async refuses probes). Call it on the port's owner thread (core 1), once: the bus's interrupt stays on the creating core. Port 0's handle is published for the camera ([`port0`]).
-- `fn id(&self) -> u8` — The port number.
-- `fn configure(&mut self, clock_hz: u32) -> Result<(), I2cError>` — Sets the speed the running config asks for (the post-layout `freq`), and runs at it.
-- `fn retune(&mut self, clock_hz: u32) -> Result<(), I2cError>` — Runs every handle at `clock_hz` (a bustune rung; not saved: [`I2cPort::configure`] or a wedge cure restores the configured speed). Each handle is added again at the new speed, then the old one removed: IDF has no speed change in place.
-- `fn probe(&mut self, address: u8) -> Result<bool, I2cError>` — Whether `address` acknowledges (a START, the address, a STOP, at IDF's fixed 100 kHz). Never counted toward a wedge, as plan B's scan was not (layout.py:191-213).
-- `fn scan(&mut self) -> Result<layout::Addresses, I2cError>` — What acknowledges on the port, probed as MicroPython's `scan` probes ([`SCAN_ADDRESSES`]), for the layout (plan B layout.py `_scan`). An address whose probe fails reads as absent, as MicroPython's scan reads it, so one glitch or long clock stretch costs one address, not the bus's votes. Never counted toward a wedge.
-- `fn general_call_reset(&mut self) -> Result<(), I2cError>` — Sends the general call's software reset (0x00, 0x06): every part that honours it resets. Counted toward a wedge, its NAK included (nothing on the bus honours it), as plan B's `Bus.writeto` counted it (i2cbus.py:228-243). The caller re-arms the port's members (crate::owner).
-- `fn take_general_call(&mut self) -> bool` — Whether a general call went out on this port since the last ask (from any caller: a driver's own call too).
-- `fn restart_run(&mut self)` — Starts the failure run from zero (plan B test_i2cbus.py:55), so `i2c touch` counts toward a wedge from a known place.
-- `fn figures(&self) -> PortFigures` — The port's counters.
-
-### `pub fn port0() -> anyhow::Result<sys::i2c_master_bus_handle_t>`
-
-Port 0's master bus, for the camera's SCCB (crate::video): created by port 0's owner at boot, never here.
-
-Errors: the owner has not created it (yet).
-
-### Constants
-
-- `const TRANSFER_TIMEOUT_MS: i32 = 50` — The transfer timeout, ms: plan B's MicroPython passes 50 (machine_i2c.c:36).
-- `const WEDGE_FAILURES: u32 = 4` — Consecutive failures across a port that make a wedge (plan B i2cbus.py:22 `_BUS_FAIL_LIMIT`).
-- `const GENERAL_CALL: (u8, u8) = (0x00, 0x06)` — The general-call address and its software-reset command (I2C spec 3.1.14).
-
 ## `firmware::buses`
 
 The buses the parts hang off (doc/specs/avionics-port.md M5): the I2C ports, each created by its owner thread on
-core 1 (crate::owner in the binary), and SPI2, the IMU bus (M6's control thread owns it).
-
-## `firmware::buses::spi`
-
-SPI2, the IMU bus (doc/specs/avionics-port.md M5, design decisions): a thin `spi_master` wrapper. The config's
-`spi` bus 1 is SPI2_HOST (MicroPython's `SPI(1)`); plan B ran it on SCK 48 / MOSI 47 / MISO 46 at 5 MHz, mode 3.
-
-- **No DMA:** the data goes through the 16-word buffer (64 B a transaction), so no transfer allocates or syncs
-  the cache (with DMA, every unaligned buffer would, spi_master.c:1186-1262), and buffers may be anywhere.
-- **Polling, no interrupt flags, no callbacks:** `spi_device_polling_transmit` busy-waits on the caller's core, no
-  ISR and no context switch (spi_master.c:1424-1517); the interrupt the first device allocates is pinned to core 1
-  (`isr_cpu_id`) should a queued transfer ever be used. There is no Rust `post_cb` (esp-idf-hal's SpiDeviceDriver
-  always installs one), so nothing of ours runs in an interrupt (the §4.7 rule for this bus).
-- **One full-duplex chip-select frame per transaction:** the P4 has no half-duplex transfer that both writes and
-  reads, so a register read is one 1+N byte frame (the drivers set the read flag themselves).
-- **Discard on first use (plan B spibus.py:25, 44-75):** on plan B's bus the first 1..11 framed reads after a
-  peripheral appeared returned 0x00, so a handle's first transaction first clocks 16 framed reads of register 0
-  (side-effect-free on both parts) and drops them, errors too: a resync, never a probe.
-
-Its owner is M6's control thread; in M5 the SPI parts are set up on main and held.
-
-### `pub enum SpiError`
-
-Why an SPI transaction failed.
-
-### `pub struct SpiBus`
-
-SPI2, initialised for the program: never freed, so never opened twice (a second open is refused).
-
-- `fn open(specification: SpiSpecification) -> anyhow::Result<SpiBus>` — Initialises SPI2 on the config's `buses.spi.1` (plan B spibus.py:131-147): no DMA, a 64-byte transfer limit, master, no interrupt flags, the interrupt pinned to core 1.
-- `fn handle(&self, chip_select: u8) -> anyhow::Result<SpiHandle>` — A device handle for chip select `chip_select`, at the bus's mode and its configured clock (see [`SpiBus::handle_at`]).
-- `fn clock_hz(&self) -> u32` — The bus's configured clock, Hz (`buses.spi.1.baud`).
-- `fn handle_at(&self, chip_select: u8, clock_hz: u32) -> anyhow::Result<SpiHandle>` — A device handle for chip select `chip_select` at `clock_hz` (a bustune rung), at the bus's mode, full duplex, one queued transaction (polling never queues). A chip select holds one handle at a time: drop the old one first -- a second device on the pin takes it over, and removing the first then resets the pin under the second (spi_common.c:763-791).
-
-### `pub struct SpiHandle`
-
-One SPI2 device: its handle, and whether its first-use discard ran.
-
-- `fn chip_select(&self) -> u8` — The chip-select pin.
-
-### `pub fn hold_high(chip_select: u8) -> anyhow::Result<()>`
-
-Holds chip select `chip_select` high (inactive): an enabled SPI part with no driver yet, whose floating chip select
-could make it fight the IMU on MISO (plan B spibus.py:42: chip selects idle high).
-
-Errors: the pin would not configure.
-
-### Constants
-
-- `const DISCARD_READS: usize = 16` — Framed reads discarded on a handle's first use (plan B spibus.py:25 `_RESYNC_READS`).
-- `const FRAME_BYTES: usize = 64` — The most bytes one transaction moves without DMA: the peripheral's data buffer.
+core 1 (crate::owner in the binary), and SPI2, the IMU bus (M6's control thread owns it). Both are the bus layer
+shared with proper (src/avionics/buses).
 
 ## `firmware::clock`
 
@@ -8991,6 +11000,11 @@ answers the hardware `pass` and, apart, plan B's flight-readiness verdict over t
 (cc_client.py:729-780). `probe all` lists every device that came up (null, or its crash), every one that never
 did (its failure line) and the recorder (its ring gate), and, when there are alternatives, their not-fitted lines in
 a second map; `probe <alternative>` answers null for it, then that map.
+
+`probe deep [name|all]`, Rust-only: the same answer, each passing part's datasheet self-test and line tests run
+after its probe (parts::Part::self_test; the SPI IMU's on the control thread). On an assembled board its point is
+the joints (an INA226's ALERT, a laser's XSHUT and GPIO1), the silicon having passed proper before it was soldered.
+The parts' runs lapse for seconds, so only in SETTING while disarmed, like the bus diagnostics.
 
 ### `pub fn probe_problems(context: &Context) -> Vec<(&'static str, String)>`
 
@@ -9371,10 +11385,10 @@ CC's ladder (5, 8, 10, 16, 20 MHz) still finds the part's ceiling.
 
 Errors: the control thread is busy, did not answer in time, or refused the rung outside SETTING.
 
-### `pub fn probe_imu() -> Option<Result<(&'static str, Option<String>), String>>`
+### `pub fn probe_imu(deep: bool) -> Option<Result<(&'static str, Option<String>), String>>`
 
-The IMU's probe on the control thread (CC `probe`): its name and verdict (None healthy, else why); None when the
-thread drives no IMU.
+The IMU's probe on the control thread (CC `probe`; `deep` adds its self-test, `probe deep`): its name and verdict
+(None healthy, else why); None when the thread drives no IMU.
 
 Errors: the control thread is busy, did not answer in time, or refused the probe outside SETTING.
 
@@ -9406,6 +11420,18 @@ Errors: the pin would not configure, or its handler would not attach.
 ### `pub fn alert_edges() -> u32`
 
 The INA226's ALERT trips since boot.
+
+### `pub fn forget_alert_edges(edges: u32)`
+
+`edges` taken back off [`alert_edges`]: a deep probe's ALERT line test made them, no over-current did. They were
+counted since the test began, so the count holds them.
+
+### `pub fn line_level(gpio: u8) -> Result<bool, sys::EspError>`
+
+The level of the line on GPIO `gpio` (a deep probe's line test): its input and pull-up enabled first, which an
+armed interrupt pin has already, and its interrupt left as it is.
+
+Errors: the pin would not take its input or pull-up.
 
 ### `pub fn take_second_edges() -> u32`
 
@@ -9467,6 +11493,15 @@ checked against the stage again where it is served: a launch detected during a p
 recorder's flight flag follows each commit: raised before a transition's rows, lowered after them. `control` shows
 the tick's work time (from the wake to the end of its work), whether the flight word holds the machine's launch,
 and what the thrust gate has seen.
+
+### `pub struct FiguresPaused`
+
+The guard [`pause_figures`] hands out: the figures resume as it drops.
+
+### `pub fn pause_figures() -> FiguresPaused`
+
+The control figures paused while the guard lives ([`PAUSING`]): the deep probe holds one over its whole sweep,
+SETTING only, disarmed.
 
 ### `pub fn running() -> bool`
 
@@ -9910,114 +11945,6 @@ The airspeed estimate for the checkpoint's crumb, m/s; None while no flight loop
 
 The mixer surfaces with no servo (plan B `_readiness` `fins`), None while no flight loop runs.
 
-## `firmware::gcl`
-
-The Glider Command Language: the operator's console commands, and the registry the board's components add
-theirs to when they activate. After the moisture project's bench consoles, written exactly as the CC protocol
-writes a line (doc/specs/cc-protocol.md): positional words, then `name=value` named parameters.
-
-```text
-command [sub] [word ...] name=value name=value
-video start bars fps=25 kbps=8000
-pace seconds=10 source=gptimer
-panic confirm
-```
-
-**Components own their commands.** A component registers its commands when it activates (the SD card when it
-mounts: `sdtest`; the camera when the config declares one and the card mounts: `video ...`; the diagnostics at
-boot: `load`, `pace`; a driver when its part answers) and withdraws them when it goes. Linking or removing a
-component therefore needs no edit anywhere else and no feature switch: `help` lists exactly what this board runs
-right now.
-
-**One declaration per command:** its words, what it does, its named parameters (kind, range, default, help) and
-its bare words. The parser, the validation and `help` all read it, so a command cannot accept what its help
-does not list, and a typo is answered with the names it does take instead of being ignored.
-
-**Values** follow the CC encoding: a value with a space or `=` travels as `name=base64:<data>`, which
-tools/avionics_console.py does for you, and the CC parser decodes it before a command sees it. Replies are CC lines (`ok ...` /
-`err <code> ...`), so the contract runner and the hub parse them unchanged; the console tool renders them.
-
-**A command that takes the board away needs the word `confirm`** (moisture's `clear confirm`): a stray paste must
-not panic the flight computer.
-
-**One point of injection.** The CC executor (commands/mod.rs) is the only dispatcher: the console and the hub
-both hand it their lines, tagged with their [`Origin`]. It answers a CC command from its own table and hands
-anything else here, so a GCL command is reachable from the hub as from the console -- under the same gates. Each
-command declares its [`Gate`] (a change runs only in SETTING, as the CC commands that change the board do) and
-its [`Reach`] (a command whose arguments must never cross the network -- `wifi` carries a password, and the hub
-logs every line -- is console only).
-
-The registry is behind a lock: the console reads it a line at a time, components write it at activation --
-neither is a hot path, and nothing in the flight loop ever touches it.
-
-### `pub enum Kind`
-
-What a named parameter accepts.
-
-### `pub struct Parameter`
-
-One named parameter of a command: `name=value`.
-
-### `pub struct Word`
-
-One bare word a command takes (`bars`, `confirm`).
-
-### `pub enum Gate`
-
-Where a command may run (the CC commands' rule, doc/specs/avionics-port.md §6).
-
-### `pub enum Reach`
-
-Who may send a command.
-
-### `pub enum Origin`
-
-Where a line came from.
-
-### `pub type Run = Box<dyn Fn(&Arguments) -> String + Send + Sync>`
-
-What a command does with its validated arguments; it answers one CC line.
-
-### `pub struct Command`
-
-One command, as a component registers it.
-
-### `pub struct Arguments`
-
-A command's arguments, validated against its declaration and completed with the defaults.
-
-- `fn integer(&self, name: &str) -> i64` — An Integer parameter's value. Only declared names reach here and those were validated, so a miss is a declaration bug: it reads as 0 rather than taking the console down.
-- `fn text(&self, name: &str) -> &str` — A Text or Choice parameter's value ('' for an undeclared name).
-- `fn word(&self, name: &str) -> bool` — Whether the bare word was given.
-
-### `pub fn register(commands: Vec<Command>)`
-
-Add a component's commands; a command whose words are already taken replaces the old one (a component that
-re-activates re-registers).
-
-### `pub fn withdraw(owner: &str)`
-
-Remove every command a component registered (it deactivated, or its part went away).
-
-### `pub fn set_cc_names(names: Vec<&'static str>)`
-
-Tell `help` which CC commands exist (the CC table is the binary's; plain names keep the dependency one-way).
-
-### `pub fn handle(line: &str, origin: Origin, refusal: Option<&str>, diagnostic_refusal: Option<&str>) -> Option<String>`
-
-Answer one line if it names a GCL command (or `help`); None when it names none, so the caller answers
-`err badcmd`.
-
-* `origin` - who sent it: a [`Reach::Console`] command refuses the hub.
-* `refusal` - why a change must not run now (the stage is not SETTING), or None in SETTING: a [`Gate::Setting`]
-  command answers `err unsafe <refusal>`, the CC commands' own answer.
-* `diagnostic_refusal` - why a bus diagnostic must not run now (not SETTING, or armed), or None: a
-  [`Gate::Disarmed`] command answers `err unsafe <diagnostic_refusal>`.
-
-### Constants
-
-- `const CONFIRM: Word = Word { name: "confirm", about: "required: this command takes the board away", }` — The word that arms a command which takes the board away.
-
 ## `firmware::gnss`
 
 The GNSS receiver on its UART (M11; plan B gnss.py, its logic in crates/gnss). One thread (core 0, low priority,
@@ -10323,7 +12250,7 @@ Port `port`'s scan, on its owner (the `detect` command): what acknowledges.
 
 Errors: no owner, no answer in time, or the scan failed (the bus busy or broken).
 
-### `pub fn probe_port(port: u8, name: Option<&str>) -> Result<Vec<Verdict>, String>`
+### `pub fn probe_port(port: u8, name: Option<&str>, deep: bool) -> Result<Vec<Verdict>, String>`
 
 Port `port`'s parts probed on its owner: the one named, or every one (`probe`, `verify`, `arm`). An owner that
 is not started (no such port in the config) has no parts: an empty list.
