@@ -12,7 +12,7 @@
 # COLUDO_BENCH_TARGET_FEATURES overrides the variant's codegen features: stage 2's tuned build after the probe
 # (e.g. +zcb,+zba,+zbb,+zbs once a board passes those probes). Prints the ELF's path last.
 # COLUDO_BENCH_CARGO runs another cargo command the same way (clippy, check). COLUDO_BENCH_TARGET_DIR replaces the target
-# dir (cheeta.sh: a first build on cheeta, in its local $HOME/tmp).
+# dir (possu.sh: a first build on possu, in target/possu-bench-<variant>).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 variant=${1:?usage: build.sh <variant> (one of: $(cd "$here/variants" && ls *.env | sed 's/\.env$//' | tr '\n' ' '))}
