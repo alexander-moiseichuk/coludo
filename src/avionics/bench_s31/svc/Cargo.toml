@@ -1,0 +1,18 @@
+[package]
+name = "esp_idf_svc_s31"
+description = "What coludo_bench's ESP runner takes from esp-idf-svc, on the ESP32-S31: esp-idf-sys as `sys`, and the five esp-idf-hal items the runner uses written over ESP-IDF's C API"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+authors = ["Alexander Moiseichuk"]
+# esp-idf-svc's own: esp-idf-sys's link arguments reach a crate only through its direct dependencies' metadata,
+# so this crate relays them (build.rs) to the runner's build script, as esp-idf-svc does
+build = "build.rs"
+links = "esp_idf_svc"
+
+[dependencies]
+# the release esp-idf-svc 0.53 builds on, with the chip patched in by ../vendor.sh ([patch.crates-io] in ../Cargo.toml)
+esp-idf-sys = "0.38.1"
+
+[build-dependencies]
+embuild = "0.33"

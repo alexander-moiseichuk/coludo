@@ -13,6 +13,9 @@
 # (e.g. +zcb,+zba,+zbb,+zbs once a board passes those probes). Prints the ELF's path last.
 # COLUDO_BENCH_CARGO runs another cargo command the same way (clippy, check). COLUDO_BENCH_TARGET_DIR replaces the target
 # dir (possu.sh: a first build on possu, in target/possu-bench-<variant>).
+# A variant on a chip the crates.io releases do not know yet (the S31) names an ESP-IDF tree of its own under
+# ~/.espressif/esp-idf (`idf`, with its Python env `idf_python_env`), which is activated for the build, and a workspace
+# of its own beside this one (`workspace`), which builds instead of this folder.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 variant=${1:?usage: build.sh <variant> (one of: $(cd "$here/variants" && ls *.env | sed 's/\.env$//' | tr '\n' ' '))}
@@ -21,6 +24,15 @@ settings="$here/variants/$variant.env"
 [ -f "$settings" ] || { echo "no variant $variant ($settings)" >&2; exit 1; }
 # shellcheck source=/dev/null
 source "$settings"
+# the variant's own ESP-IDF tree, activated: esp-idf-sys takes it as it is (fromenv in the workspace's cargo config)
+if [ -n "${idf:-}" ]; then
+    export IDF_PATH=$HOME/.espressif/esp-idf/$idf IDF_PYTHON_ENV_PATH=$HOME/.espressif/python_env/$idf_python_env
+    [ -d "$IDF_PATH" ] || { echo "no ESP-IDF tree $IDF_PATH on $(hostname): the $variant variant builds where it is" >&2; exit 1; }
+    set +u
+    # shellcheck source=/dev/null
+    . "$IDF_PATH/export.sh" > /dev/null
+    set -u
+fi
 export PATH=$HOME/.cargo/bin:$PATH
 export MCU=$mcu COLUDO_BENCH_VARIANT=$variant
 export ESP_IDF_SDKCONFIG_DEFAULTS="$here/sdkconfig.defaults;$here/variants/${defaults:-$variant}.defaults"
@@ -35,6 +47,13 @@ if [ -z "${COLUDO_BENCH_TARGET_DIR:-}" ] && [ ! -e "$target_dir" ]; then
     ln -s "$HOME/build/bench-$variant" "$target_dir"
 fi
 export CARGO_TARGET_DIR=$target_dir
-cd "$here"
+# the variant's own workspace: its esp-idf-sys copy made first, and named to esp-idf-sys as the one holding the root crate
+workspace_dir=$here
+if [ -n "${workspace:-}" ]; then
+    workspace_dir=$avionics/$workspace
+    "$workspace_dir/vendor.sh"
+    export CARGO_WORKSPACE_DIR=$workspace_dir
+fi
+cd "$workspace_dir"
 cargo "${COLUDO_BENCH_CARGO:-build}" --release --target "$target" "$@" >&2
 echo "$target_dir/$target/release/coludo_bench"

@@ -1,0 +1,54 @@
+# Coludo project, copyright under MIT license, Alexander Moiseichuk
+#
+# coludo_bench on the ESP32-S31 (bench/variants/s31.env): the ESP runner's own sources (../bench/src, ../bench/build.rs)
+# in a workspace of its own, because two crates the other variants take from crates.io do not know the chip yet
+# (2026-11), and a [patch] in the main workspace would rebuild the firmware against a changed esp-idf-sys:
+#  * esp-idf-sys 0.38.1 has no ESP32-S31 in its chip table: vendor.sh copies the release into esp-idf-sys/ and adds the
+#    chip (esp-idf-sys-s31.patch), and [patch.crates-io] below takes that copy -- here only;
+#  * esp-idf-hal 0.47 has no pins or peripherals for it: svc/ stands in for esp-idf-svc, `sys` being esp-idf-sys and
+#    the five hal items the runner uses written over ESP-IDF's C API.
+# Build it as the other variants: bench/possu.sh s31 (or bench/build.sh s31 on a host with the variant's ESP-IDF tree).
+[package]
+name = "coludo_bench_esp_s31"
+description = "coludo_bench on ESP-IDF for the ESP32-S31: the ESP runner (../bench) over esp-idf-sys with the chip patched in"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+authors = ["Alexander Moiseichuk"]
+build = "../bench/build.rs"
+
+[[bin]]
+name = "coludo_bench"
+path = "../bench/src/main.rs"
+harness = false  # no libtest on a board
+
+[dependencies]
+coludo_bench = { path = "../crates/coludo_bench", default-features = false, features = ["flight"] }
+esp-idf-svc = { package = "esp_idf_svc_s31", path = "svc" }
+
+[build-dependencies]
+embuild = "0.33"
+
+[[package.metadata.esp-idf-sys.extra_components]]
+bindings_header = "../bench/bindings.h"
+
+# the runner's cfgs, as in ../bench/Cargo.toml
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = [
+    'cfg(bench_mcu, values("esp32p4", "esp32c5", "esp32c6", "esp32s3", "esp32s31"))',
+    "cfg(esp_idf_spiram)",
+] }
+
+[workspace]
+members = [".", "svc"]
+
+[patch.crates-io]
+esp-idf-sys = { path = "esp-idf-sys" }
+
+# the main workspace's release profile (../Cargo.toml, where it was measured): the numbers compare only when built alike
+[profile.release]
+debug = true
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+overflow-checks = false

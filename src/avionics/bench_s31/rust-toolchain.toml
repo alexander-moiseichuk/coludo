@@ -1,0 +1,4 @@
+# The ESP-IDF targets are Tier 3: nightly + rust-src for -Zbuild-std, as the firmware's.
+[toolchain]
+channel = "nightly"
+components = ["rust-src", "clippy", "rustfmt"]

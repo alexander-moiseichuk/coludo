@@ -10,7 +10,7 @@
 //!    missed -- how tight a control loop the board holds, the sensors aside.
 //!
 //! Then the costs between threads: a task-notify round trip on one core (two task switches and two notifies) and, on
-//! the dual-core P4, across; a yield with nothing else ready; an atomic add; a std Mutex; the two clocks' reads.
+//! the dual-core P4 and S31, across; a yield with nothing else ready; an atomic add; a std Mutex; the two clocks' reads.
 
 use core::hint::black_box;
 use std::sync::Mutex;
@@ -28,11 +28,13 @@ use crate::clock::micros;
 /// The group every line here goes under.
 const GROUP: &str = "timing";
 
-/// The core the flight's control thread runs on: core 1 of the P4, the C5's or the C6's only one.
-#[cfg(bench_mcu = "esp32p4")]
+/// The core the flight's control thread runs on: core 1 of the P4 (and of the dual-core S31, alike), the C5's or the
+/// C6's only one.
+#[cfg(any(bench_mcu = "esp32p4", bench_mcu = "esp32s31"))]
 const FLIGHT_CORE: Core = Core::Core1;
-/// The core the flight's control thread runs on: core 1 of the P4, the C5's or the C6's only one.
-#[cfg(not(bench_mcu = "esp32p4"))]
+/// The core the flight's control thread runs on: core 1 of the P4 (and of the dual-core S31, alike), the C5's or the
+/// C6's only one.
+#[cfg(not(any(bench_mcu = "esp32p4", bench_mcu = "esp32s31")))]
 const FLIGHT_CORE: Core = Core::Core0;
 
 /// The paced loop's period, µs (1 kHz: the firmware's `pace` check).
@@ -87,9 +89,9 @@ pub fn run<C: Clock>(clock: &C, report: &mut Report) {
 
 /// The far cores a round trip goes to, each labelled.
 fn cores() -> Vec<(Core, &'static str)> {
-    #[cfg(bench_mcu = "esp32p4")]
+    #[cfg(any(bench_mcu = "esp32p4", bench_mcu = "esp32s31"))]
     return vec![(Core::Core0, "same_core"), (Core::Core1, "cross_core")];
-    #[cfg(not(bench_mcu = "esp32p4"))]
+    #[cfg(not(any(bench_mcu = "esp32p4", bench_mcu = "esp32s31")))]
     vec![(Core::Core0, "same_core")]
 }
 

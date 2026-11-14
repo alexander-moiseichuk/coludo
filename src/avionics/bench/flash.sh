@@ -12,6 +12,9 @@
 # past its app, a logger's records. Such a board is refused with its table printed, until OVERWRITE=yes says the
 # operator has looked (a board's first bench run over its factory app, say).
 #
+# A chip whose read-flash returns wrong data (the S31's ROM: one stream at every address) has its table checked by the
+# ROM's MD5 instead (`flash_read=md5` in the variant), and a variant may hold esptool at one baud (`baud`).
+#
 # Written: the bootloader, the table, an erased otadata (so the bootloader boots the first app slot) and the app into
 # that slot. Nothing else: on the WaveShare's flight table the settings (nvs, cfg), the panic log and the telemetry
 # ring stay as they are, and firmware/flash.sh puts the flight firmware back the same way.
@@ -54,6 +57,8 @@ idf_build=$(find "$build/build" -path '*esp-idf-sys*/out/build/bootloader/bootlo
 [ -n "$idf_build" ] || { echo "no bootloader.bin under $build/build -- build first" >&2; exit 1; }
 idf_path=$(grep -m1 '^IDF_PATH:' "$idf_build/CMakeCache.txt" 2>/dev/null | cut -d= -f2 || true)
 idf_path=${idf_path:-$HOME/.espressif/esp-idf/v5.5.5}
+# a tree only the build host holds (the S31's ESP-IDF master on possu): any ESP-IDF's table tool writes the same table
+[ -d "$idf_path" ] || idf_path=$HOME/.espressif/esp-idf/v5.5.5
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 image=(--flash-size "$flash_size" --elf-sha256-offset 0xb0)
@@ -64,14 +69,27 @@ esptool --chip "$mcu" elf2image "${image[@]}" -o "$work/app.bin" "$elf" >/dev/nu
 table=$here/$partitions
 python3 "$idf_path/components/partition_table/gen_esp32part.py" -q "$table" "$work/partitions.bin"
 # the board's own table: the variant's, byte for byte, or none (all erased); anything else only with OVERWRITE=yes
-esptool --chip "$mcu" --port "$port" --baud 115200 "${loader[@]}" "${kept[@]}" "${held[@]}" read-flash 0x8000 0xc00 \
-    "$work/board.bin" > /dev/null 2>&1 || refuse "its partition table could not be read"
-if ! cmp -s "$work/board.bin" "$work/partitions.bin" && [ "$(tr -d '\377' < "$work/board.bin" | wc -c)" -gt 0 ]; then
-    echo "$port holds another partition table:" >&2
-    python3 "$idf_path/components/partition_table/gen_esp32part.py" -q "$work/board.bin" >&2 2> /dev/null ||
-        echo "(not one gen_esp32part.py reads)" >&2
-    [ "${OVERWRITE:-}" = yes ] ||
-        refuse "the run would overwrite its app slot and erase its scratch region; OVERWRITE=yes once you have looked"
+overwrite="the run would overwrite its app slot and erase its scratch region; OVERWRITE=yes once you have looked"
+if [ "${flash_read:-}" = md5 ]; then
+    # the ROM's MD5 of the table's region, against the variant's table and then against an erased one
+    head -c "$(stat -c %s "$work/partitions.bin")" /dev/zero | tr '\0' '\377' > "$work/erased.bin"
+    holds() {
+        esptool --chip "$mcu" --port "$port" --baud 115200 "${loader[@]}" "${kept[@]}" "${held[@]}" verify-flash 0x8000 \
+            "$1" > /dev/null 2>&1
+    }
+    if ! holds "$work/partitions.bin" && ! holds "$work/erased.bin"; then
+        echo "$port holds another partition table (this chip's read-flash cannot show which)" >&2
+        [ "${OVERWRITE:-}" = yes ] || refuse "$overwrite"
+    fi
+else
+    esptool --chip "$mcu" --port "$port" --baud 115200 "${loader[@]}" "${kept[@]}" "${held[@]}" read-flash 0x8000 0xc00 \
+        "$work/board.bin" > /dev/null 2>&1 || refuse "its partition table could not be read"
+    if ! cmp -s "$work/board.bin" "$work/partitions.bin" && [ "$(tr -d '\377' < "$work/board.bin" | wc -c)" -gt 0 ]; then
+        echo "$port holds another partition table:" >&2
+        python3 "$idf_path/components/partition_table/gen_esp32part.py" -q "$work/board.bin" >&2 2> /dev/null ||
+            echo "(not one gen_esp32part.py reads)" >&2
+        [ "${OVERWRITE:-}" = yes ] || refuse "$overwrite"
+    fi
 fi
 # the first app slot, and otadata when the table has one, from the table itself
 field() { awk -F, -v name="$1" -v column="$2" '$1 ~ "^"name {gsub(/ /, "", $column); print $column; exit}' "$table"; }
@@ -85,5 +103,5 @@ if [ -n "$otadata" ]; then
     writes+=("$otadata" "$work/otadata.bin")
 fi
 writes+=("$app" "$work/app.bin")
-esptool --chip "$mcu" --port "$port" --baud "${BAUD:-921600}" "${loader[@]}" "${kept[@]}" "${leave[@]}" write-flash \
+esptool --chip "$mcu" --port "$port" --baud "${BAUD:-${baud:-921600}}" "${loader[@]}" "${kept[@]}" "${leave[@]}" write-flash \
     "${writes[@]}"

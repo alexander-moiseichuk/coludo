@@ -1,6 +1,6 @@
 [package]
 name = "coludo_bench_esp"
-description = "coludo_bench on ESP-IDF (doc/benches/coludo): the hardware probe, then the portable suite and the flight code, then the chip's own flash, PSRAM and pacing cases -- the ESP32-P4 (v1.x and v3.x builds), the ESP32-C5 and the ESP32-C6, one variant file per board"
+description = "coludo_bench on ESP-IDF (doc/benches/coludo): the hardware probe, then the portable suite and the flight code, then the chip's own flash, PSRAM and pacing cases -- the ESP32-P4 (v1.x and v3.x builds), the ESP32-C5 and the ESP32-C6, one variant file per board (the ESP32-S31 builds these sources from ../bench_s31)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -25,6 +25,6 @@ bindings_header = "bindings.h"
 # an `esp_idf_<option>` cfg
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = [
-    'cfg(bench_mcu, values("esp32p4", "esp32c5", "esp32c6", "esp32s3"))',
+    'cfg(bench_mcu, values("esp32p4", "esp32c5", "esp32c6", "esp32s3", "esp32s31"))',
     "cfg(esp_idf_spiram)",
 ] }
