@@ -92,11 +92,26 @@ Required hardware and the phased development roadmap. Architecture lives in
   its CAD (`.stp`, for the analysis) and its weight arrive: the polar and the stack profile from them, then the
   launch config ([`launches/20261205/TMS-8`](../launches/20261205/TMS-8/README.md): the visual fin trims and
   `final_approach_agl`) and the field-day checks ([`field_checks.md`](field_checks.md): a real GNSS fix, the beacons'
-  range, the batteries' time). Carried over from phase 6's close:
+  range, the batteries' time).
+  - **The V1 frame arrived (2026-11-15, `eeb79d7`; [`models/TMS-8`](../models/TMS-8/README.md),
+    [`sims/TMS-8-stl_v1`](sims/TMS-8-stl_v1/README.md)).** TMS-8 is now the model and its instances are TMS-8A
+    (camera + logger, 240 g, booster 135 g), 8B (7C's electronics, 282 g, booster 123 g), 8C (7F's electronics,
+    3 x MG90S, printing), maybe 8D. From its STL: a 749 cm² cranked delta (812 cm² with the tip fins), L/D ~6.9 against
+    the planning 8. Two findings before any flight:
+    - **The stack is unstable in the boost:** -2.2 / -1.5 cal in the wing's plane, the open delta on top being a
+      canard of 4.8x the booster fins. Every stack as built loops off the rail in the 6-DoF, and 8C's lean law (its
+      surfaces ahead of the stack's CG) does worse than passive.
+    - **The glide:** the cambered wing pitches nose-down beyond what the tip fins can trim at the planned 150-180 mm
+      balance.
+
+    The operator's plan: assemble the three electronically ready airframes, gather the safe data first (swing tests,
+    glide tests, the boosters alone), then the improvements.
+  - Carried over from phase 6's close:
   - a fast first heading capture after the separation or a warm start (at 7.5 the filter needs ~10 s to find north,
     at 5 ~2 s), and the wind estimate gated until then;
   - the stack's boost envelope: the placeholder (TMS-7D's stack, 0.84 calibre) loops at 6 m/s in 4 of 30 seeds; the
-    lean law needs at least 1.0 calibre there, or the 1.5 m rail; set a launch wind limit. The 10-03 wing pair (7A,
+    lean law needs at least 1.0 calibre there, or the 1.5 m rail; set a launch wind limit. (Superseded 2026-11-15: the
+    printed TMS-8's own stack is below zero, above.) The 10-03 wing pair (7A,
     7B) points the same way: both flew worse than expected on a wrong balance, so the next airframes carry more
     weight forward and booster fins 2-3x larger;
   - the VL53L4CX's full range (4-6 m): the Rust driver runs it in the L4CD ULD mode (~0.6 m measured on 7F), so at

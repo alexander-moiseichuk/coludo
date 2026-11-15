@@ -1,7 +1,11 @@
-# TMS-8 — the 2026-12-05 launch's board config (draft)
+# TMS-8C — the 2026-12-05 launch's board config (draft)
 
-`tms8.config` is TMS-8's board config as the operator described the airframe on 2026-10-14, for the field day on
-2026-12-05.
+`tms8.config` is the board config of the TMS-8 instance with a controller, as the operator described the airframe on
+2026-10-14: since 2026-11-15 that is **TMS-8C**, TMS-7F's electronics with three MG90S (TMS-8 is the model; the
+instances are TMS-8A, 8B, 8C; [the launch](../README.md)). Its id stays `TMS-8` until 7F's electronics are renamed in
+the trials. **Before it flies:** the printed frame's stack is unstable in the boost and its surfaces act reversed there
+([models/TMS-8](../../../models/TMS-8/README.md)): BOOSTING passive (`boosting` out of the stages, no `boost_law`)
+until the boost is redesigned.
 
 **Set:**
 - **Board:** id `TMS-8`, `layout: auto` (the v1.1 detection), the Rust avionics.

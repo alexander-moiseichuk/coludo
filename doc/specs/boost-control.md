@@ -192,7 +192,17 @@ For BC5: the lean law with no boost ceiling keeps its gain; +-10 gives up 6 m/s,
 **BC5 decided (the operator, 2026-10-14): law A** -- the lean law, no ceiling, in TMS-8's config: "after coming out
 from the rod (1.5 m) the glider tries to be as vertical as possible until separation". The 15 m/s gate engages it a
 metre or two above a 1.5 m rod's top; BOOSTING ends at the separation switch (the baro apogee as the fallback).
-Still open: a TMS-8 stack profile for the 6-DoF (its own margin; the figures above are 7D's).
+**TMS-8's own stack (2026-11-15, [models/TMS-8](../../models/TMS-8/README.md),
+[TMS-8-stl_v1](../sims/TMS-8-stl_v1/README.md)).** `STACKS['tms8a']` and `['tms8b']` are computed from the printed
+frame's STL, not fitted. The glider rides the boost with its delta wing open, ahead of the stack's CG:
+- **The margin in the wing's plane is -2.2 / -1.5 cal.** Every stack as built loops off the rail at every wind, calm
+  included: the cambered wing lifts at zero angle.
+- **Law A does worse than passive there.** TMS-8's tip fins and yaw fin sit ahead of the stack's CG, so in the boost
+  their pitch and yaw act opposite to the glide's: at +1.0 cal the lean law's paths are 53-79° against passive's 67-84°.
+
+The recommendation, BC5 being the operator's call: until the boost configuration changes (+0.5 to +1.0 cal in the
+wing's plane is the target), fly TMS-8C's BOOSTING passive, or give the law a boost-time sign for surfaces ahead of the
+CG.
 
 **The attitude BC4 flew on (2026-10-14).** BC2-BC4's law steered on the sim's own attitude, published at priority 0:
 the board's attitude filter only mirrored it. TMS-8 has no BNO055, so in flight the law steers on that filter alone,

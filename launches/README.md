@@ -12,13 +12,13 @@ It writes the v0.1 profiles only (7C, 7D, 7D control) — keyless `layout` (decl
 VL53L4CX as their one enabled laser; 7E/7F are hand-kept. **Every board enables exactly one laser
 entry**: an unfitted one fails `verify` and `arm`.
 
-**Never regenerate into a flown launch:** the default is the newest dated folder, now `20261205` (TMS-8, whose
-config is hand-kept for the Rust avionics: the generator's v0.1 profiles do not belong there either). Pass
+**Never regenerate into a flown launch:** the default is the newest dated folder, now `20261205` (TMS-8C's config is
+hand-kept for the Rust avionics: the generator's v0.1 profiles do not belong there either). Pass
 `--launch` explicitly; a flown folder's configs are the record.
 
 | launch | status |
 |---|---|
-| [20261205](20261205/README.md) | **draft** — four gliders on the new TMS-8 frame: [TMS-8](20261205/TMS-8/README.md) (camera, tracker), TMS-8A (passive, plan B on 7C's board), TMS-8B and TMS-8C (Rust, 3 x MG90S); TMS-8's board config drafted (the lean boost law), the visual fin trims, `final_approach_agl` and the masses pending |
+| [20261205](20261205/README.md) | **draft** — TMS-8, the model, in instances TMS-8A (camera, logger), TMS-8B (TMS-7C's electronics, plan B) and TMS-8C (TMS-7F's, Rust, 3 x MG90S; [its config draft](20261205/TMS-8/README.md)); the V1 frame's analysis finds the stack unstable in the boost (-1.5 to -2.2 cal in the wing's plane): the safe data first, then improvements |
 | [20261003](20261003/README.md) | **flown** — [TMS-7](20261003/TMS-7/README.md) booster test: success, full flight logged; TMS-7C looped in the boost and crashed ([onboard video](20261003/TMS-7C/video.mp4)); TMS-7A and TMS-7B flew worse than expected (a wrong balance); TMS-7D and TMS-7E never separated; TMS-7F not assembled in time |
 | ~~20260905~~ | **cancelled — weather** |
 

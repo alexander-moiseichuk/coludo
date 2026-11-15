@@ -1,0 +1,13 @@
+law;margin_cal;wind_ms;run;outcome;path_min_deg;tilt_max_deg;looped;burnout_ms;apogee_m;aloft_s;miss_m;inside;board;scenario
+passive;-2.19;0.0;1;done;-89.9;179.9;True;1.6;16;8.6;55.9;False;sitl;
+passive;-2.19;0.0;2;done;-89.9;179.9;True;1.6;16;8.6;55.9;False;sitl;
+passive;-2.19;0.0;3;done;-89.9;179.9;True;1.6;16;8.6;55.9;False;sitl;
+passive;-2.19;3.0;1;done;-89.6;176.1;True;6.7;9;8.5;76.1;False;sitl;
+passive;-2.19;3.0;2;done;-89.6;176.1;True;6.7;9;8.5;76.1;False;sitl;
+passive;-2.19;3.0;3;done;-89.6;176.1;True;6.7;9;8.5;76.1;False;sitl;
+passive;-2.19;4.5;1;done;-80.6;178.0;True;9.5;9;8.7;93.3;False;sitl;
+passive;-2.19;4.5;2;done;-80.6;178.0;True;9.5;9;8.7;93.6;False;sitl;
+passive;-2.19;4.5;3;done;-80.6;178.0;True;9.5;9;8.7;93.3;False;sitl;
+passive;-2.19;6.0;1;done;-69.2;175.4;True;11.9;8;8.4;89.5;False;sitl;
+passive;-2.19;6.0;2;done;-69.2;175.4;True;11.9;8;8.4;89.5;False;sitl;
+passive;-2.19;6.0;3;done;-69.2;175.4;True;11.9;8;8.4;89.5;False;sitl;
