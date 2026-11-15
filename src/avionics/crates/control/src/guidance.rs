@@ -219,7 +219,8 @@ impl GuidanceConfig {
     /// The guidance knobs from the flight component's config (`flight` in board.config) and the GNSS channels'
     /// databoard window in milliseconds, the default tier-1 freshness gate.
     ///
-    /// `stages` keeps only the names that are stages, each entry's `roll` and `pitch` defaulting to 0. A
+    /// `stages` keeps only the names that are stages, each entry's `roll` and `pitch` defaulting to 0; a false
+    /// `boost_active` drops BOOSTING from them (absent or true: `stages` decides). A
     /// fractional `nav_period_ms` or `position_age_max_ms` is rounded up to the whole microsecond or
     /// millisecond, which keeps plan B's `elapsed < period` exactly for the integer clock it is compared with.
     ///
@@ -235,8 +236,14 @@ impl GuidanceConfig {
                 .and_then(Value::as_f64)
                 .map_or(default, |value| value as f32)
         };
+        let mut stages = stages(config.get("stages"));
+        // `boost_active` false keeps BOOSTING passive whatever `stages` and `boost_law` hold: one switch to flip on the
+        // field day (TMS-8C: passive unless 8A's and 8B's passive boosts say otherwise; doc/specs/boost-control.md)
+        if config.get("boost_active").is_some_and(falsy) {
+            stages[Stage::Boosting as usize - 1] = None;
+        }
         GuidanceConfig {
-            stages: stages(config.get("stages")),
+            stages,
             bank_gain: switch(config.get("nav_bank_gain"), 1.5),
             bank_limit: number("bank_limit", 45.0),
             land_bank_gain: switch(config.get("land_bank_gain"), 3.0),

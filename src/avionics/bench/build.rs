@@ -15,14 +15,14 @@ fn output(program: &str, arguments: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
-/// What the binary is made of, from the repository's top: this runner, the crates it links, the workspace's manifest
-/// and lock, and the TMS-8 config the flight cases fly (the S31's binary also of its own workspace, S31_SOURCES).
-const SOURCES: [&str; 5] = [
+/// What the binary is made of, from the repository's top: this runner, the crates it links (the flight cases' frozen
+/// TMS-8 config among them), the workspace's manifest and lock (the S31's binary also of its own workspace,
+/// S31_SOURCES).
+const SOURCES: [&str; 4] = [
     "src/avionics/bench",
     "src/avionics/crates",
     "src/avionics/Cargo.toml",
     "src/avionics/Cargo.lock",
-    "launches/20261205/TMS-8/tms8.config",
 ];
 
 /// What the S31's binary is made of besides SOURCES: its workspace (manifest, lock, the esp-idf-svc stand-in, the

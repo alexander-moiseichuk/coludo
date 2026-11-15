@@ -26,7 +26,10 @@ Airframe masses are without the motor; the F15-4 is 98.8 g. [`TMS-8/tms8.config`
   burning, at every wind from calm to 6 m/s (20 of 20 SITL flights). A stack needs **+0.5 to +1.0 cal** to climb. No
   practical change to fins, ballast or payload gets there within this configuration.
 - **TMS-8C's boost law (the lean law) makes it worse.** Its tip fins and yaw fin sit ahead of the stack's CG, so in
-  the boost they act reversed. Fly its BOOSTING passive until the boost is redesigned.
+  the boost they act reversed.
+  - **Its config keeps BOOSTING passive** with `"boost_active": false` (2026-11-15).
+  - **The operator's plan:** watch 8A's and 8B's passive boosts first. If they go well, 8C stays passive; if not,
+    the switch goes to `true` before 8C flies.
 - **The glide:** the cambered wing pitches nose-down further than the tip fins can trim at the planned 150-180 mm
   balance: as balanced, it dives. The hump under the wing (flat top), with the balance at 180-190 mm, trims it
   ([models/TMS-8](../../models/TMS-8/README.md)).

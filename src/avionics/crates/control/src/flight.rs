@@ -465,6 +465,54 @@ mod tests {
     }
 
     #[test]
+    fn a_false_boost_active_leaves_the_fins_alone_in_boosting() {
+        let switched = |active: Option<bool>| {
+            let gains = json!({"kp": 1.0, "ki": 0.0, "kd": 0.1});
+            let mut flight = json!({
+                "gains": {"roll": gains, "pitch": gains, "yaw": gains},
+                "schedule_hz": 100,
+                "stages": {"boosting": {}, "gliding": {}},
+                "boost_engage_speed": 0.0,
+                "boost_law": "lean",
+            });
+            if let Some(active) = active {
+                flight["boost_active"] = json!(active);
+            }
+            FlightLaw::new(&flight, &json!({"mixer": {}}), 500)
+        };
+        // 30 degrees off vertical, which the lean law would steer hard
+        let step = Step {
+            stage: Stage::Boosting,
+            armed: true,
+            now_us: 10_000,
+            attitude: Some([0.0, 0.0, 60.0]),
+            rate: Some([0.0; 3]),
+            readings: Readings::default(),
+            guidance: Inputs::default(),
+            ground: None,
+            ground_stamp: None,
+            drift: [0.0; 2],
+        };
+        let mut passive = switched(Some(false));
+        assert!(!passive.step(&step), "a passive BOOSTING actuates nothing");
+        assert!(
+            passive.angles().iter().all(|angle| *angle == 90),
+            "{:?}",
+            passive.angles()
+        );
+        // NEGATIVE: true, the switch flipped before the flight, flies the configured lean law, as an absent key does
+        for active in [Some(true), None] {
+            let mut law = switched(active);
+            assert!(law.step(&step), "{active:?}");
+            assert!(
+                law.angles().iter().any(|angle| (*angle - 90).abs() > 1),
+                "{active:?}: {:?}",
+                law.angles()
+            );
+        }
+    }
+
+    #[test]
     fn the_boost_ceiling_caps_the_fins_in_boosting_only() {
         // the lean law leaning 30 deg off vertical, with no readings: the governor's own cap is the unconfident
         // speed's (14 degrees), above a 10-degree boost ceiling

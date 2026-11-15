@@ -200,9 +200,14 @@ frame's STL, not fitted. The glider rides the boost with its delta wing open, ah
 - **Law A does worse than passive there.** TMS-8's tip fins and yaw fin sit ahead of the stack's CG, so in the boost
   their pitch and yaw act opposite to the glide's: at +1.0 cal the lean law's paths are 53-79° against passive's 67-84°.
 
-The recommendation, BC5 being the operator's call: until the boost configuration changes (+0.5 to +1.0 cal in the
-wing's plane is the target), fly TMS-8C's BOOSTING passive, or give the law a boost-time sign for surfaces ahead of the
-CG.
+**The switch (2026-11-15): the flight entry's `boost_active`.** `false` keeps BOOSTING passive whatever `stages` and
+`boost_law` hold: the guidance drops BOOSTING's setpoint, as if `boosting` were missing from the stages. `true`, or an
+absent key, flies the configured law, so every earlier config flies unchanged. The validator refuses a non-boolean,
+since a quoted "false" would read as true. An explicit `hitl_host --boost-law` drops the switch.
+
+TMS-8C's config has it `false`, at the operator's call. 8A and 8B fly first, both passive: if their boosts go well, 8C
+stays passive; if not, the switch goes to `true` before 8C flies. Until the boost configuration changes (+0.5 to
++1.0 cal in the wing's plane is the target), the lasting fix is a boost-time sign for surfaces ahead of the CG.
 
 **The attitude BC4 flew on (2026-10-14).** BC2-BC4's law steered on the sim's own attitude, published at priority 0:
 the board's attitude filter only mirrored it. TMS-8 has no BNO055, so in flight the law steers on that filter alone,

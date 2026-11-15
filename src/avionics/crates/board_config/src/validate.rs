@@ -86,6 +86,10 @@ const NUMERIC_FIELDS: [&str; 18] = [
     "boost_limit_deg",
 ];
 
+/// The component fields that must be JSON booleans: `enabled`, and the flight entry's `boost_active`, which a quoted
+/// "false" would otherwise turn on (a non-empty text is true).
+const BOOLEAN_FIELDS: [&str; 2] = ["enabled", "boost_active"];
+
 /// The recorder sizes that must be positive ints.
 const RECORDER_POSITIVE_KEYS: [&str; 4] = ["tlm_capacity", "log_capacity", "cell_size", "stats_ms"];
 
@@ -413,8 +417,10 @@ impl Validation {
                     "{label} must name an implementation: `driver` (drivers/) or `activity` (tasks/)"
                 ));
             }
-            if device.get("enabled").is_some_and(|enabled| !enabled.is_boolean()) {
-                self.error(format!("{label}.enabled must be a bool"));
+            for key in BOOLEAN_FIELDS {
+                if device.get(key).is_some_and(|value| !value.is_boolean()) {
+                    self.error(format!("{label}.{key} must be a bool"));
+                }
             }
             self.rate_band(device, &label);
             self.numeric(device, &label);
@@ -580,6 +586,28 @@ mod tests {
     #[test]
     fn a_valid_document_has_no_messages() {
         assert_eq!(validate(&valid()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn boost_active_is_a_bool() {
+        let flight = |active: Value| {
+            errors_after(|document| {
+                document["components"]
+                    .as_array_mut()
+                    .expect("a components list")
+                    .push(json!({"name": "flight", "activity": "flight", "boost_active": active}));
+            })
+        };
+        assert_eq!(flight(json!(false)), Vec::<String>::new());
+        assert_eq!(flight(json!(true)), Vec::<String>::new());
+        // NEGATIVE: a quoted "false" is a non-empty text, true to the guidance's reading: refused, as a number is
+        for wrong in [json!("false"), json!(0)] {
+            assert_eq!(
+                flight(wrong.clone()),
+                vec!["components 'flight'.boost_active must be a bool".to_string()],
+                "{wrong}"
+            );
+        }
     }
 
     #[test]

@@ -10060,7 +10060,7 @@ The ticks the suite runs, by stage (a test reads them).
 
 ### Constants
 
-- `const CONFIG: &str = include_str!("../../../../../launches/20261205/TMS-8/tms8.config")` — The launch config the suite flies: the next launch's.
+- `const CONFIG: &str = include_str!("../tms8.config")` — The config the suite flies: TMS-8's launch config as every filed run flew it (flight_config_id 9d2a68f3a34c), frozen here so the launch's own copy can move (2026-11-15: `boost_active`) without moving the suite.
 
 ## `coludo_bench::measure`
 

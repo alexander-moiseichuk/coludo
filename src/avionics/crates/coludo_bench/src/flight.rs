@@ -39,8 +39,9 @@ use crate::report::Report;
 /// The group every line here goes under.
 const GROUP: &str = "flight";
 
-/// The launch config the suite flies: the next launch's.
-pub const CONFIG: &str = include_str!("../../../../../launches/20261205/TMS-8/tms8.config");
+/// The config the suite flies: TMS-8's launch config as every filed run flew it (flight_config_id 9d2a68f3a34c),
+/// frozen here so the launch's own copy can move (2026-11-15: `boost_active`) without moving the suite.
+pub const CONFIG: &str = include_str!("../tms8.config");
 
 /// The clock at the first tick, µs: a board's boot (the SITL's 10 s), so no stamp is zero.
 const BOOT_US: u64 = 10_000_000;
@@ -129,7 +130,7 @@ fn boot<C: Clock>(clock: &C, report: &mut Report) -> Option<&'static World> {
             return None;
         }
     };
-    report.meta("flight_config", "launches/20261205/TMS-8/tms8.config");
+    report.meta("flight_config", "src/avionics/crates/coludo_bench/tms8.config");
     report.meta("flight_config_id", &board_config::config_id(world.real));
     let topology = cost_within(clock, 20_000, &mut || {
         black_box(up(world.real));

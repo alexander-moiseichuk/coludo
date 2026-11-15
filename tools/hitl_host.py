@@ -189,6 +189,7 @@ def hitl_config(saved: dict, not_ported: set, args: argparse.Namespace) -> dict:
     if law != 'config':
         stages = flights[0].setdefault('stages', {})
         flights[0].pop('boost_law', None)
+        flights[0].pop('boost_active', None)  # the config's switch (TMS-8C's false) yields to the law asked for
         if law == 'passive':
             stages.pop('boosting', None)
         else:

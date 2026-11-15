@@ -53,13 +53,12 @@ fn first_line(program: &str, arguments: &[&str]) -> String {
         .unwrap_or_else(|| "unknown".to_string())
 }
 
-/// What the host binary is made of, from the repository's top: the crates (this one with them), the workspace's
-/// manifest and lock, and the TMS-8 config the flight cases fly.
-const SOURCES: [&str; 4] = [
+/// What the host binary is made of, from the repository's top: the crates (this one with them, the flight cases'
+/// frozen TMS-8 config among them), and the workspace's manifest and lock.
+const SOURCES: [&str; 3] = [
     "src/avionics/crates",
     "src/avionics/Cargo.toml",
     "src/avionics/Cargo.lock",
-    "launches/20261205/TMS-8/tms8.config",
 ];
 
 /// The commit of the tree the run is started in, `-dirty` when what the binary is made of changed (SOURCES alone, as

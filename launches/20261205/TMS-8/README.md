@@ -3,9 +3,17 @@
 `tms8.config` is the board config of the TMS-8 instance with a controller, as the operator described the airframe on
 2026-10-14: since 2026-11-15 that is **TMS-8C**, TMS-7F's electronics with three MG90S (TMS-8 is the model; the
 instances are TMS-8A, 8B, 8C; [the launch](../README.md)). Its id stays `TMS-8` until 7F's electronics are renamed in
-the trials. **Before it flies:** the printed frame's stack is unstable in the boost and its surfaces act reversed there
-([models/TMS-8](../../../models/TMS-8/README.md)): BOOSTING passive (`boosting` out of the stages, no `boost_law`)
-until the boost is redesigned.
+the trials.
+
+**BOOSTING is passive: `"boost_active": false` (2026-11-15).** The printed frame's stack is unstable in the boost, and
+its surfaces act reversed there ([models/TMS-8](../../../models/TMS-8/README.md)). The switch keeps the fins neutral
+through the boost, whatever `stages` (BOOSTING still listed) and `boost_law` (`lean`) hold.
+- **The operator's plan:** 8A and 8B fly first, both passive. If their boosts go well, this stays `false`; if not, set
+  it to `true` before 8C flies, which restores law A, the lean law below.
+- **The model's verdict:** on this stack the lean law does worse than passive. So `true` is a field call.
+- **The firmware must know the switch:** an image built from `boost_active`'s commit on. An older image ignores the key
+  and flies the lean law. Flash or OTA the 8C board before the day, and check `get-config` shows the key in its flight
+  entry.
 
 **Set:**
 - **Board:** id `TMS-8`, `layout: auto` (the v1.1 detection), the Rust avionics.

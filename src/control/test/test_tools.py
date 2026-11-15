@@ -2021,6 +2021,12 @@ def test_hitl_host_sets_boostings_law_over_the_boards_config():
     held = hitl_host.hitl_config(bare, set(), argparse.Namespace(**dict(vars(args), boost_law='hold')))
     assert held['components'][0]['stages'] == {'boosting': {}}, 'a config with no stages gets BOOSTING'
     assert saved['components'][0]['stages'] == {'boosting': {}, 'gliding': {'pitch': -6}}, 'the saved one untouched'
+    # a config whose `boost_active` switch is off (TMS-8C's): an asked law drops the switch, `config` keeps it
+    switched = {'components': [dict(saved['components'][0], boost_active=False)] + saved['components'][1:]}
+    asked = hitl_host.hitl_config(switched, set(), argparse.Namespace(**dict(vars(args), boost_law='lean')))
+    assert 'boost_active' not in asked['components'][0] and asked['components'][0]['boost_law'] == 'lean'
+    kept = hitl_host.hitl_config(switched, set(), args)
+    assert kept['components'][0]['boost_active'] is False, 'no --boost-law: the config flies its own switch'
 
 
 def test_boost_sweep_scores_a_flight_and_keeps_the_matrix_out_of_the_grid():
