@@ -48,19 +48,29 @@ crosswind of 10-03 against the folded wings' plane), not measured. With it:
    burns out at 55 m/s (53.5) and peaks at ~108 m, 150 m out (91-98 m, ~145 m). Its margin is the fitted 0.84 cal: at
    its nominal 0.71 this model loops it. The edge lies between, which is the launch analysis's "near neutral early".
 TMS-7, a stable rocket, keeps its own: margin 2 cal, its coast's CdA.
+TMS-8A and TMS-8B are computed, not fitted: the printed frame's STL (models/TMS-8, V1) and the weighings of
+2026-11-15, the derivation in models/TMS-8/README.md ("The stack in the boost"). The glider rides the boost on top with
+its fixed delta wing open (814 cm^2 with the tip fins), so the two planes differ: in the wing's own plane (z) its normal
+force, 4.8x the booster fins', acts ~270 mm from the glider's nose, ahead of the stack's CG (334-361 mm), and the margin
+is NEGATIVE; edge-on (y) the booster's fins and the tail's yaw fin hold it stable. The wing's camber adds a
+zero-angle moment (pitch_forcing), and the tip fins and the yaw fin sit AHEAD of the stack's CG in the boost, behind
+the glider's in the glide: in the boost their pitch and yaw act reversed (fin_moment negative).
 Each entry:
  * mass_kg: at liftoff, the motor loaded;
  * diameter_m: the reference diameter (the booster tube) -- calibers and the reference area are its;
- * inertia_roll, inertia_pitch: kg m^2 at liftoff (pitch and yaw alike);
+ * inertia_roll, inertia_pitch: kg m^2 at liftoff; inertia_yaw: the yaw axis's, when it is not the pitch's (a wing
+   spread across the body);
  * cda_m2: axial Cd x frontal area (7D's coast: ~25 cm^2; TMS-7's: 9.4);
  * cn_alpha: the normal-force slope per radian, (pitch plane: along z, yaw plane: along y);
  * crossflow: the crossflow coefficient, (z, y): the side force grows with sin^2 of the angle of attack, strongest
    against the folded wings (z);
  * margin_cal: the centre of pressure behind the liftoff CG, calibers, (z, y);
- * crossflow_arm_cal: where the crossflow pushes, calibers ahead (+) of the liftoff CG;
+ * crossflow_arm_cal: where the crossflow pushes, calibers ahead (+) of the liftoff CG: one for both planes, or (z, y);
  * motor_arm_m: the propellant's centroid behind the liftoff CG: the CG moves forward as it burns;
  * damping_m4: the aerodynamic damping, (z, y): a moment of 0.5 rho V K omega against the rotation;
  * roll_forcing: the built-in roll asymmetry, rad/s^2 per pascal of dynamic pressure (7C's spin-up: -0.34);
+ * pitch_forcing: a built-in pitch moment, rad/s^2 per pascal, toward the dorsal side (+): a cambered wing's lift at
+   zero angle (absent: none);
  * roll_damping: per metre: a roll acceleration of roll_damping x V x the roll rate against it (with the forcing,
    ~24 deg/s of roll per m/s; 7D coasted at ~20);
  * fin_moment: the control fins, newton-metres per pascal per radian of command, (roll, pitch, yaw);
@@ -81,6 +91,18 @@ STACKS: dict = {
         'roll_forcing': 0.0, 'roll_damping': 0.35, 'fin_moment': (0.0, 0.0, 0.0), 'rod_m': 1.0,
     },
 }
+_TMS8: dict = {  # the printed TMS-8 stack (tools/model_analysis.py, models/TMS-8/README.md), the 1.5 m rail of 12-05
+    'diameter_m': 0.042, 'cda_m2': 0.0031, 'cn_alpha': (186.5, 45.0), 'crossflow': (93.5, 39.0), 'roll_forcing': 0.0,
+    'roll_damping': 0.72, 'rod_m': 1.5,
+}
+# TMS-8A: the glider 240 g balanced at 180 mm (60 g of camera and logger in its nose), the booster 135 g, the F15
+STACKS['tms8a'] = dict(_TMS8, mass_kg=0.4738, inertia_roll=2.11e-3, inertia_pitch=0.0211, inertia_yaw=0.0229,
+                       margin_cal=(-2.19, 2.75), crossflow_arm_cal=(1.11, -1.37), motor_arm_m=0.226,
+                       damping_m4=(6.9e-3, 2.2e-3), pitch_forcing=0.0164, fin_moment=(4.4e-3, -2.00e-3, -7.8e-4))
+# TMS-8B: the glider 282 g balanced at 165 mm (TMS-7C's electronics), the booster 123 g, the F15
+STACKS['tms8b'] = dict(_TMS8, mass_kg=0.5038, inertia_roll=2.10e-3, inertia_pitch=0.0235, inertia_yaw=0.0254,
+                       margin_cal=(-1.54, 3.40), crossflow_arm_cal=(0.46, -2.02), motor_arm_m=0.253,
+                       damping_m4=(5.8e-3, 2.7e-3), pitch_forcing=0.0092, fin_moment=(4.4e-3, -1.42e-3, -3.7e-4))
 
 
 def thrust_at(seconds: float, curve: tuple = F15) -> float:
@@ -232,14 +254,18 @@ class Stack:
         force = (thrust + drag, linear_y + cross_y, linear_z + cross_z)
         pressure_arm = (-(profile['margin_cal'][0] * self.diameter + shift),
                         -(profile['margin_cal'][1] * self.diameter + shift))
-        cross_arm = profile['crossflow_arm_cal'] * self.diameter - shift
+        arms = profile['crossflow_arm_cal']
+        arms = arms if isinstance(arms, tuple) else (arms, arms)
+        cross_arm = (arms[0] * self.diameter - shift, arms[1] * self.diameter - shift)
         # r x F for a force (0, F_y, F_z) at (x, 0, 0): (0, -x F_z, x F_y)
-        moment = [0.0, -pressure_arm[0] * linear_z - cross_arm * cross_z,
-                  pressure_arm[1] * linear_y + cross_arm * cross_y]
+        moment = [0.0, -pressure_arm[0] * linear_z - cross_arm[0] * cross_z,
+                  pressure_arm[1] * linear_y + cross_arm[1] * cross_y]
         roll_command, pitch_command, yaw_command = (math.radians(command) for command in fins)
         roll_fin, pitch_fin, yaw_fin = profile['fin_moment']
-        inertia = (profile['inertia_roll'], profile['inertia_pitch'], profile['inertia_pitch'])
+        inertia = (profile['inertia_roll'], profile['inertia_pitch'],
+                   profile.get('inertia_yaw', profile['inertia_pitch']))
         moment[0] += inertia[0] * (profile['roll_forcing'] * pressure - profile['roll_damping'] * speed * self.rates[0])
+        moment[1] -= inertia[1] * profile.get('pitch_forcing', 0.0) * pressure  # toward the dorsal side: a -y moment
         moment[0] += roll_fin * pressure * roll_command
         damping = 0.5 * RHO * speed
         moment[1] += -damping * profile['damping_m4'][0] * self.rates[1] - pitch_fin * pressure * pitch_command

@@ -1968,6 +1968,17 @@ def test_hitl_host_flies_the_boards_loop_with_plan_b_s_test_gains():
     assert (flight['glide_ratio'], flight['stall_speed_1g']) == (5.5, 9.0), 'TMS-7 by default'
     eight = hitl_host.hitl_config(saved, set(), argparse.Namespace(**dict(vars(args), airframe='tms8')))
     assert (eight['components'][0]['glide_ratio'], eight['components'][0]['stall_speed_1g']) == (8.0, 9.0)
+    # the printed TMS-8 (a host airframe, its speeds by mass): its stall at 8B's 282 g, lower at 8A's 240 g, the booster
+    # TMS-8's when given (--booster-g), plan B's otherwise
+    printed = dict(vars(args), airframe='tms8v1', glider_g=282, booster_g=222)
+    flight = hitl_host.hitl_config(saved, set(), argparse.Namespace(**printed))
+    assert (flight['components'][0]['glide_ratio'], flight['components'][0]['stall_speed_1g']) == (6.9, 8.3)
+    assert flight['components'][-1]['liftoff_g'] == 222 + 282
+    light = hitl_host.airframe_speeds('tms8v1', 0.240)
+    assert abs(light[0] - 13.6 * (240.0 / 282.0) ** 0.5) < 1e-9 and light[1] < 8.3, light
+    # NEGATIVE: an airframe of plan B's sim_model keeps its speeds at any mass (every earlier study reproduces)
+    assert hitl_host.airframe_speeds('tms8', 0.240) == (12.0, 9.0) == hitl_host.airframe_speeds('tms8', 0.285)
+    assert hitl_host.liftoff_grams(args) == 201 + 285, 'plan B\'s TMS-7 booster with an F15 by default'
     for components in ([], [saved['components'][0], dict(saved['components'][0], name='flight_2')]):
         try:
             hitl_host.hitl_config({'components': components}, set(), args)
@@ -2015,9 +2026,9 @@ def test_hitl_host_sets_boostings_law_over_the_boards_config():
 def test_boost_sweep_scores_a_flight_and_keeps_the_matrix_out_of_the_grid():
     """
     boost_sweep scores a flight from hitl_host.py's BOOST and LANDED lines, the SITL's and a board's alike (BC4), and
-    the grid's summary takes the grid's flights only: the matrix's scenarios (the stack's own margin, -1) go to
-    matrix_summary, which counts done flights only. NEGATIVE: an output with no lines scores -1, not looped, outcome
-    none; a TIMEOUT scores timeout.
+    the grid's summary takes the grid's flights only, a negative margin's too (TMS-8's): the matrix's scenarios (the
+    stack's own margin, _NO_MARGIN) go to matrix_summary, which counts done flights only. NEGATIVE: an output with no
+    lines scores -1, not looped, outcome none; a TIMEOUT scores timeout.
     """
     out = ('SESSION 001 F15\nDONE\nLANDED miss=12.5 inside=True aloft=98.0 apogee=171\n'
            'BOOST path_min=74.0 tilt_max=21.5 looped=False burnout=48.2\n')
@@ -2030,12 +2041,16 @@ def test_boost_sweep_scores_a_flight_and_keeps_the_matrix_out_of_the_grid():
     looped = boost_sweep._score(out.replace('looped=False', 'looped=True'))
     grid = [dict(score, law='lean', margin_cal=0.5, wind_ms=3.0, run=run, board='taster', scenario='m0.5_w3_r%d' % run)
             for run in (1, 2)] + [dict(looped, law='lean', margin_cal=0.5, wind_ms=6.0, run=1, board='TMS-7F',
-                                       scenario='m0.5_w6_r1')]
-    matrix = [dict(score, law='lean', margin_cal=-1.0, wind_ms=0.0, run=1, board='taster', scenario='noise05'),
-              dict(empty, law='lean', margin_cal=-1.0, wind_ms=0.0, run=1, board='taster', scenario='noise10')]
+                                       scenario='m0.5_w6_r1'),
+                                  dict(looped, law='lean', margin_cal=-1.5, wind_ms=0.0, run=1, board='sitl',
+                                       scenario='')]
+    matrix = [dict(score, law='lean', margin_cal=boost_sweep._NO_MARGIN, wind_ms=0.0, run=1, board='taster',
+                   scenario='noise05'),
+              dict(empty, law='lean', margin_cal=boost_sweep._NO_MARGIN, wind_ms=0.0, run=1, board='taster',
+                   scenario='noise10')]
     lines = boost_sweep.summary(grid + matrix)
     assert [(line['margin_cal'], line['wind_ms'], line['flights'], line['loops']) for line in lines] == [
-        (0.5, 3.0, 2, 0), (0.5, 6.0, 1, 1)], lines
+        (-1.5, 0.0, 1, 1), (0.5, 3.0, 2, 0), (0.5, 6.0, 1, 1)], lines
     assert boost_sweep.matrix_summary(grid + matrix) == [
         {'law': 'lean', 'flights': 1, 'loops': 0, 'median_path_min_deg': 74.0, 'median_miss_m': 12.5, 'in_zone': 1,
          'median_apogee_m': 171}]

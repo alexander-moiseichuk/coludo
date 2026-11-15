@@ -65,6 +65,21 @@ from contract import transports  # noqa: E402
 from sim_link_codec import decode_fins, decode_sensors, encode_fins, encode_sensors  # noqa: E402,F401
 
 SIM_PORT: int = 1236  # the board's sim-link port (the hitl entry's sim_port default)
+"""
+HOST_AIRFRAMES: airframes the host flies that plan B's sim_model (frozen with src/glider at its tag) does not carry, in
+sim_model.AIRFRAMES' form plus `mass_g`, the glider mass their speeds are for: at another mass the same lift
+coefficients fly at the square root of the mass ratio (airframe_speeds). Registered into sim_model.AIRFRAMES below,
+so --airframe and the Body take them as their own; the airframes sim_model carries keep their speeds at any mass.
+ * 'tms8v1': the TMS-8 frame as printed (models/TMS-8, V1, 2026-11-15), its glide and boost drag from its STL
+   (models/TMS-8/README.md, tools/model_analysis.py): a cranked delta of 812 cm^2 with the tip fins, L/D 6.9 at a lift
+   coefficient of 0.30 (13.6 m/s at TMS-8B's 282 g), the 1-g stall at 0.8 (8.3 m/s), the stack's CdA 0.0031 m^2. Not
+   measured in flight: a glide test replaces it, as TMS-7's catapult did AIR_QUALITY.
+"""
+HOST_AIRFRAMES: dict = {
+    'tms8v1': {'air_quality': 6.9, 'trim_ms': 13.6, 'stall_ms': 8.3, 'boost_cda': 0.0031, 'mass_g': 282},
+}
+for _name, _frame in HOST_AIRFRAMES.items():
+    sim_model.AIRFRAMES.setdefault(_name, _frame)
 _STAGES: dict = {1: 'setting', 2: 'boosting', 3: 'gliding', 4: 'landing', 5: 'done'}
 _SETTING, _BOOSTING, _GLIDING, _DONE = 1, 2, 3, 5
 
@@ -129,6 +144,22 @@ def _plan_b_gains() -> dict:
     return next(entry for entry in config_hitl.default()['components'] if entry['name'] == 'flight')['gains']
 
 
+def airframe_speeds(airframe: str, glide_mass: float) -> tuple:
+    """
+    An airframe's trim and 1-g stall speeds (m/s) at a glider mass of `glide_mass` kg: one with a `mass_g`
+    (HOST_AIRFRAMES) scales both by the square root of the mass over it, the others keep their own.
+    """
+    frame = sim_model.AIRFRAMES[airframe]
+    scale = math.sqrt(glide_mass * 1000.0 / frame['mass_g']) if 'mass_g' in frame else 1.0
+    return frame['trim_ms'] * scale, frame['stall_ms'] * scale
+
+
+def liftoff_grams(args: argparse.Namespace) -> int:
+    """The boost's mass in grams: the booster with its motor (--booster-g, else plan B's TMS-7's) and the glider."""
+    booster = getattr(args, 'booster_g', None)
+    return (booster if booster is not None else config_hitl._BOOSTER_G.get(args.motor, 193)) + args.glider_g
+
+
 def hitl_config(saved: dict, not_ported: set, args: argparse.Namespace) -> dict:
     """
     The board's HITL copy of its own saved config.
@@ -168,9 +199,9 @@ def hitl_config(saved: dict, not_ported: set, args: argparse.Namespace) -> dict:
     if getattr(args, 'boost_limit', None) is not None:
         flights[0]['boost_limit_deg'] = args.boost_limit
     # the law plans with the airframe the physics flies: its reach (glide_ratio) and the endgame's stall floor
-    frame = sim_model.AIRFRAMES[getattr(args, 'airframe', 'tms7')]
-    flights[0]['glide_ratio'] = frame['air_quality']
-    flights[0]['stall_speed_1g'] = frame['stall_ms']
+    airframe = getattr(args, 'airframe', 'tms7')
+    flights[0]['glide_ratio'] = sim_model.AIRFRAMES[airframe]['air_quality']
+    flights[0]['stall_speed_1g'] = airframe_speeds(airframe, args.glider_g / 1000.0)[1]
     for key in ('sensors', 'components'):
         kept = []
         for entry in hitl.get(key, []):
@@ -188,7 +219,7 @@ def hitl_config(saved: dict, not_ported: set, args: argparse.Namespace) -> dict:
             kept.append(entry)
         if key in hitl:
             hitl[key] = kept
-    liftoff_g = config_hitl._BOOSTER_G.get(args.motor, 193) + args.glider_g  # the boost carries booster + glider
+    liftoff_g = liftoff_grams(args)
     entry = {'name': 'hitl', 'activity': 'hitl', 'enabled': True, 'sim_port': SIM_PORT,
              'sim_hz': args.sim_hz, 'motor': args.motor, 'noise': args.noise, 'spike': args.spike,
              'liftoff_g': liftoff_g, 'glider_g': args.glider_g, 'wind': args.wind, 'wind_dir': args.wind_dir,
@@ -274,11 +305,14 @@ class _Sim:
 
     def __init__(self, args: argparse.Namespace) -> None:
         scenario = sim_model.HPRC
-        liftoff_g = config_hitl._BOOSTER_G.get(args.motor, 193) + args.glider_g
+        liftoff_g = liftoff_grams(args)
         self.thrust, self.burn_s = sim_model.MOTORS.get(args.motor, sim_model.MOTORS['F15'])
         self.body = sim_model.Body(liftoff_g / 1000.0, tuple(scenario['launch']), scenario['elevation_m'],
                                    scenario['heading_deg'], glide_mass=args.glider_g / 1000.0,
                                    airframe=args.airframe)
+        # a host airframe's speeds at this glider's mass (HOST_AIRFRAMES; sim_model's own keep theirs), the L/D kept
+        self.body.trim_speed, self.body.stall_1g = airframe_speeds(args.airframe, args.glider_g / 1000.0)
+        self.body.trim_sink = self.body.trim_speed / sim_model.AIRFRAMES[args.airframe]['air_quality']
         self.body.wind_e = args.wind * math.sin(math.radians(args.wind_dir))
         self.body.wind_n = args.wind * math.cos(math.radians(args.wind_dir))
         self.body.gnss_drift_e = args.gnss_drift * math.sin(math.radians(args.gnss_drift_dir))
@@ -295,8 +329,11 @@ class _Sim:
         if getattr(args, 'boost', 'vertical') == '6dof':
             facing = args.wind_dir if args.stack_azimuth is None else args.stack_azimuth
             profile = dict(stack_dynamics.STACKS[args.stack])
-            if args.stack_margin is not None:  # a sweep's margin, both planes (the y plane 0.15 cal stiffer, as fitted)
-                profile['margin_cal'] = (args.stack_margin, args.stack_margin + 0.15)
+            if args.stack_margin is not None:  # a sweep's margin in the z plane; the y plane keeps its profile's offset
+                stiffer = profile['margin_cal'][1] - profile['margin_cal'][0]  # (a CG shift moves both planes alike)
+                profile['margin_cal'] = (args.stack_margin, args.stack_margin + stiffer)
+            if getattr(args, 'stack_pitch_forcing', None) is not None:
+                profile['pitch_forcing'] = args.stack_pitch_forcing  # 0: a symmetric wing (no camber)
             self.stack = stack_dynamics.Stack(profile, self.body.wind_e, self.body.wind_n, facing)
         self.apogee = 0.0  # the highest the body got (publish), for the study's LANDED line
         self.args = args
@@ -745,6 +782,8 @@ def _arguments() -> argparse.Namespace:
     parser.add_argument('--wind-dir', type=float, default=0.0)
     parser.add_argument('--spike', action='store_true')
     parser.add_argument('--glider-g', type=int, default=285)
+    parser.add_argument('--booster-g', type=int, help='the booster with its motor, grams (default plan B\'s TMS-7 '
+                        'figure: F15 201, E16 185); the boost carries it and the glider')
     parser.add_argument('--boost-cda', type=float, help="override the airframe's boost CdA, m^2 (a drag sweep)")
     parser.add_argument('--airframe', default='tms7', choices=sorted(sim_model.AIRFRAMES),
                         help="the physics' airframe (sim_model.AIRFRAMES); the board's flight entry gets its "
@@ -758,7 +797,9 @@ def _arguments() -> argparse.Namespace:
     parser.add_argument('--stack', default='tms7d', choices=sorted(stack_dynamics.STACKS),
                         help='--boost 6dof: the stack (tools/stack_dynamics.STACKS)')
     parser.add_argument('--stack-margin', type=float, help='--boost 6dof: the stack\'s static margin in calibers '
-                        '(its profile\'s otherwise; a sweep)')
+                        'in the z plane, the y plane its profile\'s offset from it (its profile\'s otherwise; a sweep)')
+    parser.add_argument('--stack-pitch-forcing', type=float, help='--boost 6dof: the stack\'s built-in pitch moment, '
+                        'rad/s^2 per Pa toward the dorsal side (its profile\'s otherwise; 0: a symmetric wing)')
     parser.add_argument('--boost-law', default='config', choices=('config', 'passive', 'hold', 'lean'),
                         help="BOOSTING's law over the board's config: passive (not a control stage), hold (plan B's), "
                              "lean (BC3); config (default) flies the config's")

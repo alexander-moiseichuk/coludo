@@ -145,6 +145,32 @@ def test_tms7_climbs_to_its_apogee_and_a_thin_margin_does_not():
     assert events['horizontal'] is not None and events['horizontal'] < 2.6 and events['burning'], events
 
 
+def test_tms8_departs_in_calm_air_and_a_stable_margin_does_not():
+    """
+    models/TMS-8/README.md: the printed TMS-8 stacks are unstable in the wing's plane (-2.2 / -1.5 cal) and their
+    cambered wing pushes from the first metre, so they loop under thrust even in calm air off the 1.5 m rail.
+    """
+    for name in ('tms8a', 'tms8b'):
+        stack = stack_dynamics.Stack(stack_dynamics.STACKS[name])
+        horizontal, highest = None, 0.0
+        while stack.seconds < 3.0:
+            _fly(stack, 0.01)
+            highest = max(highest, stack.position[2])
+            if horizontal is None and stack.nose_elevation() < 0.0:
+                horizontal = stack.seconds
+        assert horizontal is not None and horizontal < 1.3, (name, horizontal)  # under thrust, ~10 m up
+        assert highest < 30.0, (name, highest)  # it cartwheels low, the motor still burning
+    # NEGATIVE: the same stack with a symmetric wing and +1.5 cal in the wing's plane climbs straight
+    fixed = dict(stack_dynamics.STACKS['tms8a'], pitch_forcing=0.0, margin_cal=(1.5, 2.83))
+    stack = stack_dynamics.Stack(fixed)
+    _fly(stack, 2.6)
+    assert stack.nose_elevation() > 89.9, stack.nose_elevation()
+    # ...and in a 3 m/s crosswind against the wing it leans into the wind without looping
+    stack = stack_dynamics.Stack(fixed, 3.0, 0.0, 90.0)
+    _fly(stack, 2.6)
+    assert 45.0 < stack.nose_elevation() < 89.0, stack.nose_elevation()
+
+
 test_the_motor_is_the_measured_f15()
 test_the_rod_holds_the_stack_and_lets_it_go_at_its_length()
 test_euler_angles_follow_the_aerospace_convention()
@@ -155,4 +181,6 @@ test_the_hand_over_puts_the_glide_where_the_stack_is()
 test_7c_departs_off_the_rod_and_loops_under_thrust()
 test_7d_bends_over_then_recovers_as_its_cg_moves_forward()
 test_tms7_climbs_to_its_apogee_and_a_thin_margin_does_not()
-print('ok: the 6-DoF boost: the measured F15, the rod, the frames, the fin signs, the roll, and the 10-03 replays')
+test_tms8_departs_in_calm_air_and_a_stable_margin_does_not()
+print('ok: the 6-DoF boost: the measured F15, the rod, the frames, the fin signs, the roll, the 10-03 replays, '
+      'and TMS-8\'s departure')
