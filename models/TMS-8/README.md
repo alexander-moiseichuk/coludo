@@ -238,9 +238,9 @@ hanging them lower. Their servos sit in the square body. The concept, cut from V
   <img src="v2_concept/stack.svg" width="860" alt="The V1 and V2 stacks in the wing's plane: V1's centre of pressure ahead of its CG, V2's behind it">
 </p>
 
-[`v2_concept/glider.stl`](v2_concept/glider.stl) is the cut glider to open in a viewer: V1's body and lid with the wing
-70 mm shorter outside the body and the tip pods gone. It is a picture, not a part (its cut faces are open); the fins in
-the render are TMS-7's `Fin.stl`, placed by `tools/render_model.py` as for V1.
+[`v2_concept/glider.stl`](v2_concept/glider.stl) is the cut glider to open in a viewer, a text STL like the CAD's: V1's
+body and lid with the wing 70 mm shorter outside the body and the tip pods gone. It is a picture, not a part (its cut
+faces are open); the fins in the render are TMS-7's `Fin.stl`, placed by `tools/render_model.py` as for V1.
 
 **What it changes**, from `tools/model_analysis.py`'s V2 section. The sections are flat, since the cut redraws the
 wing's section; the glider is 282 g; the elevons' power is about a balance at a 10 % margin:

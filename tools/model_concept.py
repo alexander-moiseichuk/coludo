@@ -8,9 +8,9 @@ behind the numbers is tools/model_analysis.py.
 
   tools/model_concept.py                  # writes models/TMS-8/v2_concept/
 
-* glider.stl: V1's Body and Lid with the wing ending CUT mm earlier outside the body and the tip pods gone; the
-  elevons and the yaw fin are TMS-7's Fin.stl, placed by tools/render_model.py as for V1. A picture, not a part: the
-  cut faces are open.
+* glider.stl (text, as the CAD's exports): V1's Body and Lid with the wing ending CUT mm earlier outside the body and
+  the tip pods gone; the elevons and the yaw fin are TMS-7's Fin.stl, placed by tools/render_model.py as for V1. A
+  picture, not a part: the cut faces are open.
 * top.svg: V1 and V2 from above, to scale, with each one's neutral point and its balance at a 10 % margin.
 * stack.svg: the two stacks in the wing's plane, nose up, with today's booster fins and V2's bigger ones, each with
   its centre of pressure and its CG: the boost's margin drawn.
@@ -18,7 +18,6 @@ behind the numbers is tools/model_analysis.py.
 import argparse
 import math
 import os
-import struct
 import sys
 
 import numpy
@@ -67,15 +66,19 @@ def cut_glider(cut: float) -> numpy.ndarray:
 
 
 def write_stl(path: str, facets: numpy.ndarray) -> None:
-    """A binary STL of `facets` (their normals from the winding)."""
+    """A text STL of `facets`, laid out as the CAD's exports in models/ are (their normals from the winding)."""
     normals = numpy.cross(facets[:, 1] - facets[:, 0], facets[:, 2] - facets[:, 0])
     lengths = numpy.linalg.norm(normals, axis=1)
     normals = numpy.where(lengths[:, None] > 0, normals / numpy.maximum(lengths, 1e-12)[:, None], 0.0)
-    with open(path, 'wb') as handle:
-        handle.write(b'TMS-8 V2 concept (tools/model_concept.py): a picture, not a part'.ljust(80, b' '))
-        handle.write(struct.pack('<I', len(facets)))
-        for normal, facet in zip(normals, facets):
-            handle.write(struct.pack('<12fH', *normal, *facet.reshape(-1), 0))
+    lines = ['solid Mesh']
+    for normal, facet in zip(normals, facets):
+        lines.append('  facet normal %g %g %g' % tuple(normal))
+        lines.append('    outer loop')
+        lines += ['      vertex %g %g %g' % tuple(vertex) for vertex in facet]
+        lines += ['    endloop', '  endfacet']
+    lines.append('endsolid Mesh')
+    with open(path, 'w') as handle:
+        handle.write('\n'.join(lines) + '\n')
 
 
 def outline(facets: numpy.ndarray) -> list:
