@@ -279,4 +279,5 @@ weakens the up-down control: aft, or bigger surfaces, strengthens it.
 - `tools/hitl_host.HOST_AIRFRAMES['tms8v1']` is the glide for the SITL and HITL: L/D 6.9, 13.6 m/s and a stall of
   8.3 m/s at 282 g, scaling with mass.
 - The turntable in the main README is `tools/render_model.py` (its docstring has the TMS-8 command): black with a
-  highlight and a thin rim, so it reads on GitHub's dark page too.
+  highlight and a thin rim, so it reads on GitHub's dark page too, and the fins in deep yellow. The picture puts the
+  tip fins at the pods' faces; the MG90S's head really holds them ~16 mm further out.
