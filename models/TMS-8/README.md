@@ -219,6 +219,30 @@ the measured F15, a 1.5 m rail):
 
 Full tables: [doc/sims/TMS-8-stl_v1](../../doc/sims/TMS-8-stl_v1/README.md).
 
+## Structure: what V2 could change
+
+Each change below is computed with the same tools. The pitch powers are the lattice's, about a 185 mm balance; today's
+tip fins give -0.097/rad there. Ranked by what each buys:
+
+| change | what it buys | cost |
+|---|---|---|
+| **The hump under the wing** (flat top), or a reflexed trailing edge | the camber's moment turns nose-up: the glider trims at a lift coefficient of 0.27-0.43 at 180-190 mm with the fins near neutral (today it dives); in the boost the zero-angle push goes | none: the same plate, mirrored |
+| **The tip fins at the pods' faces:** a deeper pocket, the MG90S inside the pod with only its shaft out | the fins' pitch power **+39 %** (-0.135/rad); the lift slope +13 % (2.98/rad); span efficiency 0.71 → **0.93**, ~15 % less induced drag; no bluff servo head in the flow (~2.4 cm² of drag area, ~11 % of the glide's zero-lift drag) | a pod 16 mm longer |
+| **The pitch surfaces further aft:** the servos at the pods' rear ends, the fins 35 mm aft | pitch power +29 % (-0.125/rad) | the pocket moves |
+| **Elevons along the trailing edge** (the outer half of the span, the rear 25 % of the chord) | pitch power about **2x** (-0.20/rad in the lattice; a hinged flap at this Reynolds number gives ~70-80 % of that); the tip fins could then do roll and yaw only, or stay fixed | hinges, two servos in the wing |
+| **A bigger yaw fin** (~65 cm², twice TMS-7's), or fixed fins on the tip pods | the yaw tail volume from ~0.010 toward 0.02 (gliders carry 0.02-0.05): steadier turns and wind triangles | a few grams |
+| **A boat-tail on the body's rear:** the last 30-40 mm tapered toward the bore | most of the rear face's base drag: ~24 cm² at ~0.12, ~15 % of the glide's zero-lift drag; L/D +5-8 % | the bore's shoulder moves |
+| **The boost interface** | whether TMS-8 can fly its boost at all (the next section) | a new design |
+
+- **Moving the servos forward works against the up-down control.**
+  - **In the glide** the pitch surfaces need arm behind the CG, so forward weakens them.
+  - **In the boost** they sit ahead of the stack's CG and act reversed. With BOOSTING passive (`boost_active: false`)
+    they hold neutral there.
+- **The first two together make V2:** the hump below and the fins at the pods' faces. It trims with a healthy margin,
+  keeps authority to spare, and loses induced drag.
+- **The balance point moves aft with it:** the target becomes 180-190 mm instead of 150-180, so the payload can sit
+  further aft in the square body than it does today.
+
 ## What it would take, and what to do first
 
 **Fixes inside today's configuration** (8B; 8A is ~0.45 cal worse; no downwash credited):
@@ -246,11 +270,14 @@ whole wing does. The configuration has to change for the boost:
 Each of these is a new design to run through `tools/model_analysis.py` and the 6-DoF before printing. The target is
 **+0.5 to +1.0 cal in the wing's plane**.
 
-**For TMS-8C's boost:**
-- fly BOOSTING passive: drop `boosting` from the flight entry's stages and remove `boost_law`;
-- or flip the boost-time sign of the pitch and yaw surfaces first (a firmware change).
-
-The lean law as configured pushes the wrong way.
+**TMS-8C's boost is a switch (2026-11-15):** `"boost_active": false` in
+[its config](../../launches/20261205/TMS-8/README.md). The firmware then keeps BOOSTING passive whatever `stages` and
+`boost_law` hold. `true`, or no key, flies the configured lean law.
+- **The operator's plan:** 8A and 8B fly first, both passive. If their boosts go well, 8C stays passive; if not, the
+  switch goes to `true` before 8C flies.
+- **For the record:** on this stack the model has the lean law flying worse than passive at every margin. Its
+  surfaces act reversed ahead of the stack's CG, so `true` is a field call against the model's verdict.
+- **The lasting fix** is a boost-time sign for surfaces ahead of the CG (firmware).
 
 **For the glide:**
 - put the 7 mm hump under the wing (flat top), or reflex the trailing edge, and balance at **180-190 mm**;
