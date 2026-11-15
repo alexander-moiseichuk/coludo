@@ -221,27 +221,92 @@ Full tables: [doc/sims/TMS-8-stl_v1](../../doc/sims/TMS-8-stl_v1/README.md).
 
 ## Structure: what V2 could change
 
-Each change below is computed with the same tools. The pitch powers are the lattice's, about a 185 mm balance; today's
-tip fins give -0.097/rad there. Ranked by what each buys:
+### The TMS-7 scheme: the wing ends earlier, the elevons fly right behind it
+
+The operator's direction (2026-11-15) reuses TMS-7's classic layout. The wing ends earlier, and TMS-7's fins fly as
+elevons right behind it, level with it. Level hides them in the wing's shadow, for less frontal area and drag than
+hanging them lower. Their servos sit in the square body. The concept, cut from V1's own mesh by
+`tools/model_concept.py`:
+
+<p align="center">
+  <img src="v2_concept/glider.png" width="560" alt="TMS-8 V2 concept: the wing 70 mm shorter, TMS-7's fins as elevons right behind it at the body's sides, the yaw fin on top">
+</p>
+<p align="center">
+  <img src="v2_concept/top.svg" width="860" alt="V1 and V2 from above with their neutral points and balance points">
+</p>
+<p align="center">
+  <img src="v2_concept/stack.svg" width="860" alt="The V1 and V2 stacks in the wing's plane: V1's centre of pressure ahead of its CG, V2's behind it">
+</p>
+
+[`v2_concept/glider.stl`](v2_concept/glider.stl) is the cut glider to open in a viewer: V1's body and lid with the wing
+70 mm shorter outside the body and the tip pods gone. It is a picture, not a part (its cut faces are open); the fins in
+the render are TMS-7's `Fin.stl`, placed by `tools/render_model.py` as for V1.
+
+**What it changes**, from `tools/model_analysis.py`'s V2 section. The sections are flat, since the cut redraws the
+wing's section; the glider is 282 g; the elevons' power is about a balance at a 10 % margin:
+
+| | V1, the tip fins | V2: 70 mm shorter, elevons at the body | V2: 70 mm shorter, elevons outboard | V2: 100 mm shorter, elevons at the body |
+|---|---|---|---|---|
+| planform, span | 812 cm², 581 mm | 535 cm², 396 mm | 535 cm², 396 mm | 421 cm², 332 mm |
+| neutral point; balance | 207; 185 mm | 181; **164 mm** | 185; 167 mm | 162; 145 mm |
+| elevons, pitch / roll per rad | -0.097 / 0.093 | **-0.265** / 0.060 | -0.249 / 0.125 | -0.324 / 0.087 |
+| elevons for a lift coefficient of 0.3 | **-24°** (at their limit) | **-8°** | -8° | -6° |
+| L/D | 6.9 | 6.7 | 6.8 | 6.0 |
+| best glide / sink / stall | 13.7 / 2.0 / 8.3 m/s | 16.7 / 2.5 / 10.3 m/s | 16.6 / 2.4 / 10.3 m/s | 18.6 / 3.1 / 11.6 m/s |
+
+- **The elevons get 2.7x the pitch power** of V1's tip fins. They trim a lift coefficient of 0.3 at -8° instead of
+  being out of reach.
+- **The balance lands at 160-170 mm**, inside the operator's planned 150-180.
+- **Roll:** elevons at the body's sides give the same pitch as outboard ones and half the roll, still about 500°/s at
+  full deflection.
+- **The price is speed.** 282 g on two-thirds of the area flies faster and sinks ~25 % faster than V1. The 100 mm
+  cut also loses the wing's tips: L/D 6.0.
+- **The rear bore takes the body's last 25 mm** (319-344 mm from the nose), so the servos sit just ahead of it.
+
+**The boost: the booster fins' span decides it.** The margin in the wing's plane by booster fin span, the bigger
+fins' own mass counted at today's Fin Extender's 0.21 g/cm² (85 mm is today's fin with its extender):
+
+| | 85 mm | 150 mm | 180 mm | 220 mm |
+|---|---|---|---|---|
+| V1, 8B | -1.81 | -0.89 | -0.56 | -0.19 |
+| V2 70 mm shorter, 8B (8A) | -1.44 (-1.91) | -0.18 (-0.63) | +0.24 (-0.21) | **+0.67** (+0.22) |
+| V2 100 mm shorter, 8B (8A) | -0.95 (-1.45) | **+0.55** (+0.08) | **+1.00** (+0.53) | +1.44 (+0.98) |
+
+- **Both levers are needed:** less wing ahead of the CG, and bigger booster fins. Either alone stays below zero.
+- **The fins must be light.** At today's print density, 220 mm fins put ~96 g on the tail, which costs ~0.6 cal against
+  weightless fins. Thin carbon, balsa or plywood fins buy back most of it.
+- **The 6-DoF flies the candidates cleanly** (8B, passive, flat section, the measured F15 off the 1.5 m rail; path
+  minimum and apogee at 0, 3, 4.5 and 6 m/s):
+
+  | candidate | stack | margin | path | apogee |
+  |---|---|---|---|---|
+  | 70 mm shorter, 220 mm fins | 599 g | +0.67 cal | 90, 80, 75, 71° | 127-119 m |
+  | 100 mm shorter, 180 mm fins | 571 g | +1.00 cal | 90, 77, 71, 65° | 137-121 m |
+  | 100 mm shorter, 150 mm fins | 550 g | +0.55 cal | 90, 81, 76, 72° | 145-135 m |
+
+  No loop at any wind, with either side to the wind. These profiles build on `tms8b` with the new slopes, masses and
+  crossflow. The apogees leave out the bigger fins' own drag.
+
+**Level or lower elevons:**
+- **Aerodynamics:** elevons 15 mm under the wing, as low as the body allows (the servo on the floor of its lower
+  compartment, its shaft at about -15 mm), lose ~3 % of pitch power in the lattice.
+- **The boost's balance:** servos at the wing's level, with the yaw servo on top, leave the stack's CG ~1 mm off the
+  thrust line. That is ~0.014 N·m at 15 N, which a +0.5 cal stack holds with ~0.3° of angle of attack.
+- **Verdict:** level costs nothing and is the operator's choice.
+
+### Other changes, with either layout
 
 | change | what it buys | cost |
 |---|---|---|
-| **The hump under the wing** (flat top), or a reflexed trailing edge | the camber's moment turns nose-up: the glider trims at a lift coefficient of 0.27-0.43 at 180-190 mm with the fins near neutral (today it dives); in the boost the zero-angle push goes | none: the same plate, mirrored |
-| **The tip fins at the pods' faces:** a deeper pocket, the MG90S inside the pod with only its shaft out | the fins' pitch power **+39 %** (-0.135/rad); the lift slope +13 % (2.98/rad); span efficiency 0.71 → **0.93**, ~15 % less induced drag; no bluff servo head in the flow (~2.4 cm² of drag area, ~11 % of the glide's zero-lift drag) | a pod 16 mm longer |
-| **The pitch surfaces further aft:** the servos at the pods' rear ends, the fins 35 mm aft | pitch power +29 % (-0.125/rad) | the pocket moves |
-| **Elevons along the trailing edge** (the outer half of the span, the rear 25 % of the chord) | pitch power about **2x** (-0.20/rad in the lattice; a hinged flap at this Reynolds number gives ~70-80 % of that); the tip fins could then do roll and yaw only, or stay fixed | hinges, two servos in the wing |
-| **A bigger yaw fin** (~65 cm², twice TMS-7's), or fixed fins on the tip pods | the yaw tail volume from ~0.010 toward 0.02 (gliders carry 0.02-0.05): steadier turns and wind triangles | a few grams |
-| **A boat-tail on the body's rear:** the last 30-40 mm tapered toward the bore | most of the rear face's base drag: ~24 cm² at ~0.12, ~15 % of the glide's zero-lift drag; L/D +5-8 % | the bore's shoulder moves |
-| **The boost interface** | whether TMS-8 can fly its boost at all (the next section) | a new design |
+| **The hump under the wing** (flat top), or a reflexed trailing edge | the camber's moment turns nose-up; on V1 the glider then trims at a lift coefficient of 0.27-0.43 at 180-190 mm with the fins near neutral (today it dives); in the boost the zero-angle push goes | none: the same plate, mirrored |
+| **V1's tip fins at the pods' faces:** a pocket deep enough for the whole MG90S (today's is 16 mm; the servo is 28.5 mm and its spline 4 mm), only its shaft out | pitch power +20-40 %, depending on the gap left; span efficiency 0.71 → 0.83-0.93; no bluff servo head in the flow; in the boost slightly worse (8B -1.85 cal), since attached fins lift more | a pod ~13 mm longer inboard |
+| **A taller yaw fin** | doubling its area by height gives 2.6x the side force, by chord only 1.3x (a short, wide fin works poorly); the tail volume from ~0.010 toward 0.02 | a few grams |
+| **A boat-tail on the body's rear:** the last 30-40 mm tapered toward the bore | most of the rear face's base drag (~15 % of the glide's zero-lift drag); L/D +5-8 % | the bore's shoulder moves |
 
 - **Moving the servos forward works against the up-down control.**
   - **In the glide** the pitch surfaces need arm behind the CG, so forward weakens them.
   - **In the boost** they sit ahead of the stack's CG and act reversed. With BOOSTING passive (`boost_active: false`)
     they hold neutral there.
-- **The first two together make V2:** the hump below and the fins at the pods' faces. It trims with a healthy margin,
-  keeps authority to spare, and loses induced drag.
-- **The balance point moves aft with it:** the target becomes 180-190 mm instead of 150-180, so the payload can sit
-  further aft in the square body than it does today.
 
 ## What it would take, and what to do first
 
@@ -252,14 +317,18 @@ tip fins give -0.097/rad there. Ranked by what each buys:
 | as built (glider balanced 150-180 mm) | -1.4 to -1.8 cal |
 | the payload 40 mm further forward | -1.36 cal |
 | the payload 150 mm further back | **-2.28 cal**, and the glide margin goes to -6 % |
-| booster fins 85 → 150 mm span | -0.24 cal |
-| booster fins 85 → 180 mm span | +0.25 cal |
-| booster fins 85 → 220 mm span | +0.8 cal: fin tips on a 48 cm circle, wider than the glider |
+| booster fins 85 → 150 mm span | -0.89 cal with the fins' own mass (-0.24 if they weighed nothing) |
+| booster fins 85 → 180 mm span | -0.56 cal (+0.25 weightless) |
+| booster fins 85 → 220 mm span | -0.19 cal (+0.8 weightless): fin tips on a 48 cm circle, wider than the glider |
 | nose ballast 150 g / 250 g | +0.2 / +1.0 cal, the stack at 654 / 754 g |
 | a longer booster tube | worse: the motor and the fins move aft together |
 
-None of these is practical. A pushed stack is stable only when no large surface lifts ahead of its CG, and TMS-8's
-whole wing does. The configuration has to change for the boost:
+None of these gets there on V1's wing. A pushed stack is stable only when no large surface lifts ahead of its CG,
+and TMS-8's whole wing does.
+
+**The way found with the operator is two levers together:** less wing ahead of the CG and bigger, light booster
+fins. That is the TMS-7 scheme above: +0.55 to +1.0 cal with 150-220 mm fins, and its candidates climb in the 6-DoF.
+The other ways change the boost's configuration:
 - **Fold or feather the wing for the boost.** This is what TMS-7 did, and the cost of rigidity TMS-8 was built to avoid.
 - **The classic boost-glider layout:** the motor pod rides on the glider's back. The glider's wing and fins are then
   the rocket's fins, behind a CG that the motor pulls forward. It needs a pylon clear of the F15's exhaust, and a
@@ -305,6 +374,11 @@ weakens the up-down control: aft, or bigger surfaces, strengthens it.
   checks their departure.
 - `tools/hitl_host.HOST_AIRFRAMES['tms8v1']` is the glide for the SITL and HITL: L/D 6.9, 13.6 m/s and a stall of
   8.3 m/s at 282 g, scaling with mass.
+- The V2 study is the second part of `tools/model_analysis.py`'s output. The concept's mesh and drawings come from
+  `tools/model_concept.py` (`--cut`, `--booster-span`), and its picture from `tools/render_model.py
+  models/TMS-8/v2_concept/glider.stl --forward=-y --up=z --fins models/TMS-7/glider/Fin.stl --fin-angles 0,90,270
+  --fin-root 22.5,31,31 --fin-trailing=-175,-171,-171 --colour 46,46,50 --fin-colour 205,150,20 --specular 0.45
+  --rim 110,112,120 --width 640 --elevation 25 --azimuth 35 --out models/TMS-8/v2_concept/glider.png`.
 - The turntable in the main README is `tools/render_model.py` (its docstring has the TMS-8 command): black with a
   highlight and a thin rim, so it reads on GitHub's dark page too, and the fins in deep yellow. The picture puts the
   tip fins at the pods' faces; the MG90S's head really holds them ~16 mm further out.

@@ -50,6 +50,17 @@ _FRAME_G: float = 180.0  # the TMS-8 glider with its lid and three fins (the ope
 # the instances (the operator, 2026-11-15): glider and booster without its motor (g), where the glider balances (mm)
 _INSTANCES: tuple = (('TMS-8A', 240.0, 135.0, 180.0), ('TMS-8B', 282.0, 123.0, 165.0))
 _RHO: float = 1.225
+# V2, the operator's TMS-7 scheme (2026-11-15): the wing ends earlier and TMS-7's fins fly as elevons right behind it,
+# level with it, their servos in the body (roots at the body's sides) or outboard. Each: (name, the cut mm, the
+# elevons' root mm from the centre line).
+_SECOND_VERSIONS: tuple = (('70 mm shorter, elevons at the body', 70.0, 31.0),
+                           ('70 mm shorter, elevons outboard', 70.0, 110.0),
+                           ('100 mm shorter, elevons at the body', 100.0, 31.0))
+_ELEVON_GAP_MM: float = 3.0  # between the wing's trailing edge and the elevon's leading edge
+_LEVEL_M: float = -0.002  # "level": 2 mm under the wing's plane, off the plane of its trailing vortices
+_BOOSTER_SPANS: tuple = (85.0, 150.0, 180.0, 220.0)  # booster fin spans from the tube, mm: 85 is today's with extenders
+_FIN_AREAL_G: float = 0.21  # g per cm^2 of booster fin: the Fin Extender's 10.5 cm^3 at the booster's print density
+_DRAG_CALIBRATION: float = 0.88  # the build-up's 10.7 cm^2 against TMS-7's measured 9.4
 
 
 def silhouette(facets: numpy.ndarray, axes: list) -> tuple:
@@ -132,20 +143,25 @@ class Lattice:
     """
 
     def __init__(self, parts: list):
-        """`parts`: (name, span stations, leading edges, trailing edges, chordwise panels) per surface."""
+        """
+        `parts`: (name, span stations, leading edges, trailing edges, chordwise panels) per surface, and optionally its
+        height above the wing's plane in metres (a surface behind the wing sits off its wake's plane).
+        """
         starts, ends, controls, names = [], [], [], []
-        for name, stations, leading, trailing, chordwise in parts:
+        for part in parts:
+            name, stations, leading, trailing, chordwise = part[:5]
+            height = part[5] if len(part) > 5 else 0.0
             for strip in range(len(stations) - 1):
                 for panel in range(chordwise):
                     near, far = panel / chordwise, (panel + 1) / chordwise
                     edges = [(lead + near * (trail - lead), lead + far * (trail - lead))
                              for lead, trail in ((leading[strip], trailing[strip]),
                                                  (leading[strip + 1], trailing[strip + 1]))]
-                    starts.append((edges[0][0] + 0.25 * (edges[0][1] - edges[0][0]), stations[strip], 0.0))
-                    ends.append((edges[1][0] + 0.25 * (edges[1][1] - edges[1][0]), stations[strip + 1], 0.0))
+                    starts.append((edges[0][0] + 0.25 * (edges[0][1] - edges[0][0]), stations[strip], height))
+                    ends.append((edges[1][0] + 0.25 * (edges[1][1] - edges[1][0]), stations[strip + 1], height))
                     front, back = (edges[0][0] + edges[1][0]) / 2.0, (edges[0][1] + edges[1][1]) / 2.0
                     controls.append((front + 0.75 * (back - front), (stations[strip] + stations[strip + 1]) / 2.0,
-                                     0.0))
+                                     height))
                     names.append(name)
         self.starts, self.ends, self.controls = (numpy.array(points) for points in (starts, ends, controls))
         self.names = numpy.array(names)
@@ -160,9 +176,9 @@ class Lattice:
     @staticmethod
     def _areas(parts: list) -> float:
         """The surfaces' planform area (m^2), trapezoids between the stations."""
-        return sum(float(numpy.sum((numpy.array(trailing[1:]) - numpy.array(leading[1:]) + numpy.array(trailing[:-1])
-                                    - numpy.array(leading[:-1])) / 2.0 * numpy.diff(stations)))
-                   for _, stations, leading, trailing, _ in parts)
+        return sum(float(numpy.sum((numpy.array(part[3][1:]) - numpy.array(part[2][1:]) + numpy.array(part[3][:-1])
+                                    - numpy.array(part[2][:-1])) / 2.0 * numpy.diff(part[1])))
+                   for part in parts)
 
     def solve(self, incidence: numpy.ndarray) -> 'Lattice':
         """The circulations for each panel's angle to the flow (radians); the lift per panel, per rho V^2."""
@@ -210,6 +226,137 @@ def barrowman_fins(span: float, root: float, tip: float, setback: float, count: 
     slope = 4.0 * count * (span / _DIAMETER_MM) ** 2 / (1.0 + math.sqrt(1.0 + (2.0 * mid_chord / (root + tip)) ** 2))
     centre = setback * (root + 2.0 * tip) / (3.0 * (root + tip)) + (root + tip - root * tip / (root + tip)) / 6.0
     return slope * (1.0 + radius / (span + radius)), centre
+
+
+def wing_part(mask: numpy.ndarray, low: numpy.ndarray, nose: float, half_span: float, cut: float) -> tuple:
+    """
+    The wing as a lattice surface with its trailing edge `cut` mm forward, the stations where it vanishes dropped:
+    (the part in metres, its half span left in mm, its mean aerodynamic chord in mm).
+    """
+    chord_axis = low[1] + numpy.arange(mask.shape[1]) * _PIXEL_MM
+    stations = numpy.concatenate([-numpy.linspace(half_span - 0.1, 0.0, 100)[:-1], numpy.linspace(0.0, half_span - 0.1,
+                                                                                                   100)])
+    rows = [numpy.nonzero(mask[int(round((abs(station) - low[0]) / _PIXEL_MM))])[0] for station in stations]
+    leading = numpy.array([chord_axis[row[0]] - nose for row in rows])
+    trailing = numpy.array([chord_axis[row[-1]] - nose for row in rows]) - cut
+    keep = trailing - leading > 2.0
+    stations, leading, trailing = stations[keep], leading[keep], trailing[keep]
+    chords, widths = trailing - leading, numpy.gradient(stations)
+    mean_chord = (chords ** 2 * widths).sum() / (chords * widths).sum()
+    return ('wing', stations / 1000.0, leading / 1000.0, trailing / 1000.0, 16), stations.max(), mean_chord
+
+
+def elevon_parts(fin_edges: list, trailing_edge: float, root: float) -> list:
+    """TMS-7's fin as both elevons: its span along the wing's from `root` mm out, right behind the wing, level."""
+    spans = numpy.array([sample[0] for sample in fin_edges])
+    leading = numpy.array([sample[1] for sample in fin_edges])
+    trailing = numpy.array([sample[2] for sample in fin_edges])
+    offset = trailing_edge + _ELEVON_GAP_MM - leading.min()
+    parts = []
+    for side in (-1.0, 1.0):
+        positions = side * (root + spans)
+        order = numpy.argsort(positions)
+        parts.append(('fin', positions[order] / 1000.0, (offset + leading)[order] / 1000.0,
+                      (offset + trailing)[order] / 1000.0, 8, _LEVEL_M))
+    return parts
+
+
+def glide(lattice: Lattice, span: float, lift_slope: float, glider_g: float, bluff_cm2: float) -> tuple:
+    """
+    The flat-section glide of `lattice` at `glider_g` grams: (L/D, its lift coefficient, its speed m/s, the sink m/s,
+    the 1-g stall at a lift coefficient of 0.8). The zero-lift drag is a build-up: friction on twice the planform plus
+    the body's own sides (351 cm^2 more, V1's), the rear face's base, `bluff_cm2` of exposed servo heads, calibrated
+    on TMS-7; the drag due to lift lies halfway between full leading-edge suction and none.
+    """
+    lattice.solve(numpy.full(len(lattice.names), math.radians(1.0)))
+    efficiency = lattice.span_efficiency(span, lattice.lift)
+    aspect = span ** 2 / lattice.area
+    factor = (1.0 / (math.pi * efficiency * aspect) + 1.0 / lift_slope) / 2.0
+    wetted = 2.0 * lattice.area * 1e4 + 351.0
+    zero_lift = (0.006 * 1.1 * wetted + 0.12 * 24.0 + 1.5 + bluff_cm2) * _DRAG_CALIBRATION / (lattice.area * 1e4)
+    ratio = 1.0 / (2.0 * math.sqrt(factor * zero_lift))
+    lift = math.sqrt(zero_lift / factor)
+    weight = glider_g / 1000.0 * 9.81
+    speed = math.sqrt(2.0 * weight / (_RHO * lattice.area * lift))
+    return ratio, lift, speed, speed / ratio, math.sqrt(2.0 * weight / (_RHO * lattice.area * 0.8))
+
+
+def booster_fins(span: float) -> tuple:
+    """A booster fin set of `span` mm (today's root and tip chords, its 20-degree sweep): (slope, centre behind the
+    root's leading edge mm, the four fins' mass beyond today's g)."""
+    slope, centre = barrowman_fins(span, 99.5, 69.0, 0.36 * span)
+    extra_area = (99.5 + 69.0) / 2.0 * (span - 85.0) / 100.0  # cm^2 per fin
+    return slope, centre, 4.0 * _FIN_AREAL_G * extra_area
+
+
+def second_version(mask: numpy.ndarray, low: numpy.ndarray, nose: float, half_span: float, fin_edges: list,
+                   booster_centre: float, fin_root_s: float) -> None:
+    """
+    Print V2, the operator's TMS-7 scheme, against V1's planform: each with a flat section (the cut redraws it), the
+    elevons' power and trim at a 10 % margin, the glide at 282 g, and the boost's margin by booster fin span.
+    """
+    reference_area = math.pi * (_DIAMETER_MM / 2000.0) ** 2
+    hub = _TIP_HUB_Y - nose
+    wing, _, mean_chord = wing_part(mask, low, nose, half_span, 0.0)
+    rows = [('V1, the tip fins', wing, [part + (0.004,) for part in _tip_parts(fin_edges, hub)], mean_chord,
+             2.0 * (_TIP_ROOT_X + fin_edges[-1][0]), 2.4)]
+    for name, cut, root in _SECOND_VERSIONS:
+        wing, half, mean_chord = wing_part(mask, low, nose, half_span, cut)
+        trailing_edge = 343.8 - cut
+        rows.append(('V2, ' + name, wing, elevon_parts(fin_edges, trailing_edge, root), mean_chord, 2.0 * half, 0.0))
+    print('\n## V2: the TMS-7 scheme (flat sections; elevons level, right behind the wing)')
+    for name, wing, fins, mean_chord, span, bluff in rows:
+        lattice = Lattice([wing] + fins)
+        degree = math.radians(1.0)
+        chord = mean_chord / 1000.0
+        lattice.solve(numpy.full(len(lattice.names), degree))
+        lift_slope, _ = lattice.coefficients(0.0, chord)
+        middle = (lattice.starts[:, 0] + lattice.ends[:, 0]) / 2.0
+        neutral = (lattice.lift * middle).sum() / lattice.lift.sum()
+        balance = neutral - 0.10 * chord
+        angle = lattice.lift.copy()
+        lattice.solve(numpy.where(lattice.names == 'fin', degree, 0.0))
+        elevon = lattice.lift.copy()
+        pitch = -2.0 * (elevon * (middle - balance)).sum() / (lattice.area * chord) / degree
+        side = numpy.sign((lattice.starts[:, 1] + lattice.ends[:, 1]) / 2.0)
+        lattice.solve(numpy.where(lattice.names == 'fin', degree * side, 0.0))
+        roll = 2.0 * (lattice.lift * (lattice.starts[:, 1] + lattice.ends[:, 1]) / 2.0).sum() / (
+            lattice.area * span / 1000.0) / degree
+        lift_slope /= degree
+        # trim at a lift coefficient of 0.3 about the balance point: alpha and the elevons
+        angle_moment = -2.0 * (angle * (middle - balance)).sum() / (lattice.area * chord) / degree
+        elevon_lift = 2.0 * elevon.sum() / lattice.area / degree
+        alpha, setting = numpy.linalg.solve(numpy.array([[lift_slope, elevon_lift], [angle_moment, pitch]]),
+                                            numpy.array([0.3, 0.0]))
+        ratio, _, speed, sink, stall = glide(lattice, span / 1000.0, lift_slope, 282.0, bluff)
+        glider_slope = lift_slope * lattice.area / reference_area
+        print('%s: %.0f cm^2, span %.0f mm, neutral point %.0f mm, balance %.0f mm (10 %%); elevons: pitch %.3f, roll '
+              '%.3f /rad; CL 0.3 at %+.1f deg; L/D %.1f, 282 g: %.1f m/s, sink %.2f, stall %.1f' % (
+                  name, lattice.area * 1e4, span, neutral * 1000.0, balance * 1000.0, pitch, roll,
+                  math.degrees(setting), ratio, speed, sink, stall))
+        for instance, glider_g, booster_g, _ in _INSTANCES:
+            cells = []
+            for fin_span in _BOOSTER_SPANS:
+                slope, centre, extra = booster_fins(fin_span)
+                stack_g = glider_g + booster_g + _MOTOR_G + extra
+                gravity = (glider_g * balance * 1000.0 + booster_g * booster_centre + extra * (fin_root_s + centre)
+                           + _MOTOR_G * (fin_root_s - _BOOSTER_TOP_Z - 0.5 + _MOTOR_S_FROM_TOP)) / stack_g
+                pressure = (glider_slope * neutral * 1000.0 + slope * (fin_root_s + centre)) / (glider_slope + slope)
+                cells.append('%3.0f mm %+.2f' % (fin_span, (pressure - gravity) / _DIAMETER_MM))
+            print('  %s, the margin in the wing\'s plane by booster fin span: %s' % (instance, ', '.join(cells)))
+
+
+def _tip_parts(fin_edges: list, hub: float) -> list:
+    """V1's tip fins (TMS-7's fin outboard of each pod's servo) as lattice surfaces."""
+    spans = numpy.array([sample[0] for sample in fin_edges])
+    parts = []
+    for side in (-1.0, 1.0):
+        positions = side * (_TIP_ROOT_X + spans)
+        order = numpy.argsort(positions)
+        parts.append(('fin', positions[order] / 1000.0,
+                      (hub + numpy.array([sample[1] for sample in fin_edges]))[order] / 1000.0,
+                      (hub + numpy.array([sample[2] for sample in fin_edges]))[order] / 1000.0, 8))
+    return parts
 
 
 def main() -> int:
@@ -427,6 +574,8 @@ def main() -> int:
                   (centre - crossflow_z_s) / _DIAMETER_MM, (centre - crossflow_y_s) / _DIAMETER_MM,
                   (top_s + _MOTOR_S_FROM_TOP - centre) / 1000.0, damping[0], damping[1], forcing,
                   (roll_damping_moment + 1.0e-4) / roll, roll_fin, pitch_fin, yaw_fin))
+    booster_centre = sum(item[0] * item[1] for item in booster_items)
+    second_version(mask, low, nose, span / 2.0, fin_edges, booster_centre, fin_root_s)
     return 0
 
 
