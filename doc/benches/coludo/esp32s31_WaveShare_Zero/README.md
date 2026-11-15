@@ -1,15 +1,15 @@
-# coludo_bench: esp32s31_Zero
+# coludo_bench: esp32s31_WaveShare_Zero
 
-An **ESP32-S31-Zero** (its factory self-test's name for it; one of five alike), silicon v0.0 with ROM esp32s31-20251218,
-USB console 1C:29:04:D0:AC:78: two of Espressif's HP RISC-V cores at 320 MHz (measured 320.0) beside the LP core --
-the P4's core ids (marchid 0x80000003, mimpid 1), single-precision FPU -- with a 16 KB L1 instruction cache, a 64 KB
-L1 data cache and no L2, 483-493 KB of internal heap, 16 MB octal PSRAM (AP Memory, 128 Mbit, 4th generation) at 200
-MHz, and 32 MB flash (GigaDevice GD25Q256, JEDEC 0xc84019) in DIO at 80 MHz under a 16 MB table. A preview target of
-ESP-IDF master alone: built against v6.1-dev-9359-g4109c8923a51 from `src/avionics/bench_s31`, a workspace of its own
-(esp-idf-sys 0.38.1 with the chip patched in; the five esp-idf-hal items the runner uses written over ESP-IDF's C API).
-Three variants on suite 3, this unit throughout: `s31` (code from the flash, 18:17), `s31-xip` (code and read-only
-data from the PSRAM, as the P4 rows run theirs, 18:22) and `s31-xip-zb` (stage 2: Zcb, Zba, Zbb, Zbs and Zbc compiled
-in, 18:23; the generated part below is its run), against the P4 v1.3's suite-3 run (`esp32p4v1.3_WaveShare`, 360 MHz).
+A **WaveShare ESP32-S31-Zero** (one of five alike), silicon v0.0 with ROM esp32s31-20251218, USB console
+1C:29:04:D0:AC:78: two of Espressif's HP RISC-V cores at 320 MHz (measured 320.0) beside the LP core -- the P4's core
+ids (marchid 0x80000003, mimpid 1), single-precision FPU -- with a 16 KB L1 instruction cache, a 64 KB L1 data cache and
+no L2, 483-493 KB of internal heap, 16 MB octal PSRAM (AP Memory, 128 Mbit, 4th generation) at 200 MHz, and 32 MB flash
+(GigaDevice GD25Q256, JEDEC 0xc84019) in DIO at 80 MHz under a 16 MB table. A preview target of ESP-IDF master alone:
+built against v6.1-dev-9359-g4109c8923a51 from `src/avionics/bench_s31`, a workspace of its own (esp-idf-sys 0.38.1 with
+the chip patched in; the five esp-idf-hal items the runner uses written over ESP-IDF's C API). Three variants on suite
+3, this unit throughout: `s31` (code from the flash, 18:17), `s31-xip` (code and read-only data from the PSRAM, as the
+P4 rows run theirs, 18:22) and `s31-xip-zb` (stage 2: Zcb, Zba, Zbb, Zbs and Zbc compiled in, 18:23; the generated part
+below is its run), against the P4 v1.3's suite-3 run (`esp32p4v1.3_WaveShare`, 360 MHz).
 
 | group against the P4 v1.3 (metrics) | `s31` | per clock | `s31-xip` | per clock | `s31-xip-zb` | per clock |
 |---|---:|---:|---:|---:|---:|---:|
@@ -52,6 +52,26 @@ in, 18:23; the generated part below is its run), against the P4 v1.3's suite-3 r
   5.6.0 could not attach the flash at all. A plain reset after an esptool session falls back into download mode, as
   the C5's does: flash.sh leaves with a watchdog reset. The unit's factory self-test (`board_test`, ESP-IDF 08e0d30a)
   was erased (the operator: no backup, four more units alike).
+- **Rust on the S31, the gaps (2026-11-14)**, for a firmware port as much as for the bench:
+  - **std on ESP-IDF, coludo's way, is not supported yet.** esp-idf-sys 0.38.1, the newest, has no ESP32-S31 in its
+    chip table; `bench_s31/vendor.sh` adds it (three hunks). esp-idf-hal 0.47.0 and esp-idf-svc 0.53.0, the newest,
+    have no pins or peripherals for it, so nothing built on them compiles: their GPIO, I2C, SPI, UART, LEDC (the
+    servos), SD and Wi-Fi drivers. The bench uses five hal items, written over ESP-IDF's C API in `bench_s31/svc`; a
+    firmware port needs its drivers' hal parts the same way (esp-idf-sys's bindings of the C drivers work) or a patched
+    esp-idf-hal. esp-idf-sys builds against ESP-IDF master with a warning, master not being a release.
+  - **ESP-IDF itself has the S31 as a preview target, on master only** (v6.1-dev; no release yet): the factory test
+    was built on master of 2026-08-03, this bench on master of 2026-11-12. ESP-IDF v6 adds `esp_psram` to a build only
+    when a component requires it (esp-idf-sys builds every component, so the PSRAM is there).
+  - **The Rust target is the P4's** (`riscv32imafc-esp-espidf`, Tier 3, build-std), with Zba, Zbb, Zbs, Zbc, Zcb,
+    Zcmp, Zcmt and Zicond as target features. Espressif's PIE SIMD (`xespv`) and hardware loops (`xesploop`) are not in
+    Rust's LLVM: SIMD only from C or assembly in an ESP-IDF component, called over FFI, or esp-dsp. Measured here in C,
+    PIE adds 20x (int8 lanes), 9x (int16), 4.6x (int32) and copies 3.9x (about 2 GB/s) faster than plain C in
+    internal SRAM, 1-1.9x in PSRAM.
+  - **Bare metal (no_std) knows the chip**: esp-hal 1.2.2 has an `esp32s31` feature, esp-rom-sys 0.1.5 too, and
+    esp-radio 1.0.0-beta.1 a driver for its radio. That is a path for a no_std runner like the RP2350's; not tried
+    here.
+  - **Tools**: esptool 5.3.0 flashes it (no stub, at 115200); 5.6.0 cannot attach its flash, and read-flash returns
+    wrong data in both. espflash 4.6.0 takes `--chip esp32s31` (not tried on the board).
 
 <!-- coludo_bench: generated, tools/coludo_bench.py -->
 The latest run: [`2026-11-14T182345_b66329449100_s31-xip-zb.csv`](2026-11-14T182345_b66329449100_s31-xip-zb.csv) (console: [`2026-11-14T182345_b66329449100_s31-xip-zb.log`](2026-11-14T182345_b66329449100_s31-xip-zb.log)), board `s31_zero_1c2904d0ac78`, variant `s31-xip-zb`, commit `b66329449100`.

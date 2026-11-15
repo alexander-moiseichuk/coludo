@@ -1,7 +1,7 @@
-# The ESP32-S31 board with its code and read-only data in the PSRAM (s31-xip.env), otherwise as s31.defaults: 320 MHz
-# (ESP-IDF master's default, of 240 and 320), the console on the native USB, the 32 MB flash at IDF's defaults (DIO,
-# 80 MHz) under a 16 MB table, the 16 MB octal PSRAM at 200 MHz (of 40, 100, 200 and 250) and in malloc. The code needs
-# the PSRAM here, so a board without it does not boot.
+# The WaveShare ESP32-S31-Zero with its code and read-only data in the PSRAM (s31-xip.env), otherwise as s31.defaults:
+# 320 MHz (ESP-IDF master's default, of 240 and 320), the console on the native USB, the 32 MB flash at IDF's defaults
+# (DIO, 80 MHz) under a 16 MB table, the 16 MB octal PSRAM at 200 MHz (of 40, 100, 200 and 250) and in malloc. The code
+# needs the PSRAM here, so a board without it does not boot.
 CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_320=y
 CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y

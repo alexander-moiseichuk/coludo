@@ -39,12 +39,12 @@ Latencies come as p50 / p99 / p99.9 / max / mean (µs); costs are the best of fi
 The variants live in `src/avionics/bench/variants/`: `p4-v1` (WaveShare v1.3, the flight configuration, the flight
 partition table: nvs, cfg and the ring stay as they are, `ota_1` is the scratch region), `p4-v3` and `p4-v3-zb` (silicon
 v3.x, 400 MHz), `c6`, `c6-16mb`, `c5` and `c5-zcb` (the Seeed XIAO ESP32-C5), `s31`, `s31-xip` and `s31-xip-zb` (the
-ESP32-S31-Zero: code from the flash, from the PSRAM, and from the PSRAM with the probe's extensions). A new board kind
-is one `.env` and one `.defaults` file (chip, revision, flash size and table, console). A chip the crates.io releases do
-not know yet takes more: the S31, a preview target of ESP-IDF master alone in 2026-11, builds the runner's sources from
-`src/avionics/bench_s31`, a workspace of its own with esp-idf-sys patched for the chip and the five esp-idf-hal items
-the runner uses written over ESP-IDF, against the ESP-IDF tree its `.env` names (`idf`). PSRAM is found at run time and
-capped by `COLUDO_BENCH_PSRAM_MB` when set.
+WaveShare's ESP32-S31-Zero: code from the flash, from the PSRAM, and from the PSRAM with the probe's extensions). A new
+board kind is one `.env` and one `.defaults` file (chip, revision, flash size and table, console). A chip the crates.io
+releases do not know yet takes more: the S31, a preview target of ESP-IDF master alone in 2026-11, builds the runner's
+sources from `src/avionics/bench_s31`, a workspace of its own with esp-idf-sys patched for the chip and the five
+esp-idf-hal items the runner uses written over ESP-IDF, against the ESP-IDF tree its `.env` names (`idf`). PSRAM is
+found at run time and capped by `COLUDO_BENCH_PSRAM_MB` when set.
 
 A board's folder (`<chip>_<vendor>`) keeps every run: `<date>T<hhmmss>_<commit>_<variant>.csv`
 (`group;name;value;unit`) and the console log beside it, with its own README generated from the newest run
@@ -140,10 +140,13 @@ rule to each board's newest run; this one is suite 3, 2026-11-08, the S31's rows
   defeatured coludo, the C5 (4.1x, PSRAM, the least SRAM), the C6 (2.8x, no PSRAM, more SRAM) and the RP2350B (~16x
   estimated, a hardware FPU, two cores, bare metal) all clear the floor; a new board is measured with the bench, and the
   generated table gives its verdict and its spare.
-- **The S31 (2026-11-14, a preview chip on ESP-IDF master)** computes as the P4 does per clock (the v3.2's
-  instruction set; portable score 99 at 320 MHz) and keeps 19.5x spare with its code in the PSRAM, 7.5x from its DIO
-  flash: with no L2 cache behind its 16 KB instruction cache, where the code runs decides its tick
-  ([esp32s31_Zero](esp32s31_Zero/README.md)).
+- **The S31 (2026-11-14, a preview chip on ESP-IDF master)** computes as the P4 does per clock (the v3.2's instruction
+  set; portable score 99 at 320 MHz) and keeps 19.5x spare with its code in the PSRAM, 7.5x from its DIO flash: with no
+  L2 cache behind its 16 KB instruction cache, where the code runs decides its tick
+  ([esp32s31_WaveShare_Zero](esp32s31_WaveShare_Zero/README.md)). The operator's view (2026-11-14): a cost-saving
+  option, which with 32 MB of PSRAM and 32 MB of flash would match the fleet's P4. coludo needs 30+ pins, the camera and
+  an SD slot: the S31-Zero is the compact board, and the S31 boards on the market so far are large ones with Ethernet.
+  Its Rust support has gaps, no ESP-IDF crate knowing the chip yet (its README lists them).
 
 **What the money buys**, at WaveShare's prices as the operator saw them on 2026-11-08:
 
@@ -171,7 +174,7 @@ only its groups. Regenerate with `tools/coludo_bench.py compare`.
 <!-- coludo_bench: generated, tools/coludo_bench.py -->
 Each board's newest run of suite 3, scored against **esp32p4v1.3_WaveShare** (= 100; more is faster). Regenerate with `tools/coludo_bench.py compare`.
 
-| score | `esp32c5_Seeed_XIAO` | `esp32c6_MuseLab_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `esp32s31_Zero` | `rp2350b_SpotPear` | `rp2350b_WeAct` |
+| score | `esp32c5_Seeed_XIAO` | `esp32c6_MuseLab_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `esp32s31_WaveShare_Zero` | `rp2350b_SpotPear` | `rp2350b_WeAct` |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | cpu | 35 (18) | 22 (18) | 22 (18) | 100 (18) | 112 (18) | 89 (18) | 57 (18) | 57 (18) |
 | memory | 67 (5) | 52 (6) | 52 (6) | 100 (6) | 111 (6) | 118 (6) | 61 (6) | 61 (6) |
@@ -183,7 +186,7 @@ Each board's newest run of suite 3, scored against **esp32p4v1.3_WaveShare** (= 
 | **portable** (cpu, memory, codec) | **55** (3) | **38** (3) | **38** (3) | **100** (3) | **115** (3) | **99** (3) | **58** (3) | **56** (3) |
 | overall (every group it has) | 43 (7) | 37 (6) | 40 (6) | 100 (7) | 114 (7) | 94 (7) | 61 (6) | 60 (6) |
 
-Ranking of the boards by the portable score, the same code on every board, so it ranks the hardware. Flight (std boards only), storage and timing depend on the runner and its OS (a FreeRTOS task switch against a bare-metal loop), so they are compared in their rows, not ranked: 1. `esp32p4v3.2_WaveShare` 115, 2. `esp32p4v1.3_WaveShare` 100, 3. `esp32s31_Zero` 99, 4. `rp2350b_SpotPear` 58, 5. `rp2350b_WeAct` 56, 6. `esp32c5_Seeed_XIAO` 55, 7. `esp32c6_MuseLab_16MB` 38, 8. `esp32c6_WaveShare_4MB` 38
+Ranking of the boards by the portable score, the same code on every board, so it ranks the hardware. Flight (std boards only), storage and timing depend on the runner and its OS (a FreeRTOS task switch against a bare-metal loop), so they are compared in their rows, not ranked: 1. `esp32p4v3.2_WaveShare` 115, 2. `esp32p4v1.3_WaveShare` 100, 3. `esp32s31_WaveShare_Zero` 99, 4. `rp2350b_SpotPear` 58, 5. `rp2350b_WeAct` 56, 6. `esp32c5_Seeed_XIAO` 55, 7. `esp32c6_MuseLab_16MB` 38, 8. `esp32c6_WaveShare_4MB` 38
 
 **Which board can fly the coludo control loop.** coludo needs 200 Hz at least (5 ms): twice the flight's 100 Hz tick. The bench paces the flight tick (the TMS-8 config, the real code, the sensors aside) by a hardware timer at 100 and 400 Hz; a step costs the same at each, so the 200 Hz verdict follows from those runs. It passes when no period was missed, the p99 from the timer interrupt to the end of the step is within 50% of 5 ms (the rest is for what the bench does not run: the sensors, the recorder, the link) and no step took longer than 5 ms. The max rate is the rate whose 50% that p99 would just fill; the margin, it over 200 Hz: the spare a board has.
 
@@ -194,11 +197,11 @@ Ranking of the boards by the portable score, the same code on every board, so it
 | `esp32c6_WaveShare_4MB` | 160 MHz | 4.33 us | 698 us | 893 us (9%), 0 | 893 us (36%), 0 | 1538 us | 560 Hz | **pass**: 2.8x margin, the p99 18% of 5 ms |
 | `esp32p4v1.3_WaveShare` | 360 MHz | 4.90 us | 63 us | 76 us (1%), 0 | 76 us (3%), 0 | 211 us | 6,543 Hz | **pass**: 32.7x margin, the p99 2% of 5 ms |
 | `esp32p4v3.2_WaveShare` | 400 MHz | 3.42 us | 55 us | 73 us (1%), 0 | 67 us (3%), 0 | 191 us | 6,865 Hz | **pass**: 34.3x margin, the p99 1% of 5 ms |
-| `esp32s31_Zero` | 320 MHz | 4.36 us | 121 us | 128 us (1%), 0 | 128 us (5%), 0 | 205 us | 3,900 Hz | **pass**: 19.5x margin, the p99 3% of 5 ms |
+| `esp32s31_WaveShare_Zero` | 320 MHz | 4.36 us | 121 us | 128 us (1%), 0 | 128 us (5%), 0 | 205 us | 3,900 Hz | **pass**: 19.5x margin, the p99 3% of 5 ms |
 | `rp2350b_SpotPear` | 150 MHz | 0.31 us | -- | -- | -- | -- | -- | not measured: no flight group |
 | `rp2350b_WeAct` | 150 MHz | 0.31 us | -- | -- | -- | -- | -- | not measured: no flight group |
 
-| metric | unit | `esp32c5_Seeed_XIAO` | `esp32c6_MuseLab_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `esp32s31_Zero` | `rp2350b_SpotPear` | `rp2350b_WeAct` |
+| metric | unit | `esp32c5_Seeed_XIAO` | `esp32c6_MuseLab_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `esp32s31_WaveShare_Zero` | `rp2350b_SpotPear` | `rp2350b_WeAct` |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | meta `cpu_clock_measured` | MHz | 239.998 | 160.001 | 160.000 | 359.999 | 400.003 | 320.000 | 150.000 | 149.999 |
 | meta `cores` |  | 1 | 1 | 1 | 2 | 2 | 2 | 2 | 2 |
@@ -236,7 +239,7 @@ Ranking of the boards by the portable score, the same code on every board, so it
 
 RISC-V instruction sets against `esp32p4v1.3_WaveShare`: the probe runs one instruction of each extension, and one that traps is not there. **+** runs what the baseline traps, **-** traps what it runs.
 
-| extension | `esp32p4v1.3_WaveShare` | `esp32c5_Seeed_XIAO` | `esp32c6_MuseLab_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v3.2_WaveShare` | `esp32s31_Zero` |
+| extension | `esp32p4v1.3_WaveShare` | `esp32c5_Seeed_XIAO` | `esp32c6_MuseLab_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v3.2_WaveShare` | `esp32s31_WaveShare_Zero` |
 |---|---|---|---|---|---|---|
 | M (`rv_m_mul`) | yes | yes | yes | yes | yes | yes |
 | A (`rv_a_amoadd_w`) | yes | yes | yes | yes | yes | yes |
@@ -254,7 +257,7 @@ RISC-V instruction sets against `esp32p4v1.3_WaveShare`: the probe runs one inst
 | `misa` letters | acfimux | acimnu | acimnux | acimnux | abcfimnux | abcfimnsux |
 | `marchid`, `mimpid` | 0x80000003, 0x00000001 | 0x80000003, 0x00000001 | 0x80000002, 0x00000002 | 0x80000002, 0x00000002 | 0x80000003, 0x00000001 | 0x80000003, 0x00000001 |
 
-| probe | `esp32c5_Seeed_XIAO` | `esp32c6_MuseLab_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `esp32s31_Zero` | `rp2350b_SpotPear` | `rp2350b_WeAct` |
+| probe | `esp32c5_Seeed_XIAO` | `esp32c6_MuseLab_16MB` | `esp32c6_WaveShare_4MB` | `esp32p4v1.3_WaveShare` | `esp32p4v3.2_WaveShare` | `esp32s31_WaveShare_Zero` | `rp2350b_SpotPear` | `rp2350b_WeAct` |
 |---|---|---|---|---|---|---|---|---|
 | `misa` | 0x40103105 | 0x40903105 | 0x40903105 | 0x40901125 | 0x40903127 | 0x40943127 | -- | -- |
 | `mvendorid` | 0x00000612 | 0x00000612 | 0x00000612 | 0x00000612 | 0x00000612 | 0x00000612 | -- | -- |
