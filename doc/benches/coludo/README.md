@@ -155,8 +155,9 @@ rule to each board's newest run; this one is suite 3, 2026-11-08, the S31's rows
   option, which with 32 MB of PSRAM and 32 MB of flash would match the fleet's P4. coludo needs 30+ pins, the camera and
   an SD slot: the S31-Zero is the compact board, and the S31 boards on the market so far are large ones with Ethernet.
   Its Rust support has gaps, no ESP-IDF crate knowing the chip yet (its README lists them).
-- **The S3 (2026-11-16)** was measured on an unbranded YD-ESP32-S3-WROOM-1-N16R8 marked HW678, bought for $5.30, two
-  fifths of the P4-WIFI6's $13.31 (the operator; [esp32s3_HW678](esp32s3_HW678/README.md)).
+- **The S3 (2026-11-16)** was measured on an unbranded YD-ESP32-S3-WROOM-1-N16R8 marked HW678, at about a third of
+  the P4-WIFI6's price. This unit is the dearer version with an IPEX antenna connector: $5.30, $5.48 in the 11.11 sale
+  (the operator; [esp32s3_HW678](esp32s3_HW678/README.md)).
   - **Portable score 49**: seventh, between the C5 (55) and the C6s (38). Its Xtensa LX7 runs 0.66x the P4 per clock in
     the cpu group, and its 16 FP registers bind the 16-lane float throughput.
   - **Where the code runs decides its spare.** From the PSRAM on the largest caches (`s3-xip`) it holds **18.6x spare**,
@@ -173,7 +174,7 @@ rule to each board's newest run; this one is suite 3, 2026-11-08, the S31's rows
 | ESP32-C5-WIFI6-KIT, N32R8 (the top C5 kit) | $10.99; $12.99 with an external antenna | 8 / 32 MB | no | no | 4.1x |
 | ESP32-P4-WIFI6, the fleet's: a C6 radio | $13.31 | 32 / 32 MB | yes | MIPI-CSI, MIPI-DSI | 33-34x |
 | a P4 board with a C5 radio | $15.99 | 32 / 32 MB | yes | MIPI-CSI, MIPI-DSI | 33-34x |
-| YD-ESP32-S3-WROOM-1-N16R8 (unbranded, marked HW678; the operator, 2026-11-16) | $5.30; $5.48 in the 11.11 sale | 8 / 16 MB | no | no connector (DVP over header pins) | 18.6x from the PSRAM, 1.9x on ESP-IDF's defaults |
+| YD-ESP32-S3-WROOM-1-N16R8 (unbranded, marked HW678; the operator, 2026-11-16) | about a third of the P4-WIFI6's; $5.30 with an IPEX antenna connector ($5.48 in the 11.11 sale) | 8 / 16 MB | no | no connector (DVP over header pins) | 18.6x from the PSRAM, 1.9x on ESP-IDF's defaults |
 
 - **The fleet's P4 costs $2.32 more** than the top C5 kit, $0.32 more than its external-antenna version, and for
   that it brings 8x the spare, the FPU, a second core, four times the PSRAM at five times its read rate (126-134
