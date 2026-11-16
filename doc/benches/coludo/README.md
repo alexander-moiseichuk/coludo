@@ -36,6 +36,7 @@ Latencies come as p50 / p99 / p99.9 / max / mean (µs); costs are the best of fi
 | platform | build | flash and collect |
 |---|---|---|
 | ESP32-P4, ESP32-C5, ESP32-C6, ESP32-S3, ESP32-S31 (ESP-IDF) | `src/avionics/bench/build.sh <variant>` (small incremental builds, on panda), `bench/possu.sh <variant>` (a variant's first build and the massive ones, on possu, into `target/possu-bench-<variant>`); the S31's build on possu only, which holds its ESP-IDF master tree (`bench_s31`, below), and the S3's, which holds Espressif's Xtensa toolchain (`esp`) | `PORT=<by-id> bench/flash.sh <variant> <elf>` (a board on another partition table is refused with that table shown: `OVERWRITE=yes` once you have looked), then `tools/coludo_bench.py collect <port> doc/benches/coludo/<chip>_<vendor> --board <name>` |
+| the kernels in C with GCC, and CoreMark (ESP-IDF) | `src/avionics/bench_gcc/possu.sh <esp32s3|esp32p4|esp32c5>` (on possu: ESP-IDF v5.5.5 and each chip's GCC) | `PORT=<by-id> bench/flash.sh <the Rust variant it mirrors: s3, p4-v1, c5> <elf>`, then `collect` into `doc/benches/coludo/gcc/<chip>_<vendor>`: [gcc](gcc/README.md) |
 | RP2350 (no_std) | `cd src/avionics/bench_rp2350 && CARGO_TARGET_DIR=../target/bench-rp2350 cargo build --release`; the tuned build, `rp2350b-dcp`: `CARGO_TARGET_DIR=../target/bench-rp2350-dcp cargo build --release --features dcp-fast-f64` | `bench_rp2350/flash.sh [<elf>]` (the first build's ELF unless given; UF2 onto the BOOTSEL drive; hold BOOT at the first plug-in), then `collect` as above. The flash cases erase their scratch (2 MB in) only when it reads blank or holds the bench's own pattern: `COLUDO_BENCH_FLASH_OVERWRITE=1` builds one that erases whatever is there |
 
 The variants live in `src/avionics/bench/variants/`: `p4-v1` (WaveShare v1.3, the flight configuration, the flight
@@ -167,9 +168,14 @@ each ratio is per clock as it stands:
     PSRAM on its largest caches, the C5's from its flash. The kernels above sit in the caches on both.
 
   The S3 holds 18.6x spare over the 200 Hz floor, the C5 4.1x. Its octal PSRAM reads 3.4x the C5's quad.
-- **How much of the integer gap is the silicon is open.** The rest would be the compilers: Rust's Xtensa backend,
-  Espressif's LLVM fork in rustc 1.95, against upstream LLVM's RISC-V backend in rustc 1.101. The same kernels built in
-  C with GCC on both boards would tell; not run yet.
+- **Most of the integer gap is the silicon; Rust's Xtensa backend adds to it.** The same kernels were built in C with
+  GCC on the S3 and on the P4 v1.3, whose core the C5 runs ([gcc](gcc/README.md), 2026-11-16).
+  - CoreMark puts the S3 at 2.53/MHz against the P4's 3.02: 0.84x.
+  - GCC's kernels put the S3 at 0.75x the P4 per clock in integer work, 0.68x in f32 and 0.81x in SRAM. With Rust it is
+    0.60x, 0.50x and 0.65x.
+  - On the RISC-V core, GCC and Rust's LLVM run the same kernels alike. On the LX7 they differ by kernel: GCC is 1.6x
+    faster on the CRC-32 and 2.1x on the f32 lanes, but 0.6x on the 16-lane integer kernels.
+  - The C5's own GCC run is pending; its Rust integer kernels match the P4's per clock to 0.1%.
 - **So the choice follows the firmware.** Integer-heavy and RTOS-heavy code (protocols, parsing, many tasks) gets more
   per clock from Espressif's RISC-V core, even without an FPU. Float-heavy code like coludo's control loop gets more
   from the S3's LX7 with its FPU, and most from a RISC-V core with an FPU: the P4's, at 33x spare.

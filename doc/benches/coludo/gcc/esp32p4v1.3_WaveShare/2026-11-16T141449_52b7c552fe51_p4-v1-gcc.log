@@ -1,0 +1,64 @@
+coludo_bench;coremark;iterations_per_s;1086.661;it/s
+coludo_bench;coremark;coremark_per_mhz;3.019;CoreMark/MHz
+coludo_bench;coremark;iterations;20000.000;iterations
+coludo_bench;coremark;total_time;18.405;s
+coludo_bench;coremark;validated;pass;
+coludo_bench;coremark;result;CoreMark 1.0 : 1086.661233 / GCC14.2.0 -ffunction-sections -fdata-sections -gdwarf-4 -ggdb -O2 -fstrict-volatile-bitfields -fno-jump-tables -fno-tree-switch-conversion -std=gnu17 -O3 -fjump-tables -ftree-switch-conversion / IRAM;
+coludo_bench;note;coremark: 2K performance run parameters for coremark.
+coludo_bench;note;coremark: CoreMark Size    : 666
+coludo_bench;note;coremark: Total ticks      : 18405
+coludo_bench;note;coremark: Total time (secs): 18.405000
+coludo_bench;note;coremark: Iterations/Sec   : 1086.661233
+coludo_bench;note;coremark: Iterations       : 20000
+coludo_bench;note;coremark: Compiler version : GCC14.2.0
+coludo_bench;note;coremark: Compiler flags   : -ffunction-sections -fdata-sections -gdwarf-4 -ggdb -O2 -fstrict-volatile-bitfields -fno-jump-tables -fno-tree-switch-conversion -std=gnu17 -O3 -fjump-tables -ftree-switch-conversion
+coludo_bench;note;coremark: Memory location  : IRAM
+coludo_bench;note;coremark: seedcrc          : 0xe9f5
+coludo_bench;note;coremark: [0]crclist       : 0xe714
+coludo_bench;note;coremark: [0]crcmatrix     : 0x1fd7
+coludo_bench;note;coremark: [0]crcstate      : 0x8e3a
+coludo_bench;note;coremark: [0]crcfinal      : 0x382f
+coludo_bench;note;coremark: Correct operation validated. See README.md for run and reporting rules.
+coludo_bench;note;coremark: CoreMark 1.0 : 1086.661233 / GCC14.2.0 -ffunction-sections -fdata-sections -gdwarf-4 -ggdb -O2 -fstrict-volatile-bitfields -fno-jump-tables -fno-tree-switch-conversion -std=gnu17 -O3 -fjump-tables -ftree-switch-conversion / IRAM
+coludo_bench;note;done: the dump repeats every 30 s
+coludo_bench;begin;39
+coludo_bench;meta;suite;gcc-1;
+coludo_bench;meta;platform;p4-v1-gcc;
+coludo_bench;meta;mcu;esp32p4;
+coludo_bench;meta;commit;52b7c552fe51;
+coludo_bench;meta;compiler;gcc 14.2.0;
+coludo_bench;meta;kernel_flags;-O3 -ffp-contract=off;
+coludo_bench;meta;idf;v5.5.5;
+coludo_bench;meta;chip_model;18;
+coludo_bench;meta;chip_revision;v1.3;
+coludo_bench;meta;cores;2;
+coludo_bench;meta;cpu_mhz_configured;360;
+coludo_bench;meta;mac;e8:f6:0a:e0:ec:a4;
+coludo_bench;meta;cpu_clock_measured;360.000;MHz
+coludo_bench;cpu;i32_add_xor_shift;339.499;MOPS
+coludo_bench;cpu;i32_mul_add;339.628;MOPS
+coludo_bench;cpu;i32_div;53.023;ns
+coludo_bench;cpu;i64_mul;58.577;ns
+coludo_bench;cpu;i64_div;371.433;ns
+coludo_bench;cpu;f32_add;19.540;ns
+coludo_bench;cpu;f32_mul;27.918;ns
+coludo_bench;cpu;f32_div;80.927;ns
+coludo_bench;cpu;f32_mul_add;331.071;MFLOPS
+coludo_bench;cpu;f32_sqrt_native;117.234;ns
+coludo_bench;cpu;f32_sin_native;195.568;ns
+coludo_bench;cpu;f32_atan2_native;478.026;ns
+coludo_bench;cpu;f32_fma_native;140.073;MFLOPS
+coludo_bench;cpu;f64_add;225.261;ns
+coludo_bench;cpu;f64_mul;237.106;ns
+coludo_bench;cpu;f64_div;803.960;ns
+coludo_bench;cpu;f64_sin_native;3915.736;ns
+coludo_bench;cpu;crc32_16k;32.550;MB/s
+coludo_bench;memory;internal_read_64k;1139.279;MB/s
+coludo_bench;memory;internal_write_64k;1139.354;MB/s
+coludo_bench;coremark;iterations_per_s;1086.661;it/s
+coludo_bench;coremark;coremark_per_mhz;3.019;CoreMark/MHz
+coludo_bench;coremark;iterations;20000.000;iterations
+coludo_bench;coremark;total_time;18.405;s
+coludo_bench;coremark;validated;pass;
+coludo_bench;coremark;result;CoreMark 1.0 : 1086.661233 / GCC14.2.0 -ffunction-sections -fdata-sections -gdwarf-4 -ggdb -O2 -fstrict-volatile-bitfields -fno-jump-tables -fno-tree-switch-conversion -std=gnu17 -O3 -fjump-tables -ftree-switch-conversion / IRAM;
+coludo_bench;end;39;49778ef1

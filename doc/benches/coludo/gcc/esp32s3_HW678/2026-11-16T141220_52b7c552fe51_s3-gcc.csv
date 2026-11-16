@@ -1,0 +1,41 @@
+group;name;value;unit
+meta;board;s3_a4cb8fee6fc0;
+meta;suite;gcc-1;
+meta;platform;s3-gcc;
+meta;mcu;esp32s3;
+meta;commit;52b7c552fe51;
+meta;compiler;gcc 14.2.0;
+meta;kernel_flags;-O3 -ffp-contract=off;
+meta;idf;v5.5.5;
+meta;chip_model;9;
+meta;chip_revision;v0.2;
+meta;cores;2;
+meta;cpu_mhz_configured;240;
+meta;mac;a4:cb:8f:ee:6f:c0;
+meta;cpu_clock_measured;239.998;MHz
+cpu;i32_add_xor_shift;92.512;MOPS
+cpu;i32_mul_add;86.648;MOPS
+cpu;i32_div;67.033;ns
+cpu;i64_mul;100.553;ns
+cpu;i64_div;682.135;ns
+cpu;f32_add;46.107;ns
+cpu;f32_mul;41.850;ns
+cpu;f32_div;255.610;ns
+cpu;f32_mul_add;156.935;MFLOPS
+cpu;f32_sqrt_native;318.222;ns
+cpu;f32_sin_native;431.427;ns
+cpu;f32_atan2_native;1022.870;ns
+cpu;f32_fma_native;93.381;MFLOPS
+cpu;f64_add;255.632;ns
+cpu;f64_mul;464.690;ns
+cpu;f64_div;2382.518;ns
+cpu;f64_sin_native;5306.178;ns
+cpu;crc32_16k;29.838;MB/s
+memory;internal_read_64k;449.023;MB/s
+memory;internal_write_64k;847.849;MB/s
+coremark;iterations_per_s;607.936;it/s
+coremark;coremark_per_mhz;2.533;CoreMark/MHz
+coremark;iterations;11000.000;iterations
+coremark;total_time;18.094;s
+coremark;validated;pass;
+coremark;result;CoreMark 1.0 : 607.936332 / GCC14.2.0 -ffunction-sections -fdata-sections -gdwarf-4 -ggdb -O2 -fstrict-volatile-bitfields -fno-jump-tables -fno-tree-switch-conversion -std=gnu17 -O3 -fjump-tables -ftree-switch-conversion / IRAM;

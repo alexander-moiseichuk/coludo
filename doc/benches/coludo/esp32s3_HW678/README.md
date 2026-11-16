@@ -75,6 +75,9 @@ ESP32 row. Three variants ran on suite 3 at commit 8bee7a3, this unit throughout
     part: 19.4 ms), as if the part returns at once on a blank sector. That case alone counts 83-91x in two metrics; the rest
     run 0.8-1.5x.
 - The die read 32-34 °C at the start and the end of the performance stage.
+- **With GCC** ([gcc](../gcc/README.md), 2026-11-16): **CoreMark 607.9, 2.53/MHz** on one core, matching Espressif's
+  published figure. The same kernels in C run 1.04x Rust's in integer work, 1.35x in f32 and 1.25x in SRAM, kernel by
+  kernel from 0.57x (the 16-lane integer kernels) to 2.07x (the f32 lanes).
 - **Running it.**
   - The factory image ran ESP-IDF's TinyUSB console (`example: log -> USB`) on the native USB, which takes the port
     from the USB-Serial/JTAG. esptool cannot reset that into download mode, so the first flash needed BOOT held over a
