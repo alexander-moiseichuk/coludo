@@ -168,17 +168,20 @@ each ratio is per clock as it stands:
     PSRAM on its largest caches, the C5's from its flash. The kernels above sit in the caches on both.
 
   The S3 holds 18.6x spare over the 200 Hz floor, the C5 4.1x. Its octal PSRAM reads 3.4x the C5's quad.
-- **Most of the integer gap is the silicon; Rust's Xtensa backend adds to it.** The same kernels were built in C with
-  GCC on the S3 and on the P4 v1.3, whose core the C5 runs ([gcc](gcc/README.md), 2026-11-16).
+- **The integer gap is the silicon; in float and memory work Rust's Xtensa backend widens the S3's.** The same kernels
+  were built in C with GCC on the S3 and on the P4 v1.3, whose core the C5 runs ([gcc](gcc/README.md), 2026-11-16).
   - CoreMark puts the S3 at 2.53/MHz against the P4's 3.02: 0.84x.
-  - GCC's kernels put the S3 at 0.75x the P4 per clock in integer work, 0.68x in f32 and 0.81x in SRAM. With Rust it is
-    0.60x, 0.50x and 0.65x.
-  - On the RISC-V core, GCC and Rust's LLVM run the same kernels alike. On the LX7 they differ by kernel: GCC is 1.6x
-    faster on the CRC-32 and 2.1x on the f32 lanes, but 0.6x on the 16-lane integer kernels.
+  - On the S3, GCC runs the integer kernels 1.04x Rust's, the f32 ones 1.35x and the SRAM 1.25x. By kernel they differ
+    more: GCC is 1.6x faster on the CRC-32 and 2.1x on the f32 lanes, but 0.6x on the 16-lane integer kernels. On the
+    RISC-V core the two compilers run the same kernels alike, but for a few library calls.
+  - So per clock against the P4, the S3 does the f32 work at 0.68x with GCC and 0.50x with Rust, and the SRAM moves at
+    0.81x and 0.65x. The integer work is 0.75x and 0.60x, a move mostly on the P4's side, where the 64-bit divide (a
+    library call) takes 371 ns in GCC's build and 134 in Rust's; without it, 0.74x and 0.70x.
   - The C5's own GCC run is pending; its Rust integer kernels match the P4's per clock to 0.1%.
 - **So the choice follows the firmware.** Integer-heavy and RTOS-heavy code (protocols, parsing, many tasks) gets more
   per clock from Espressif's RISC-V core, even without an FPU. Float-heavy code like coludo's control loop gets more
-  from the S3's LX7 with its FPU, and most from a RISC-V core with an FPU: the P4's, at 33x spare.
+  from the S3's LX7 with its FPU (in C with GCC more than in Rust), and most from a RISC-V core with an FPU: the P4's,
+  at 33x spare.
 
 ## Choosing a CPU for coludo
 
@@ -236,6 +239,13 @@ rule to each board's newest run; this one is suite 3, 2026-11-08, the S31's rows
   - **Where the code runs decides its spare.** From the PSRAM on the largest caches (`s3-xip`) it holds **18.6x spare**,
     the S31's class. From the DIO flash it holds 9.4x on the largest caches, and 1.9x on ESP-IDF's defaults, where the
     tick runs about 25x the P4's while its parts run 2.2-2.5x.
+  - **Rust's compiler takes a share on this core.** These are Rust's figures, built with Espressif's LLVM fork
+    (`esp`). In C with ESP-IDF's GCC, the same kernels run 1.35x faster on this S3 in f32 work (1.17x on the latency
+    chains, 2.07x on the 16 lanes) and 1.25x in the SRAM moves, alike in integer work (1.04x); on the P4's RISC-V core
+    the two compilers run them alike, but for a few library calls ([gcc](gcc/README.md)). So by the kernels, a
+    float-heavy Rust stack like coludo's gives about a quarter of the S3's f32 speed and a fifth of its SRAM rate to
+    the compiler. Under Rust, coludo's float steps run 0.41-0.67x the P4 per clock (the mixer, the PID step, the
+    attitude step), against 0.68x for GCC's f32 kernels; the tick itself has been built only in Rust.
   - The larger caches take 48 KB of SRAM: the heap's low-water mark with the TMS-8 config is 51 KB, before Wi-Fi.
   - It has 44 header pins, more than coludo's 30, but no camera connector or SD slot (the S3's DVP camera interface
     would take header pins). std on ESP-IDF works as on the other ESP32s, with Espressif's Xtensa toolchain (`esp`).

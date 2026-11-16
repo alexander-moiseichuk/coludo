@@ -13,7 +13,8 @@ version:
 - 16 MB quad flash (JEDEC 0x684018) in DIO at 80 MHz under an 8 MB table.
 
 Built with Espressif's Xtensa toolchain (`esp`, rustc 1.95.0.0) on ESP-IDF v5.5.5, from the same sources as every
-ESP32 row. Three variants ran on suite 3 at commit 8bee7a3, this unit throughout, against the P4 v1.3's suite-3 run
+ESP32 row, so these are Rust's figures: on this core, C with GCC runs the f32 kernels 1.35x faster and the SRAM 1.25x
+(**With GCC**, below). Three variants ran on suite 3 at commit 8bee7a3, this unit throughout, against the P4 v1.3's suite-3 run
 (`esp32p4v1.3_WaveShare`, 360 MHz):
 - `s3` (13:42): ESP-IDF's caches, 16 KB instruction and 32 KB data, with the code fetched from the flash;
 - `s3-cache` (13:43): the largest caches, 32 KB instruction and 64 KB data, 8 ways each;
@@ -78,6 +79,12 @@ ESP32 row. Three variants ran on suite 3 at commit 8bee7a3, this unit throughout
 - **With GCC** ([gcc](../gcc/README.md), 2026-11-16): **CoreMark 607.9, 2.53/MHz** on one core, matching Espressif's
   published figure. The same kernels in C run 1.04x Rust's in integer work, 1.35x in f32 and 1.25x in SRAM, kernel by
   kernel from 0.57x (the 16-lane integer kernels) to 2.07x (the f32 lanes).
+  - So Rust's Xtensa backend costs this core 26% of its f32 speed (15% on the latency chains, half on the 16 lanes),
+    20% of its SRAM rate and 4% of its integer speed. On the P4's RISC-V core the two compilers run alike, but for a
+    few library calls.
+  - For a coludo-kind stack on the S3, float-heavy, that is a share to plan for. Under Rust, coludo's float steps run
+    0.41-0.67x the P4 per clock (the mixer 0.41x, the PID step 0.62x, the attitude step 0.67x), against 0.68x for
+    GCC's f32 kernels; the tick itself has been built only in Rust.
 - **Running it.**
   - The factory image ran ESP-IDF's TinyUSB console (`example: log -> USB`) on the native USB, which takes the port
     from the USB-Serial/JTAG. esptool cannot reset that into download mode, so the first flash needed BOOT held over a
