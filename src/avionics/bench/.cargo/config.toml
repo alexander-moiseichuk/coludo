@@ -11,6 +11,11 @@ rustflags = ["--cfg", "espidf_time64"]
 linker = "ldproxy"
 rustflags = ["--cfg", "espidf_time64"]
 
+# the S3 (variants/s3.env): Espressif's `esp` toolchain, which build.sh selects from the variant
+[target.xtensa-esp32s3-espidf]
+linker = "ldproxy"
+rustflags = ["--cfg", "espidf_time64"]
+
 [unstable]
 build-std = ["std", "panic_abort"]
 

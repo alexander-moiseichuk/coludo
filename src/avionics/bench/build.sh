@@ -16,6 +16,8 @@
 # A variant on a chip the crates.io releases do not know yet (the S31) names an ESP-IDF tree of its own under
 # ~/.espressif/esp-idf (`idf`, with its Python env `idf_python_env`), which is activated for the build, and a workspace
 # of its own beside this one (`workspace`), which builds instead of this folder.
+# A variant on a chip Rust's own LLVM cannot target (the S3's Xtensa) names the Rust toolchain that can (`toolchain`:
+# espup's `esp`), which builds it, with that toolchain's libclang for esp-idf-sys's bindings.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 variant=${1:?usage: build.sh <variant> (one of: $(cd "$here/variants" && ls *.env | sed 's/\.env$//' | tr '\n' ' '))}
@@ -34,6 +36,15 @@ if [ -n "${idf:-}" ]; then
     set -u
 fi
 export PATH=$HOME/.cargo/bin:$PATH
+# the variant's own Rust toolchain (it wins over rust-toolchain.toml and possu.sh's pin), and an Xtensa-capable
+# libclang from espup's install of it: the host's libclang knows no Xtensa target
+if [ -n "${toolchain:-}" ]; then
+    rustup run "$toolchain" rustc -V > /dev/null 2>&1 ||
+        { echo "no Rust toolchain $toolchain on $(hostname): the $variant variant builds on possu (bench/possu.sh $variant)" >&2; exit 1; }
+    export RUSTUP_TOOLCHAIN=$toolchain
+    libclang=$(ls -d "$HOME/.rustup/toolchains/$toolchain"/xtensa-esp32-elf-clang/*/esp-clang/lib 2> /dev/null | sort | tail -1)
+    [ -n "$libclang" ] && export LIBCLANG_PATH=$libclang
+fi
 export MCU=$mcu COLUDO_BENCH_VARIANT=$variant
 export ESP_IDF_SDKCONFIG_DEFAULTS="$here/sdkconfig.defaults;$here/variants/${defaults:-$variant}.defaults"
 features=${COLUDO_BENCH_TARGET_FEATURES:-$target_features}

@@ -5,7 +5,8 @@
 # builds; incremental ones stay on panda): possu.sh <variant> [cargo build arguments]. ~/src is possu's own disk, so
 # the build goes straight into the workspace, target/possu-bench-<variant>: a directory, not a link, which panda reads
 # over NFS, so flash.sh there takes the ELF where it is. It builds with nightly-2026-10-05, panda's compiler (possu's
-# plain `nightly` is a later one). Prints the ELF's path last.
+# plain `nightly` is a later one), unless the variant names a toolchain of its own (the S3: `esp`, on possu alone).
+# Prints the ELF's path last.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 variant=${1:?usage: possu.sh <variant> [cargo build arguments]}

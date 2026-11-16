@@ -11,6 +11,10 @@
 //! Then the whole result set is dumped, and dumped again every 30 s, for tools/coludo_bench.py to collect whenever it
 //! attaches. Build and flash with bench/build.sh and bench/flash.sh <variant>; variants/<variant>.env per board kind.
 
+// inline assembly on Xtensa (the S3's cycle counter and its probes) is an unstable architecture in Rust, open on
+// Espressif's toolchain (`esp`, a nightly)
+#![cfg_attr(target_arch = "xtensa", feature(asm_experimental_arch))]
+
 mod clock;
 mod platform;
 mod probe;

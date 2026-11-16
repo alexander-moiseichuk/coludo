@@ -2,8 +2,9 @@
 //!
 //! The suite's clock on an ESP32: the core's cycle counter, calibrated against esp_timer over 100 ms -- `rdcycle` on
 //! the P4, the C5 and the S31 (the user cycle CSR), the performance counter on the C6 (CSR 0x7e2, counting cycles once 0x7e0
-//! and 0x7e1 say so), each as IDF's own cycle count reads it. A counter that does not tick falls back to esp_timer's
-//! microseconds, and the probe says so (`cycle_counter` fail).
+//! and 0x7e1 say so), CCOUNT on the S3's Xtensa cores (a special register, one per core), each as IDF's own cycle
+//! count reads it. A counter that does not tick falls back to esp_timer's microseconds, and the probe says so
+//! (`cycle_counter` fail).
 
 use coludo_bench::Clock;
 use esp_idf_svc::sys;
@@ -87,10 +88,25 @@ fn enable() {
     unsafe { core::arch::asm!("csrw 0x7e0, {0}", "csrw 0x7e1, {0}", in(reg) 1u32) };
 }
 
+/// The S3's cycle counter: CCOUNT, each core's own, at the core's clock (no power management here to change it).
+#[cfg(bench_mcu = "esp32s3")]
+#[inline(always)]
+pub(crate) fn read() -> u32 {
+    let count: u32;
+    // SAFETY: reads the core's cycle count special register; no side effects.
+    unsafe { core::arch::asm!("rsr.ccount {0}", out(reg) count) };
+    count
+}
+
+/// The S3's cores count from reset.
+#[cfg(bench_mcu = "esp32s3")]
+fn enable() {}
+
 #[cfg(not(any(
     bench_mcu = "esp32p4",
     bench_mcu = "esp32c5",
     bench_mcu = "esp32c6",
+    bench_mcu = "esp32s3",
     bench_mcu = "esp32s31"
 )))]
 compile_error!("coludo_bench_esp: build through bench/build.sh <variant> (MCU names the chip)");
