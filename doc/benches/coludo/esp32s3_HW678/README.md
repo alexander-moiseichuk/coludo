@@ -1,10 +1,10 @@
 # coludo_bench: esp32s3_HW678
 
-A board marked **HW678** with no maker's name, sold as **YD-ESP32-S3-WROOM-1-N16R8**: the layout of VCC-GND Studio's
-YD-ESP32-S3 (源地, "source" and "ground": VCC-GND), which that studio says is widely copied, so this is likely a copy.
-It has 44 header pins (2 x 22, the ESP32-S3-DevKitC-1's), two USB-OTG pads on the bottom, and an RGB LED its factory
-image drove (`led_strip`, ESP-IDF v4.4-dev, 2021-08-17). The unit, USB console A4:CB:8F:EE:6F:C0, is an ESP32-S3R8
-(QFN56, silicon v0.2) on an ESP32-S3-WROOM-1-N16R8 module:
+A board marked **HW678** with no maker's name, sold as **YD-ESP32-S3-WROOM-1-N16R8** for $5.30 ($5.48 in the 11.11 sale;
+the operator, 2026-11-16): the layout of VCC-GND Studio's YD-ESP32-S3 (源地, "source" and "ground": VCC-GND), which that
+studio says is widely copied, so this is likely a copy. It has 44 header pins (2 x 22, the ESP32-S3-DevKitC-1's), two
+USB-OTG pads on the bottom, and an RGB LED its factory image drove (`led_strip`, ESP-IDF v4.4-dev, 2021-08-17). The
+unit, USB console A4:CB:8F:EE:6F:C0, is an ESP32-S3R8 (QFN56, silicon v0.2) on an ESP32-S3-WROOM-1-N16R8 module:
 - two Xtensa LX7 cores at 240 MHz (measured 240.0): single-precision FPU, MAC16, Espressif's PIE (128-bit SIMD);
 - 512 KB SRAM: 422 KB of internal heap with ESP-IDF's caches, 374 KB with the largest;
 - 8 MB octal PSRAM in the package (AP Memory, 3.3 V) at 80 MHz; it takes GPIO35-37 off the header;
