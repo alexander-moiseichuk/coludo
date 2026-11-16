@@ -108,6 +108,72 @@ shown, not scored); "per clock" divides the C5's 1.5x clock out.
 - The storage row is the XIAO's flash part (JEDEC 0x852017: 64 KB erases and programs at about half the C6's speed,
   4 KB erases at 0.29x), not the C5.
 
+## The ESP32-S3 against the ESP32-C5: Xtensa LX7 against RISC-V
+
+Two cores at the same 240 MHz, running the same code on the same ESP-IDF (v5.5.5), both with DIO flash at 80 MHz, so
+each ratio is per clock as it stands:
+- the S3 (`esp32s3_HW678`, 2026-11-16): Cadence's Xtensa LX7 as Espressif configures it, with a single-precision FPU.
+  Its best build is `s3-xip`, made with Espressif's LLVM fork (the `esp` toolchain, rustc 1.95);
+- the C5 (`esp32c5_Seeed_XIAO`, 2026-11-08): Espressif's own RISC-V core (the P4's core ids, without the F extension).
+  Its run is `c5-zcb`, made with upstream Rust (rustc 1.101, the nightly of 2026-10-04).
+
+"Faster" is the geometric mean of the group's scored metrics, as in the tables above.
+
+| work (metrics) | S3 faster, per clock |
+|---|---:|
+| integer: i32, i64, CRC-32 (6) | 0.61x |
+| f32: hardware on the S3, software on the C5 (7) | 3.17x |
+| f64: software on both (5) | 0.81x |
+| cpu, the whole group (18) | 1.25x |
+| memory, internal SRAM (5) | 0.69x |
+| psram: octal at 80 MHz against quad at 80 MHz (11) | 3.27x |
+| codec: framing, CRC, parsing (9) | 0.85x |
+| flight: coludo's code, float-heavy (32) | 2.41x |
+| timing, the whole group (29) | 1.47x |
+| of it, the RTOS: timer wake, notify, yield, mutex, atomic (5) | 0.44x |
+| storage (13), the boards' flash parts | 2.10x |
+
+| metric | C5 (`c5-zcb`) | S3 (`s3-xip`) |
+|---|---:|---:|
+| i32 add/xor/shift; multiply-add | 227; 227 MOPS | 155; 153 MOPS |
+| i32 divide; i64 multiply | 80; 88 ns | 101; 151 ns |
+| f32 add; divide | 226; 593 ns (software) | 54; 268 ns |
+| f64 divide (software on both) | 1093 ns | 2387 ns |
+| SRAM read, write (64 KB) | 764, 764 MB/s | 381, 636 MB/s |
+| PSRAM beyond the cache: read, write; dependent load | 25, 13.8 MB/s; 1259 ns | 86, 49 MB/s; 716 ns |
+| PID step; attitude filter step | 3.10; 123 us | 0.48; 20.9 us |
+| control tick, GLIDING mean: with a frame, between | 361, 57 us | 80, 21 us |
+| 400 Hz loop with a frame: ISR-to-done p99 | 596 us | 130 us |
+| timer ISR to task; notify round trip; yield | 2.74; 8.7; 3.5 us | 6.70; 20.7; 6.9 us |
+| std Mutex lock and unlock; atomic add | 1.49 us; 46 ns | 4.33 us; 88 ns |
+| internal heap: total, lowest with the TMS-8 config | 358, 39 KB | 373, 51 KB |
+| portable score (the P4 v1.3 = 100) | 55 | 49 |
+| spare over coludo's 200 Hz floor | 4.1x | 18.6x |
+
+- **Integer work favours the RISC-V core.** Per clock the LX7 does:
+  - 0.61x the C5's integer work and 0.85x of its codec;
+  - SRAM reads at half its rate, 1.6 bytes a cycle against 3.2;
+  - the f64 divide, in software on both, at 0.46x.
+
+  Xtensa's windowed ABI shows 16 registers at a time, against RISC-V's 31. The S3's 16-lane f32 case shows the cost:
+  it spills three lanes to the stack and runs every lane through one temporary register.
+- **So does the RTOS, at 0.44x over five metrics.** A timer interrupt wakes its task in 6.7 us against 2.7, a notify
+  round trip takes 20.7 us against 8.7, and a mutex 4.3 us against 1.5. An Xtensa task switch spills the register
+  windows, and the FPU's and PIE's state is saved lazily, per task.
+- **Float work favours the S3 by far.** Its FPU makes:
+  - the f32 kernels 3.2x the C5's;
+  - coludo's flight code 2.4x (the attitude filter step 5.9x, the PID step 6.5x);
+  - the whole control tick 4.5x (80 against 361 us). That ratio includes where the code runs: the S3's from its
+    PSRAM on its largest caches, the C5's from its flash. The kernels above sit in the caches on both.
+
+  The S3 holds 18.6x spare over the 200 Hz floor, the C5 4.1x. Its octal PSRAM reads 3.4x the C5's quad.
+- **How much of the integer gap is the silicon is open.** The rest would be the compilers: Rust's Xtensa backend,
+  Espressif's LLVM fork in rustc 1.95, against upstream LLVM's RISC-V backend in rustc 1.101. The same kernels built in
+  C with GCC on both boards would tell; not run yet.
+- **So the choice follows the firmware.** Integer-heavy and RTOS-heavy code (protocols, parsing, many tasks) gets more
+  per clock from Espressif's RISC-V core, even without an FPU. Float-heavy code like coludo's control loop gets more
+  from the S3's LX7 with its FPU, and most from a RISC-V core with an FPU: the P4's, at 33x spare.
+
 ## Choosing a CPU for coludo
 
 coludo's floor: a board must hold the control loop at **200 Hz (5 ms)** at least, twice the flight's 100 Hz tick (the
@@ -156,7 +222,8 @@ rule to each board's newest run; this one is suite 3, 2026-11-08, the S31's rows
   an SD slot: the S31-Zero is the compact board, and the S31 boards on the market so far are large ones with Ethernet.
   Its Rust support has gaps, no ESP-IDF crate knowing the chip yet (its README lists them).
 - **The S3 (2026-11-16)** was measured on an unbranded YD-ESP32-S3-WROOM-1-N16R8 marked HW678, at about a third of
-  the P4-WIFI6's price. This unit is the dearer version with an IPEX antenna connector: $5.30, $5.48 in the 11.11 sale
+  the P4-WIFI6's price. Against the C5 at the same clock, see
+  [the LX7 against RISC-V](#the-esp32-s3-against-the-esp32-c5-xtensa-lx7-against-risc-v). This unit is the dearer version with an IPEX antenna connector: $5.30, $5.48 in the 11.11 sale
   (the operator; [esp32s3_HW678](esp32s3_HW678/README.md)).
   - **Portable score 49**: seventh, between the C5 (55) and the C6s (38). Its Xtensa LX7 runs 0.66x the P4 per clock in
     the cpu group, and its 16 FP registers bind the 16-lane float throughput.
