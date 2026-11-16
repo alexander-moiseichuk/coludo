@@ -15,15 +15,16 @@ runs the **performance** (stage 2) with the code built as the variant says (`met
 build is conservative (the v1.3 P4's codegen on the P4s, the C6's on the C5 and the C6s), the probe says what more its
 silicon runs, and a tuned variant builds with it. For example, the v3.2 P4 passes Zba/Zbb/Zbs/Zbc and `p4-v3-zb`
 compiles them in. The S3's Xtensa cores leave nothing to add there: the probe runs one instruction of each option its
-core-isa.h lists, and PIE, and the Rust target already builds every one in. So its stage 2 tunes the caches and where
-the code runs instead (`s3-cache`, `s3-xip`).
+core-isa.h lists, and PIE, and the Rust target already builds every one in (though Espressif's LLVM emits no
+zero-overhead `loop`: [gcc](gcc/README.md)). So its stage 2 tunes the caches and where the code runs instead
+(`s3-cache`, `s3-xip`).
 
 | group | what | where |
 |---|---|---|
 | probe | ISA extensions (RISC-V by trap, Xtensa options and PIE by trap, Arm by ID registers), chip and revision, RAM, PSRAM, flash, cycle counter, thermometer | runner |
 | meta | variant, commit, compiler, target features, IDF, clocks (configured, measured) | runner |
 | cpu | i32/i64/f32/f64 latency, integer and f32 throughput (16 chains), libm and native sqrt/sin/atan2, CRC-32 | core |
-| memory | read (a load a word, nothing else) and write (eight words a pass) and copy from 4 KB to 16 MB, and dependent-load latency (an address chase, one load a hop), on each RAM (internal SRAM, PSRAM) | core over runner buffers |
+| memory | read (a volatile load a word, nothing else; Xtensa's compilers put a `memw` before each) and write (eight words a pass) and copy from 4 KB to 16 MB, and dependent-load latency (an address chase, one load a hop), on each RAM (internal SRAM, PSRAM) | core over runner buffers |
 | codec | recorder row + CRC wrapper, flash-ring chunk + block header, CC reply and parse (the no_std crates) | core |
 | flight | config parse and topology, databoard push/read, PID, mixer, attitude step, sim-link frames, the whole control tick in each stage, the ticks with a fresh frame and those between apart (needs std) | core |
 | storage | flash erase (programmed 64 KB and 4 KB blocks, blank 4 KB), 256 B program, sustained rate, the ring's 40-200 B appends, reads | runner |
@@ -114,9 +115,9 @@ shown, not scored); "per clock" divides the C5's 1.5x clock out.
 Two cores at the same 240 MHz, running the same code on the same ESP-IDF (v5.5.5), both with DIO flash at 80 MHz, so
 each ratio is per clock as it stands:
 - the S3 (`esp32s3_HW678`, 2026-11-16): Cadence's Xtensa LX7 as Espressif configures it, with a single-precision FPU.
-  Its best build is `s3-xip`, made with Espressif's LLVM fork (the `esp` toolchain, rustc 1.95);
+  Its best build is `s3-xip`, made with espup's `esp` toolchain (rustc 1.95 on Espressif's LLVM 21 fork);
 - the C5 (`esp32c5_Seeed_XIAO`, 2026-11-08): Espressif's own RISC-V core (the P4's core ids, without the F extension).
-  Its run is `c5-zcb`, made with upstream Rust (rustc 1.101, the nightly of 2026-10-04).
+  Its run is `c5-zcb`, made with upstream Rust (nightly-2026-10-05: rustc 1.101 on LLVM 23).
 
 "Faster" is the geometric mean of the group's scored metrics, as in the tables above.
 
@@ -151,37 +152,39 @@ each ratio is per clock as it stands:
 | portable score (the P4 v1.3 = 100) | 55 | 49 |
 | spare over coludo's 200 Hz floor | 4.1x | 18.6x |
 
-- **Integer work favours the RISC-V core.** Per clock the LX7 does:
+- **Integer work favours the RISC-V core.** Per clock the LX7 does, under Rust:
   - 0.61x the C5's integer work and 0.85x of its codec;
-  - SRAM reads at half its rate, 1.6 bytes a cycle against 3.2;
+  - the SRAM read kernel at half its rate, 1.6 bytes a cycle against 3.2: its loads are volatile, and Xtensa's
+    compilers put a `memw` before each. A 64 KB `memcpy` runs alike (1.02x);
   - the f64 divide, in software on both, at 0.46x.
 
-  Xtensa's windowed ABI shows 16 registers at a time, against RISC-V's 31. The S3's 16-lane f32 case shows the cost:
-  it spills three lanes to the stack and runs every lane through one temporary register.
+  Xtensa's windowed ABI shows 16 of its address registers at a time, against RISC-V's 31, and the 16-lane integer
+  kernels run short of them (under GCC too, below).
 - **So does the RTOS, at 0.44x over five metrics.** A timer interrupt wakes its task in 6.7 us against 2.7, a notify
   round trip takes 20.7 us against 8.7, and a mutex 4.3 us against 1.5. An Xtensa task switch spills the register
   windows, and the FPU's and PIE's state is saved lazily, per task.
-- **Float work favours the S3 by far.** Its FPU makes:
+- **Float work favours the S3 by far.** Its FPU (16 registers; the P4's has 32, the C5 has none) makes:
   - the f32 kernels 3.2x the C5's;
   - coludo's flight code 2.4x (the attitude filter step 5.9x, the PID step 6.5x);
   - the whole control tick 4.5x (80 against 361 us). That ratio includes where the code runs: the S3's from its
     PSRAM on its largest caches, the C5's from its flash. The kernels above sit in the caches on both.
 
   The S3 holds 18.6x spare over the 200 Hz floor, the C5 4.1x. Its octal PSRAM reads 3.4x the C5's quad.
-- **The integer gap is the silicon; in float and memory work Rust's Xtensa backend widens the S3's.** The same kernels
-  were built in C with GCC on the S3 and on the P4 v1.3, whose core the C5 runs ([gcc](gcc/README.md), 2026-11-16).
-  - CoreMark puts the S3 at 2.53/MHz against the P4's 3.02: 0.84x.
-  - On the S3, GCC runs the integer kernels 1.04x Rust's, the f32 ones 1.35x and the SRAM 1.25x. By kernel they differ
-    more: GCC is 1.6x faster on the CRC-32 and 2.1x on the f32 lanes, but 0.6x on the 16-lane integer kernels. On the
-    RISC-V core the two compilers run the same kernels alike, but for a few library calls.
-  - So per clock against the P4, the S3 does the f32 work at 0.68x with GCC and 0.50x with Rust, and the SRAM moves at
-    0.81x and 0.65x. The integer work is 0.75x and 0.60x, a move mostly on the P4's side, where the 64-bit divide (a
-    library call) takes 371 ns in GCC's build and 134 in Rust's; without it, 0.74x and 0.70x.
-  - The C5's own GCC run is pending; its Rust integer kernels match the P4's per clock to 0.1%.
+- **Part of the integer gap is the silicon, part the compilers.** The same kernels were built in C with GCC 14.2 on the
+  S3 and on the P4 v1.3, whose core the C5 runs ([gcc](gcc/README.md), 2026-11-16).
+  - CoreMark, GCC on both cores, puts the S3 at 2.53/MHz against the P4's 3.02: 0.84x.
+  - The integer kernels run 0.60x the P4 per clock under Rust and 0.75x under GCC. With each chip's faster compiler per
+    kernel they run 0.91x, leaving out the 64-bit divide by a constant, which LLVM inlines on RISC-V and both
+    compilers leave to the ROM on Xtensa.
+  - On the S3 the compilers trade kernels. GCC runs Xtensa's zero-overhead `loop` where Espressif's LLVM counts and
+    branches (the CRC-32 1.63x), and schedules the 16-lane f32 multiply-add 2.07x faster, where LLVM runs 14 of the
+    16 lanes through one temporary register; on the 16-lane integer kernels GCC spills more and runs 0.57-0.60x. The f32
+    kernels run 0.68x the P4 per clock under GCC, 0.50x under Rust.
+  - The C5's own GCC run is pending; its Rust integer kernels match the P4's per clock to 0.2%, but for the 32-bit
+    divide (one cycle more): 0.99x over the six.
 - **So the choice follows the firmware.** Integer-heavy and RTOS-heavy code (protocols, parsing, many tasks) gets more
   per clock from Espressif's RISC-V core, even without an FPU. Float-heavy code like coludo's control loop gets more
-  from the S3's LX7 with its FPU (in C with GCC more than in Rust), and most from a RISC-V core with an FPU: the P4's,
-  at 33x spare.
+  from the S3's LX7 with its FPU, and most from a RISC-V core with an FPU: the P4's, at 33x spare.
 
 ## Choosing a CPU for coludo
 
@@ -235,17 +238,16 @@ rule to each board's newest run; this one is suite 3, 2026-11-08, the S31's rows
   [the LX7 against RISC-V](#the-esp32-s3-against-the-esp32-c5-xtensa-lx7-against-risc-v). This unit is the dearer version with an IPEX antenna connector: $5.30, $5.48 in the 11.11 sale
   (the operator; [esp32s3_HW678](esp32s3_HW678/README.md)).
   - **Portable score 49**: seventh, between the C5 (55) and the C6s (38). Its Xtensa LX7 runs 0.66x the P4 per clock in
-    the cpu group, and its 16 FP registers bind the 16-lane float throughput.
+    the cpu group under Rust, and 0.84x per MHz in CoreMark under GCC.
   - **Where the code runs decides its spare.** From the PSRAM on the largest caches (`s3-xip`) it holds **18.6x spare**,
     the S31's class. From the DIO flash it holds 9.4x on the largest caches, and 1.9x on ESP-IDF's defaults, where the
     tick runs about 25x the P4's while its parts run 2.2-2.5x.
-  - **Rust's compiler takes a share on this core.** These are Rust's figures, built with Espressif's LLVM fork
-    (`esp`). In C with ESP-IDF's GCC, the same kernels run 1.35x faster on this S3 in f32 work (1.17x on the latency
-    chains, 2.07x on the 16 lanes) and 1.25x in the SRAM moves, alike in integer work (1.04x); on the P4's RISC-V core
-    the two compilers run them alike, but for a few library calls ([gcc](gcc/README.md)). So by the kernels, a
-    float-heavy Rust stack like coludo's gives about a quarter of the S3's f32 speed and a fifth of its SRAM rate to
-    the compiler. Under Rust, coludo's float steps run 0.41-0.67x the P4 per clock (the mixer, the PID step, the
-    attitude step), against 0.68x for GCC's f32 kernels; the tick itself has been built only in Rust.
+  - **The toolchain matters on this core, less than the caches and where the code runs.** These are Rust's figures,
+    from espup's `esp` (Espressif's LLVM fork). On the same S3, ESP-IDF's GCC runs some kernels faster and some
+    slower ([gcc](gcc/README.md)): the CRC-32, the recorder's own checksum, 1.63x with Xtensa's zero-overhead loop;
+    the 16-lane f32 multiply-add 2.07x; the 16-lane integer kernels 0.57-0.60x. Rust's library costs too: its `sqrtf`
+    here is compiler-builtins' software root, 0.66x newlib's on the FPU, and coludo's attitude step calls it. coludo's
+    own code has been built only in Rust, so a C stack's gain on it is not measured.
   - The larger caches take 48 KB of SRAM: the heap's low-water mark with the TMS-8 config is 51 KB, before Wi-Fi.
   - It has 44 header pins, more than coludo's 30, but no camera connector or SD slot (the S3's DVP camera interface
     would take header pins). std on ESP-IDF works as on the other ESP32s, with Espressif's Xtensa toolchain (`esp`).

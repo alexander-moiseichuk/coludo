@@ -13,9 +13,9 @@ version:
 - 16 MB quad flash (JEDEC 0x684018) in DIO at 80 MHz under an 8 MB table.
 
 Built with Espressif's Xtensa toolchain (`esp`, rustc 1.95.0.0) on ESP-IDF v5.5.5, from the same sources as every
-ESP32 row, so these are Rust's figures: on this core, C with GCC runs the f32 kernels 1.35x faster and the SRAM 1.25x
-(**With GCC**, below). Three variants ran on suite 3 at commit 8bee7a3, this unit throughout, against the P4 v1.3's suite-3 run
-(`esp32p4v1.3_WaveShare`, 360 MHz):
+ESP32 row, so these are Rust's figures; on this core GCC runs some of the kernels faster and some slower
+(**With GCC**, below). Three variants ran on suite 3 at commit 8bee7a3, this unit throughout, against the P4 v1.3's
+suite-3 run (`esp32p4v1.3_WaveShare`, 360 MHz):
 - `s3` (13:42): ESP-IDF's caches, 16 KB instruction and 32 KB data, with the code fetched from the flash;
 - `s3-cache` (13:43): the largest caches, 32 KB instruction and 64 KB data, 8 ways each;
 - `s3-xip` (13:44): those caches, with the code and read-only data run from the PSRAM, as the P4 rows run theirs. The
@@ -35,22 +35,26 @@ ESP32 row, so these are Rust's figures: on this core, C with GCC runs the f32 ke
   MUL32_HIGH, DIV32, MUL16, MAC16, FP with RECIP0, NSA, MINMAX, CLAMPS, SEXT, LOOPS, S32C1I and BOOLEANS. It also runs
   Espressif's PIE, through coprocessor 3, which ESP-IDF enables for a task at its first use. PRID reads 0xcdcd (core
   0); CONFIGID0 and CONFIGID1 read 0xc2f0fffe and 0x23090f1f. Nothing here is optional to compile: the Rust target
-  already builds every option in (`esp32s3ops` too, PIE's). So the S3's stage 2 tunes the caches and where the code
-  runs, not its instructions.
+  already builds every option in (`esp32s3ops` too, PIE's), though Espressif's LLVM emits no zero-overhead `loop` in
+  the bench's code (**With GCC**). So the S3's stage 2 tunes the caches and where the code runs, not its instructions.
 - **Portable score 49**: seventh, after the RP2350Bs (58, 56) and the C5 (55), before the C6s (38).
   - Per clock, the LX7 runs 0.66x the P4 in the cpu group and 0.89x in the codec's integer work.
   - Integer: 155 MOPS against 340.
-  - f32 add or multiply: 54.5 ns, 13 cycles on the chain, against 8 cycles on the P4.
-  - f32 divide: 268 ns. `sqrt` is a library call: 482 ns against 81.
+  - f32 add or multiply: 54.5 ns, 13 cycles a step of the chain with the bench's barrier (`black_box`, which sends
+    each step's value through a stack slot), 10-11 in GCC's build, against 8 cycles on the P4.
+  - f32 divide: 268 ns, a ROM routine (the FPU has no single divide instruction). `sqrt` is a library call: 482 ns
+    against 81, compiler-builtins' software root (newlib's, in GCC's build: 318).
   - f64 is in software, as on the P4: divide 2.4 us against 0.8.
-  - The 16-lane f32 throughput (76 MFLOPS; 90 fused with `madd.s`; the P4 331 and 615) is bound by the register file.
-    16 lanes, 2 constants and a temporary need 19 FP registers of the 16 there are: three lanes spill to the stack, and
-    every lane goes through the one temporary, which serializes the chains.
+  - The 16-lane f32 throughput (76 MFLOPS; 90 fused with `madd.s`; the P4 331 and 615) is bound by Rust's code. 16
+    lanes, 2 constants and a temporary need 19 FP registers of the 16 there are: three lanes spill to the stack, and 14
+    of the 16 go through the one temporary, which serializes their chains. GCC spills too, but batches the
+    multiplies and the adds: 157 MFLOPS (**With GCC**). The fused kernel runs 90-93 with both.
   - An atomic add takes 88 ns: a compare-and-swap loop on S32C1I, against the P4's 31 ns `amoadd`.
 - Internal SRAM reads 381 MB/s and writes 636 MB/s on 64 KB: 1.6 and 2.6 bytes a cycle, against the P4's 3.2 both
-  ways. The PSRAM beyond the cache reads 59 MB/s and writes 35 with ESP-IDF's 32 KB data cache; on the largest (64 KB,
-  64-byte lines) it reads 86 and writes 49, and a dependent load takes 716 ns instead of 515 (the P4 v1.3's hex PSRAM:
-  126, 88 MB/s, 458 ns).
+  ways. The read kernel's loads are volatile, and Xtensa's compilers put a `memw` before each; a 64 KB `memcpy` (the
+  ROM's) moves 381 MB/s, 1.54x the P4's per clock. The PSRAM beyond the cache reads 59 MB/s and writes 35 with
+  ESP-IDF's 32 KB data cache; on the largest (64 KB, 64-byte lines) it reads 86 and writes 49, and a dependent load
+  takes 716 ns instead of 515 (the P4 v1.3's hex PSRAM: 126, 88 MB/s, 458 ns).
 - **Code placement decides the control tick**, as on the S31.
   - With ESP-IDF's caches and the code in the DIO flash (`s3`), a step with a frame averages 697 us in SETTING, 925 in
     BOOSTING, 954 in GLIDING and 959 in LANDING. That is about 25x the P4 v1.3's 33-38 us, while its parts run 2.2-2.5x
@@ -77,14 +81,18 @@ ESP32 row, so these are Rust's figures: on this core, C with GCC runs the f32 ke
     run 0.8-1.5x.
 - The die read 32-34 °C at the start and the end of the performance stage.
 - **With GCC** ([gcc](../gcc/README.md), 2026-11-16): **CoreMark 607.9, 2.53/MHz** on one core, matching Espressif's
-  published figure. The same kernels in C run 1.04x Rust's in integer work, 1.35x in f32 and 1.25x in SRAM, kernel by
-  kernel from 0.57x (the 16-lane integer kernels) to 2.07x (the f32 lanes).
-  - So Rust's Xtensa backend costs this core 26% of its f32 speed (15% on the latency chains, half on the 16 lanes),
-    20% of its SRAM rate and 4% of its integer speed. On the P4's RISC-V core the two compilers run alike, but for a
-    few library calls.
-  - For a coludo-kind stack on the S3, float-heavy, that is a share to plan for. Under Rust, coludo's float steps run
-    0.41-0.67x the P4 per clock (the mixer 0.41x, the PID step 0.62x, the attitude step 0.67x), against 0.68x for
-    GCC's f32 kernels; the tick itself has been built only in Rust.
+  published figure, and 0.84x the P4 v1.3 per MHz. The same kernels in C run 1.04x Rust's in integer work, 1.35x in
+  f32 and 1.25x in SRAM, kernel by kernel from 0.57x to 2.07x:
+  - GCC runs Xtensa's zero-overhead `loop` where Espressif's LLVM counts and branches: the CRC-32 1.63x, the SRAM
+    read and write 1.18x and 1.33x, with the same loads and stores;
+  - it schedules the 16-lane f32 multiply-add 2.07x faster, but spills more on the 16-lane integer kernels:
+    0.57-0.60x;
+  - newlib's `sqrtf`, on the FPU's `sqrt0.s`, runs 1.52x the software root Rust links from compiler-builtins;
+  - the f32 add, multiply and divide latencies and the 32-bit divide differ mostly in how each compiler builds the
+    bench's barrier, not in their arithmetic; the 64-bit multiply also in its carry, a branch under LLVM.
+  - coludo's own code has been built only in Rust, so a C stack's gain on it is not measured. On this core its float
+    steps lean on library calls (the ROM's f32 divide, `sqrtf`, `fmodf`, `rintf`) and run 0.41-0.67x the P4 per clock
+    under Rust (`s3-xip`: the mixer, the PID step, the attitude step), against the f32 kernels' 0.50x.
 - **Running it.**
   - The factory image ran ESP-IDF's TinyUSB console (`example: log -> USB`) on the native USB, which takes the port
     from the USB-Serial/JTAG. esptool cannot reset that into download mode, so the first flash needed BOOT held over a
@@ -97,7 +105,8 @@ ESP32 row, so these are Rust's figures: on this core, C with GCC runs the f32 ke
 - **Rust on the S3**:
   - std on ESP-IDF works as on the other ESP32s: esp-idf-sys 0.38.1, esp-idf-hal and esp-idf-svc all know the chip.
   - It takes Espressif's toolchain, since Rust's own LLVM has no Xtensa backend: espup's `esp`, rustc 1.95.0.0 of
-    2026-04-15, older than the P4's nightly-2026-10-05. The workspace built with it unchanged.
+    2026-04-15 on Espressif's LLVM 21.1.3 fork, older than the P4's nightly-2026-10-05 (rustc 1.101 on LLVM 23.1.3).
+    The workspace built with it unchanged.
   - esp-idf-sys's bindings need that toolchain's libclang (bench/build.sh points LIBCLANG_PATH at it).
   - Inline assembly is still an unstable architecture there (`asm_experimental_arch`).
   - possu holds the toolchain; panda does not.

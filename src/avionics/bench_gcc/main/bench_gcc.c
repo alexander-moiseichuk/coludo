@@ -327,7 +327,8 @@ static void integers(void)
 }
 
 /* cpu.rs floats(): f32 add, multiply, divide latency, multiply-add throughput, and the C library's sqrt, sin and
- * atan2 (the Rust run's `_native`, the same newlib), and the fused multiply-add's throughput. */
+ * atan2 (the Rust run's `_native`: the same newlib's sin and atan2, while its sqrt is `fsqrt.s` on the P4 and
+ * compiler-builtins' on the S3), and the fused multiply-add's throughput. */
 static void floats(void)
 {
     float number = 1.0001f, other = 0.9999f;
