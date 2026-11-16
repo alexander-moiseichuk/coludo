@@ -233,6 +233,10 @@ rule to each board's newest run; this one is suite 3, 2026-11-08, the S31's rows
   - The larger caches take 48 KB of SRAM: the heap's low-water mark with the TMS-8 config is 51 KB, before Wi-Fi.
   - It has 44 header pins, more than coludo's 30, but no camera connector or SD slot (the S3's DVP camera interface
     would take header pins). std on ESP-IDF works as on the other ESP32s, with Espressif's Xtensa toolchain (`esp`).
+- **The operator's view (2026-11-16):** the C5 can fly coludo's control without the camera. It holds 4.1x spare and
+  has PSRAM for the logging. The C6 could in theory too, but with no PSRAM the logging is cut off, which is not nice.
+  WaveShare's C5 boards are nice, but they cost little less than the P4: the top kit is $2.32 under the P4-WIFI6
+  (below), which brings the camera, the SD slot and 8x the spare.
 
 **What the money buys**, at WaveShare's prices as the operator saw them on 2026-11-08, and the S3 board's on 2026-11-16:
 
