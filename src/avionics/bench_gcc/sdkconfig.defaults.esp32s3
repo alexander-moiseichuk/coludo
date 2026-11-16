@@ -1,0 +1,12 @@
+# The ESP32-S3 as ../bench/variants/s3.defaults: 240 MHz, the console on the native USB, an 8 MB table on its flash at
+# IDF's defaults (DIO, 80 MHz), ESP-IDF's caches, the octal PSRAM at 80 MHz; the bench's own table.
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_USE_MALLOC=y
+CONFIG_SPIRAM_MEMTEST=n
+CONFIG_SPIRAM_IGNORE_NOTFOUND=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="../bench/partitions/esp32s3-8mb.csv"

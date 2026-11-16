@@ -52,8 +52,13 @@ fi
 [ -n "$size" ] && [ "$size" -ge "${flash_size%MB}" ] || refuse "flash ${size:-unknown} MB -- the $variant table needs $flash_size"
 echo "$port: $mcu revision v$found, flash ${size} MB"
 build=$(dirname "$elf")
-idf_build=$(find "$build/build" -path '*esp-idf-sys*/out/build/bootloader/bootloader.bin' -printf '%T@ %p\n' |
-    sort -n | tail -1 | cut -d' ' -f2 | xargs -r dirname | xargs -r dirname)
+if [ -f "$build/bootloader/bootloader.bin" ] && [ -f "$build/CMakeCache.txt" ]; then
+    # an ESP-IDF project's own build (bench_gcc): the ELF beside its bootloader and CMake cache
+    idf_build=$build
+else
+    idf_build=$(find "$build/build" -path '*esp-idf-sys*/out/build/bootloader/bootloader.bin' -printf '%T@ %p\n' |
+        sort -n | tail -1 | cut -d' ' -f2 | xargs -r dirname | xargs -r dirname)
+fi
 [ -n "$idf_build" ] || { echo "no bootloader.bin under $build/build -- build first" >&2; exit 1; }
 idf_path=$(grep -m1 '^IDF_PATH:' "$idf_build/CMakeCache.txt" 2>/dev/null | cut -d= -f2 || true)
 idf_path=${idf_path:-$HOME/.espressif/esp-idf/v5.5.5}

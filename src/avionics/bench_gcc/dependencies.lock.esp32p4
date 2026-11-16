@@ -1,0 +1,20 @@
+dependencies:
+  espressif/coremark:
+    component_hash: 1f95044d7fe042d997b7715e0dc9753e65c6724158c2d028997f7816df1329d7
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.1.0~2
+  idf:
+    source:
+      type: idf
+    version: 5.5.5
+direct_dependencies:
+- espressif/coremark
+manifest_hash: ddac47e8efddeea719bdfce698968be58e8944363643fc08daffa54f9687e82f
+target: esp32p4
+version: 2.0.0
