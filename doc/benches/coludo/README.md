@@ -32,6 +32,26 @@ zero-overhead `loop`: [gcc](gcc/README.md)). So its stage 2 tunes the caches and
 
 Latencies come as p50 / p99 / p99.9 / max / mean (µs); costs are the best of five runs, loop and call included.
 
+**One core.** Every figure is one core's, but for the storage figures of the dual-core ESP-IDF runs with their code in
+the flash (`s3`, `s3-cache`, `s31`) and the round trips across cores (the last two items): each frame is taken as one
+core's work, so boards with one core and with two compare alike, and what a second core could add stays headroom,
+which a generic stack cannot count on (the operator, 2026-11-16).
+- The cpu, memory, codec and flight groups, the storage cases and the rest of the timing group (yield, atomics, mutex,
+  clock reads, and the same-core round trip against an echo task on core 0) run in ESP-IDF's main task on core 0 (on
+  the RP2350B, bare metal on core 0).
+- The timer-paced loops, the control tick's among them, run one at a time, each in a thread of its own that arms its
+  timer there, so the timer's interrupt and the woken thread share a core: core 1 of the dual-core P4, S3 and S31,
+  where the P4's flight runs its control, and the only high-performance core of the C5 and the C6 (the RP2350B's timer
+  loop: core 0). No run starts a chip's low-power core.
+- CoreMark and the GCC kernels run in one thread on core 0.
+- Meanwhile a dual-core chip's other core idles, and no board runs Wi-Fi. One exception: with the code in the flash
+  (`s3`, `s3-cache`, `s31`), ESP-IDF parks the other core for each flash erase, program or read, so those runs'
+  storage figures include it: their 256 B program and ring append take 27-30 us longer than with the code in the PSRAM.
+- Two cases run work on both cores, the round trips across them (`notify_round_trip_cross_core` on the dual-core
+  ESP32s, `fifo_round_trip_cross_core` on the RP2350B). They are latencies, scored only where the P4 has the same case:
+  the notify round trip counts in the dual-core ESP32s' timing scores (31 metrics, the C5's and the C6's 29); the FIFO
+  round trip has none on the P4, so it is reported, not scored.
+
 ## Running a board
 
 | platform | build | flash and collect |
@@ -112,8 +132,8 @@ shown, not scored); "per clock" divides the C5's 1.5x clock out.
 
 ## The ESP32-S3 against the ESP32-C5: Xtensa LX7 against RISC-V
 
-Two cores at the same 240 MHz, running the same code on the same ESP-IDF (v5.5.5), both with DIO flash at 80 MHz, so
-each ratio is per clock as it stands:
+One core against one at the same 240 MHz (every figure is one core's; the S3's other core idles), running the same
+code on the same ESP-IDF (v5.5.5), both with DIO flash at 80 MHz, so each ratio is per clock as it stands:
 - the S3 (`esp32s3_HW678`, 2026-11-16): Cadence's Xtensa LX7 as Espressif configures it, with a single-precision FPU.
   Its best build is `s3-xip`, made with espup's `esp` toolchain (rustc 1.95 on Espressif's LLVM 21 fork);
 - the C5 (`esp32c5_Seeed_XIAO`, 2026-11-08): Espressif's own RISC-V core (the P4's core ids, without the F extension).
@@ -150,7 +170,7 @@ each ratio is per clock as it stands:
 | std Mutex lock and unlock; atomic add | 1.49 us; 46 ns | 4.33 us; 88 ns |
 | internal heap: total, lowest with the TMS-8 config | 358, 39 KB | 373, 51 KB |
 | portable score (the P4 v1.3 = 100) | 55 | 49 |
-| spare over coludo's 200 Hz floor | 4.1x | 18.6x |
+| spare over coludo's 200 Hz floor, one core | 4.1x | 18.6x |
 
 - **Integer work favours the RISC-V core.** Per clock the LX7 does, under Rust:
   - 0.61x the C5's integer work and 0.85x of its codec;
@@ -169,10 +189,11 @@ each ratio is per clock as it stands:
   - the whole control tick 4.5x (80 against 361 us). That ratio includes where the code runs: the S3's from its
     PSRAM on its largest caches, the C5's from its flash. The kernels above sit in the caches on both.
 
-  The S3 holds 18.6x spare over the 200 Hz floor, the C5 4.1x. Its octal PSRAM reads 3.4x the C5's quad.
+  Paced on one core (the S3's other core idle), the S3 holds 18.6x spare over the 200 Hz floor, the C5 4.1x. The
+  S3's octal PSRAM reads 3.4x the C5's quad.
 - **Part of the integer gap is the silicon, part the compilers.** The same kernels were built in C with GCC 14.2 on the
   S3 and on the P4 v1.3, whose core the C5 runs ([gcc](gcc/README.md), 2026-11-16).
-  - CoreMark, GCC on both cores, puts the S3 at 2.53/MHz against the P4's 3.02: 0.84x.
+  - CoreMark, one thread under GCC on each chip, puts the S3 at 2.53/MHz against the P4's 3.02: 0.84x.
   - The integer kernels run 0.60x the P4 per clock under Rust and 0.75x under GCC. With each chip's faster compiler per
     kernel they run 0.91x, leaving out the 64-bit divide by a constant, which LLVM inlines on RISC-V and both
     compilers leave to the ROM on Xtensa.
@@ -184,11 +205,12 @@ each ratio is per clock as it stands:
     divide (one cycle more): 0.99x over the six.
 - **So the choice follows the firmware.** Integer-heavy and RTOS-heavy code (protocols, parsing, many tasks) gets more
   per clock from Espressif's RISC-V core, even without an FPU. Float-heavy code like coludo's control loop gets more
-  from the S3's LX7 with its FPU, and most from a RISC-V core with an FPU: the P4's, at 33x spare.
+  from the S3's LX7 with its FPU on its largest caches (18.6x from the PSRAM, 9.4x from the flash; on ESP-IDF's
+  defaults 1.9x, under the C5's 4.1x), and most from a RISC-V core with an FPU: the P4's, at 33x spare on one core.
 
 ## Choosing a CPU for coludo
 
-coludo's floor: a board must hold the control loop at **200 Hz (5 ms)** at least, twice the flight's 100 Hz tick (the
+**Rate floor:** a board must hold the control loop at **200 Hz (5 ms)** at least, twice the flight's 100 Hz tick (the
 operator, 2026-11-08). It passes when no period is missed, the p99 from the timer interrupt to the end of the step is
 within half of 5 ms (the other half is for what the bench does not run: the sensors' bus time, the recorder, the link)
 and no step takes longer than 5 ms. A step costs the same at every rate (each board's p99 at 100 and 400 Hz agree within
@@ -196,7 +218,32 @@ a few percent), so the verdict follows from the paced runs; the max rate is the 
 just fill, and the margin, that rate over 200 Hz: the spare. The generated table under the cross-check applies the same
 rule to each board's newest run; this one is suite 3, 2026-11-08, the S31's rows 2026-11-14, the S3's 2026-11-16.
 
-| board | step p99 (with a frame) | of 5 ms | max rate | spare over 200 Hz | verdict |
+**Memory floor:** at least 8 MB of PSRAM and 8 MB of flash, so the data fits and the logging runs (the operator,
+2026-11-16). The two C6 boards miss it (no PSRAM, and the WaveShare one has 4 MB of flash), as does WaveShare's
+ESP32-C5-Pico (no PSRAM, 4 MB of flash); the other boards here meet it.
+
+**Every measured figure in this section is one core's** (the operator, 2026-11-16): each frame is taken as one core's
+work, so the boards compare alike, and multithreading stays headroom that a generic stack cannot count on.
+- The step runs in one thread: on core 1 of the dual-core P4s, S3 and S31 (the P4's flight control core), their core 0
+  idle, and on the only high-performance core of the C5 and the C6. The RP2350B's estimate comes from its core 0's
+  kernels. The half of 5 ms kept for the rest is on that same core.
+- The step as built is one thread, so a second core neither shortens it nor multiplies the spare: the P4s' 33-34x is
+  one core's, and two cores do not double it.
+- What a second core can add is not counted: the rest of the stack moved off the control core (the P4's flight
+  firmware runs the control tick and the I2C buses on core 1; the recorder, the logging, the GNSS, the link and the
+  video on core 0), or a frame's work split over threads.
+- Nor does the bench load what the two cores share: the flash, the PSRAM, the internal SRAM and caches (all of the
+  S3's; the P4's and the S31's data caches, and the P4's L2; the RP2350B's XIP cache).
+- A flash erase, program or read stops code that runs from the flash, as long as it lasts. With the code in the flash
+  (`s3`, `s3-cache`, `s31`), ESP-IDF parks the other core for each call: 20-21 ms for a 4 KB erase on the S3's part,
+  139-141 ms for 64 KB, so a recorder writing the flash from core 0 still stalls a control loop on core 1. With the
+  code in the PSRAM (`s3-xip`, `s31-xip`, `s31-xip-zb`, the P4s), a lock stands in and the other core runs on. The
+  RP2350B runs its code from the flash: the bench erased and programmed it before starting core 1, and a second core
+  would have to be held off the flash the same way (72-74 ms for a 64 KB erase). On the one-core C5 and C6, whose code
+  runs from the flash in every run, each call stops the control loop's own core (55 ms for a 4 KB erase on the XIAO's
+  part, 163 ms for 64 KB).
+
+| board | step p99 (with a frame) | of 5 ms | max rate | spare over 200 Hz, one core | verdict |
 |---|---:|---:|---:|---:|---|
 | P4 v3.2, 400 MHz, FPU | 73 us | 1% | 6,865 Hz | 34x | pass (measured) |
 | P4 v1.3, 360 MHz, FPU | 76 us | 2% | 6,543 Hz | 33x | pass (measured) |
@@ -206,42 +253,50 @@ rule to each board's newest run; this one is suite 3, 2026-11-08, the S31's rows
 | S3, 240 MHz, FPU (code from the DIO flash, the largest caches, `s3-cache`) | 266 us | 5% | 1,880 Hz | 9.4x | pass (measured) |
 | S3, 240 MHz, FPU (code from the DIO flash, ESP-IDF's caches, `s3`) | 1,311 us | 26% | 381 Hz | 1.9x | pass (measured) |
 | C5, 240 MHz, no FPU | 605 us | 12% | 827 Hz | 4.1x | pass (measured) |
-| C6, 160 MHz, no FPU (both boards) | 893-902 us | 18% | 555-560 Hz | 2.8x | pass (measured) |
+| C6, 160 MHz, no FPU (both boards) | 893-902 us | 18% | 555-560 Hz | 2.8x | pass (measured); misses the memory floor |
 | RP2350B, 150 MHz, single-precision FPU | ~140-155 us | ~3% | ~3,300 Hz | ~16x | pass (estimated) |
 
 - **The RP2350B is estimated, not measured**: its runner is bare metal, and the flight code needs std. Across the
-  five ESP32s the step's p99 follows their float and integer kernels closely (a two-term fit lands within 6% of every
-  board), and against the P4 v1.3 the RP2350B is 1.84x slower in the f32 kernels and 1.8-2.0x in the codec's integer
-  work: both halves of the mix about alike, so its step is about 1.9x the P4's 76 us whatever the mix, ~140-155 us
-  (the fit: 141-147 us, 137-155 leaving any one board out). What the kernels cannot see is code fetch: they live in
-  the cache, the whole tick may not fit the RP2350's 16 KB XIP cache (the C5's tick is fetch-bound: a code layout moved
-  it 1.2-1.6x). At three times the estimate (~450 us, 9% of 5 ms) it still passes, with ~5.5x spare. Its loop wakes in
-  0.31 us from the timer interrupt, bare metal.
-- **The CPU is not what limits a cheaper board at 200 Hz.** Every chip measured clears the floor, the slowest (the
-  C6: 160 MHz, every float in software) with 2.8x spare. What runs out first elsewhere: internal RAM (the C5 keeps 39 KB
-  at the lowest with the TMS-8 config, before Wi-Fi), the sensors' bus time (not in the bench), the recorder's flash
-  write rate (the XIAO's part programs at half the C6's), and the USB path (the second SpotPear stayed silent behind a
-  hub). The float hardware is what sets the spare: the C5 and C6 pay a software call for every f32 operation.
-- **For the fleet**, the P4 v1.3 and v3.2 keep 33-34x spare, with the FPU, the PSRAM and the camera. For a
-  defeatured coludo, the C5 (4.1x, PSRAM, the least SRAM), the C6 (2.8x, no PSRAM, more SRAM) and the RP2350B (~16x
-  estimated, a hardware FPU, two cores, bare metal) all clear the floor; a new board is measured with the bench, and the
-  generated table gives its verdict and its spare.
+  five ESP32s of 2026-11-08 (the P4s, the C5, the C6s) the step's p99 follows their float and integer kernels closely
+  (a two-term fit lands within 6% of each), and against the P4 v1.3 the RP2350B is 1.84x slower in the f32 kernels and
+  1.8-2.0x in the codec's integer work: both halves of the mix about alike, so its step is about 1.9x the P4's 76 us
+  whatever the mix, ~140-155 us (the fit: 141-147 us, 137-155 leaving any one board out). What the kernels cannot see
+  is code fetch: they live in the cache, the whole tick may not fit the RP2350's 16 KB XIP cache (the C5's tick is
+  fetch-bound: a code layout moved it 1.2-1.6x). At three times the estimate (~450 us, 9% of 5 ms) it still passes,
+  with ~5.5x spare; at ten times, what the S3's tick lost to code fetch through a 16 KB instruction cache from its DIO
+  flash (`s3` against `s3-xip`), ~1.4-1.6 ms, it would pass with ~1.6-1.8x. Its loop wakes in 0.31 us from the timer
+  interrupt, bare metal.
+- **The CPU is not what limits a cheaper board at 200 Hz.** Every chip measured clears the 200 Hz floor: the slowest
+  chip, the C6 (160 MHz, every float in software), with 2.8x spare, and the least spare is the S3's 1.9x on ESP-IDF's
+  default caches with its code in the flash (`s3`). What runs out first elsewhere: internal RAM (the C5 keeps 39 KB at
+  the lowest with the TMS-8 config, before Wi-Fi), the sensors' bus time (not in the bench), the recorder's flash
+  write rate (the XIAO's part programs at half the WaveShare C6's rate), and the USB path (the second SpotPear stayed
+  silent behind a hub). The float hardware, the caches and where the code runs set the spare: the C5 and C6 pay a
+  software call for every f32 operation, and the same FPU holds the S3 at 1.9x with its code in the flash on ESP-IDF's
+  caches, 9.4x on its largest caches and 18.6x from the PSRAM on them.
+- **For the fleet**, the P4 v1.3 and v3.2 keep 33-34x spare on one core, with the FPU, the PSRAM and the camera. For
+  a defeatured coludo, the S3 (18.6x with its code in the PSRAM, an FPU), the C5 (4.1x, PSRAM, the least SRAM), the
+  C6 (2.8x, no PSRAM, more SRAM) and the RP2350B (~16x estimated on one of its two cores, a hardware FPU, bare metal)
+  all clear the 200 Hz floor, the C6 not the memory floor; a new board is measured with the bench, and the generated
+  table gives its verdict and its spare.
 - **The S31 (2026-11-14, a preview chip on ESP-IDF master)** computes as the P4 does per clock (the v3.2's instruction
-  set; portable score 99 at 320 MHz) and keeps 19.5x spare with its code in the PSRAM, 7.5x from its DIO flash: with no
-  L2 cache behind its 16 KB instruction cache, where the code runs decides its tick
+  set; portable score 99 at 320 MHz) and keeps 19.5x spare on one core with its code in the PSRAM, 7.5x from its DIO
+  flash: with no L2 cache behind its 16 KB instruction cache, where the code runs decides its tick
   ([esp32s31_WaveShare_Zero](esp32s31_WaveShare_Zero/README.md)). The operator's view (2026-11-14): a cost-saving
   option, which with 32 MB of PSRAM and 32 MB of flash would match the fleet's P4. coludo needs 30+ pins, the camera and
   an SD slot: the S31-Zero is the compact board, and the S31 boards on the market so far are large ones with Ethernet.
   Its Rust support has gaps, no ESP-IDF crate knowing the chip yet (its README lists them).
 - **The S3 (2026-11-16)** was measured on an unbranded YD-ESP32-S3-WROOM-1-N16R8 marked HW678, at about a third of
   the P4-WIFI6's price. Against the C5 at the same clock, see
-  [the LX7 against RISC-V](#the-esp32-s3-against-the-esp32-c5-xtensa-lx7-against-risc-v). This unit is the dearer version with an IPEX antenna connector: $5.30, $5.48 in the 11.11 sale
-  (the operator; [esp32s3_HW678](esp32s3_HW678/README.md)).
+  [the LX7 against RISC-V](#the-esp32-s3-against-the-esp32-c5-xtensa-lx7-against-risc-v). This unit is the dearer
+  version with an IPEX antenna connector, $8.69 under the P4-WIFI6 ($8.51 in the 11.11 sale; the operator;
+  [esp32s3_HW678](esp32s3_HW678/README.md)).
   - **Portable score 49**: seventh, between the C5 (55) and the C6s (38). Its Xtensa LX7 runs 0.66x the P4 per clock in
     the cpu group under Rust, and 0.84x per MHz in CoreMark under GCC.
-  - **Where the code runs decides its spare.** From the PSRAM on the largest caches (`s3-xip`) it holds **18.6x spare**,
-    the S31's class. From the DIO flash it holds 9.4x on the largest caches, and 1.9x on ESP-IDF's defaults, where the
-    tick runs about 25x the P4's while its parts run 2.2-2.5x.
+  - **Where the code runs decides its spare.** From the PSRAM on the largest caches (`s3-xip`) it holds **18.6x spare**
+    on one core, the S31's class; the code and read-only data take 0.9 MB of the 8 MB PSRAM (the largest free block
+    7.0 MB, 7.9 with the code in the flash). From the DIO flash it holds 9.4x on the largest caches, and 1.9x on
+    ESP-IDF's defaults, where the tick runs about 25x the P4's while its parts run 2.2-2.5x.
   - **The toolchain matters on this core, less than the caches and where the code runs.** These are Rust's figures,
     from espup's `esp` (Espressif's LLVM fork). On the same S3, ESP-IDF's GCC runs some kernels faster and some
     slower ([gcc](gcc/README.md)): the CRC-32, the recorder's own checksum, 1.63x with Xtensa's zero-overhead loop;
@@ -253,32 +308,48 @@ rule to each board's newest run; this one is suite 3, 2026-11-08, the S31's rows
     would take header pins). std on ESP-IDF works as on the other ESP32s, with Espressif's Xtensa toolchain (`esp`).
 - **The operator's view (2026-11-16):** the C5 can fly coludo's control without the camera. It holds 4.1x spare and
   has PSRAM for the logging. The C6 could in theory too, but with no PSRAM the logging is cut off, which is not nice.
-  WaveShare's C5 boards are nice, but they cost little less than the P4: the top kit is $2.32 under the P4-WIFI6
-  (below), which brings the camera, the SD slot and 8x the spare.
+  WaveShare's C5 boards are nice, but they cost little less than the P4: the top kit is $3.00 under the P4-WIFI6
+  (below), which brings the camera, the SD slot and 8x the spare, core for core.
+- **The operator's view on the S3 (2026-11-16):** this unbranded S3 board could be an effective substitute for the C5,
+  at about half the price and with an FPU. The board has the C5 N16R8 kit's 8 MB of PSRAM and 16 MB of flash and costs
+  $4.69 less. The bench's figures behind the view: 18.6x spare on one core with the code in the PSRAM (`s3-xip`, whose
+  code and read-only data take 0.9 MB of it; from the flash 9.4x on the largest caches, 1.9x on ESP-IDF's defaults)
+  against the C5's 4.1x; more internal RAM at the lowest with the TMS-8 config, 51-52 KB on the largest caches (100 KB
+  on ESP-IDF's defaults) against the C5's 39 KB; and an octal PSRAM that reads 3.4x the C5's quad on the largest caches
+  (2.4x on ESP-IDF's defaults). Against that, per clock, integer work at 0.61x the C5's and the RTOS at 0.44x, no 5 GHz
+  band (no gain for a glider, below), and no maker's name: the board is likely a copy
+  ([esp32s3_HW678](esp32s3_HW678/README.md)).
 
-**What the money buys**, at WaveShare's prices as the operator saw them on 2026-11-08, and the S3 board's on 2026-11-16:
+**What the money buys**: each price as its difference from the fleet's P4-WIFI6's, for one board, since absolute prices
+drift (the operator's prices of 2026-11-16; two older ones are marked):
 
-| board | price | PSRAM / flash | SD slot | camera, display | spare over 200 Hz |
+| board | price against the P4-WIFI6 | PSRAM / flash | SD slot | camera, display | spare over 200 Hz, one core |
 |---|---:|---|---|---|---:|
-| ESP32-C5-WIFI6-KIT, N32R8 (the top C5 kit) | $10.99; $12.99 with an external antenna | 8 / 32 MB | no | no | 4.1x |
-| ESP32-P4-WIFI6, the fleet's: a C6 radio | $13.31 | 32 / 32 MB | yes | MIPI-CSI, MIPI-DSI | 33-34x |
-| a P4 board with a C5 radio | $15.99 | 32 / 32 MB | yes | MIPI-CSI, MIPI-DSI | 33-34x |
-| YD-ESP32-S3-WROOM-1-N16R8 (unbranded, marked HW678; the operator, 2026-11-16) | about a third of the P4-WIFI6's; $5.30 with an IPEX antenna connector ($5.48 in the 11.11 sale) | 8 / 16 MB | no | no connector (DVP over header pins) | 18.6x from the PSRAM, 1.9x on ESP-IDF's defaults |
+| ESP32-C5-WIFI6-KIT, N16R8 | -$4.00 | 8 / 16 MB | no | no | 4.1x |
+| ESP32-C5-WIFI6-KIT, N32R8 (the top C5 kit) | -$3.00; -$1.00 with an external antenna (its price of 2026-11-08) | 8 / 32 MB | no | no | 4.1x |
+| ESP32-P4-WIFI6, the fleet's: a C6 radio; v3.2 silicon in the latest purchase | the reference | 32 / 32 MB | yes | MIPI-CSI, MIPI-DSI | 34x on v3.2 (the fleet's v1.3: 33x) |
+| a P4 board with a C5 radio | +$2.00 (its price of 2026-11-08) | 32 / 32 MB | yes | MIPI-CSI, MIPI-DSI | 33-34x |
+| YD-ESP32-S3-WROOM-1-N16R8 (unbranded, marked HW678) | -$8.69 with an IPEX antenna connector (-$8.51 at its 11.11 sale price) | 8 / 16 MB | no | no connector (DVP over header pins) | 18.6x from the PSRAM, 1.9x on ESP-IDF's defaults |
 
-- **The fleet's P4 costs $2.32 more** than the top C5 kit, $0.32 more than its external-antenna version, and for
-  that it brings 8x the spare, the FPU, a second core, four times the PSRAM at five times its read rate (126-134
-  against 25 MB/s), the SD slot and the camera. The C5 radio on a P4 adds only the 5 GHz band, which reaches under
-  half as far as 2.4 GHz at the same power and antennas: no gain for a glider hundreds of metres out.
+- **The fleet's P4 costs $3.00 more** than the top C5 kit, $1.00 more than its external-antenna version (its price of
+  2026-11-08), and for that it brings 8x the spare, core for core, the FPU, a second core (headroom the spare does not
+  count), four times the PSRAM at five times its read rate (126-134 against 25 MB/s, one core reading), the SD slot
+  and the camera. The C5 radio on a P4 adds only the 5 GHz band, which reaches under half as far as 2.4 GHz at the
+  same power and antennas: no gain for a glider hundreds of metres out.
+- The latest P4-WIFI6s came with v3.2 silicon (the operator, 2026-11-16): 400 MHz and 34x on one core, once coludo
+  has its v3 build, January's work ([plan](../../plan.md)); the fleet's flight firmware is built for v1.x.
 - The C5's spare was measured on the XIAO, the same chip at the same clock; its step is bound by code fetch, so the
-  kit's flash part may move it a little. The kit is the pick where mass, size or power decide, not price.
+  kits' flash parts may move it a little. The XIAO itself fails on pin count: it was the C5 at hand for measuring
+  (the operator, 2026-11-16). The kit is the pick where mass, size or power decide, not price.
 
 ## Cross-check
 
-The scores below compare each board with the WaveShare v1.3 P4 (the taster): 100 means the same, more is faster. A
-board's PSRAM is scored in its own row (`psram`), apart from the internal RAM every board has (`memory`). They
-are the geometric mean of the shared metrics per group, with p99 and worse, the copies, the `_native` cases and the
-1 kHz lateness reported but not scored. A board that lacks a group has no score there, and its overall score covers
-only its groups. Regenerate with `tools/coludo_bench.py compare`.
+The scores below compare each board with the WaveShare v1.3 P4 (the taster), one core against one, except for the
+notify round trip across two cores in the dual-core ESP32s' timing scores; 100 means the same, more is faster. A
+board's PSRAM is scored in its own row (`psram`), apart from the internal RAM every board has (`memory`). They are the
+geometric mean of the shared metrics per group, with p99 and worse, the copies, the `_native` cases and the 1 kHz
+lateness reported but not scored. A board that lacks a group has no score there, and its overall score covers only
+its groups. Regenerate with `tools/coludo_bench.py compare`.
 
 <!-- coludo_bench: generated, tools/coludo_bench.py -->
 Each board's newest run of suite 3, scored against **esp32p4v1.3_WaveShare** (= 100; more is faster). Regenerate with `tools/coludo_bench.py compare`.
@@ -297,7 +368,7 @@ Each board's newest run of suite 3, scored against **esp32p4v1.3_WaveShare** (= 
 
 Ranking of the boards by the portable score, the same code on every board, so it ranks the hardware. Flight (std boards only), storage and timing depend on the runner and its OS (a FreeRTOS task switch against a bare-metal loop), so they are compared in their rows, not ranked: 1. `esp32p4v3.2_WaveShare` 115, 2. `esp32p4v1.3_WaveShare` 100, 3. `esp32s31_WaveShare_Zero` 99, 4. `rp2350b_SpotPear` 58, 5. `rp2350b_WeAct` 56, 6. `esp32c5_Seeed_XIAO` 55, 7. `esp32s3_HW678` 49, 8. `esp32c6_MuseLab_16MB` 38, 9. `esp32c6_WaveShare_4MB` 38
 
-**Which board can fly the coludo control loop.** coludo needs 200 Hz at least (5 ms): twice the flight's 100 Hz tick. The bench paces the flight tick (the TMS-8 config, the real code, the sensors aside) by a hardware timer at 100 and 400 Hz; a step costs the same at each, so the 200 Hz verdict follows from those runs. It passes when no period was missed, the p99 from the timer interrupt to the end of the step is within 50% of 5 ms (the rest is for what the bench does not run: the sensors, the recorder, the link) and no step took longer than 5 ms. The max rate is the rate whose 50% that p99 would just fill; the margin, it over 200 Hz: the spare a board has.
+**Which board can fly the coludo control loop.** coludo needs 200 Hz at least (5 ms): twice the flight's 100 Hz tick. The bench paces the flight tick (the TMS-8 config, the real code, the sensors aside) by a hardware timer at 100 and 400 Hz; a step costs the same at each, so the 200 Hz verdict follows from those runs. It passes when no period was missed, the p99 from the timer interrupt to the end of the step is within 50% of 5 ms (the rest is for what the bench does not run: the sensors, the recorder, the link) and no step took longer than 5 ms. The max rate is the rate whose 50% that p99 would just fill; the margin, it over 200 Hz: the spare. Both are one core's: the paced loop runs in one thread (on core 1 of a dual-core ESP32, the other core idle; the tick column comes from the flight group, on core 0), and a second core does not multiply them.
 
 | board | clock | timer ISR to loop, p99 | tick p99, worst stage | 100 Hz: ISR-to-done p99 (of 10 ms), missed | 400 Hz: ISR-to-done p99 (of 2.5 ms), missed | longest step | max rate | coludo 200 Hz |
 |---|---:|---:|---:|---:|---:|---:|---:|---|

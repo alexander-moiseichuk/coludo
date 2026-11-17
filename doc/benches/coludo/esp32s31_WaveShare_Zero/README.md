@@ -19,7 +19,7 @@ below is its run), against the P4 v1.3's suite-3 run (`esp32p4v1.3_WaveShare`, 3
 | codec (9) | 0.88x | 1.00x | 0.88x | 0.99x | 0.92x | 1.03x |
 | flight (32) | 0.42x | 0.47x | 0.65x | 0.73x | 0.68x | 0.77x |
 | storage (13), this board's flash part | 1.08x | -- | 1.12x | -- | 1.13x | -- |
-| timing (31) | 0.54x | 0.61x | 0.84x | 0.95x | 0.90x | 1.01x |
+| timing (31; 2 of them the notify round trip across the two cores) | 0.54x | 0.61x | 0.84x | 0.95x | 0.90x | 1.01x |
 
 - The probe finds `misa` `abcfimnsux`: M, A, F, Zba, Zbb, Zbs, Zbc, Zcb and Zcmp run, while D, Zbkb and Zicond trap --
   the P4 v3.2's instruction set, plus misa's S, supervisor mode, which neither P4 reports. ESP-IDF's soc caps give it
@@ -37,13 +37,14 @@ below is its run), against the P4 v1.3's suite-3 run (`esp32p4v1.3_WaveShare`, 3
   KB instruction cache, and the S31 has no L2 behind it. From the PSRAM (`s31-xip`) the same steps run 2.1-3.8x faster
   (61, 117, 96, 96 us); with Zb and Zcb compiled in (`s31-xip-zb`) 1.06-1.27x faster again, 49, 110, 78 and 79 us, p99
   66-121 us, where the P4 v3.2's tick gained 2% from Zb: here the denser code misses the cache less.
-- **The paced control loop holds 400 Hz**: in `s31-xip-zb` a step with a frame is done 128 us p99 after its ISR at
-  100 and at 400 Hz, 0 missed, the longest step 205 us: **19.5x spare over coludo's 200 Hz floor** (the P4s' 33-34x;
-  from the flash, `s31`: 334 us p99, 1.2 ms longest, 7.5x). The timer ISR wakes its task in 4.3-4.4 us (the P4
-  v1.3's 4.9), a notify round trip takes 13.6 us on one core and 15.1 us across (16.7, 17.5), a std Mutex lock and
-  unlock 2.8 us (4.2).
-- The flash part in DIO at 80 MHz reads 7.7 MB/s (the P4 v1.3's QIO part 11.7), erases 4 KB in 19 ms (26) and programs
-  256 B in 477-507 us (551); the ring's frame append takes 314-342 us p50 (368).
+- **The paced control loop holds 400 Hz**, in one thread on core 1 with core 0 idle, so its spare is one core's: in
+  `s31-xip-zb` a step with a frame is done 128 us p99 after its ISR at 100 and at 400 Hz, 0 missed, the longest step
+  205 us: **19.5x spare over coludo's 200 Hz floor** (the P4s' 33-34x; from the flash, `s31`: 334 us p99, 1.2 ms
+  longest, 7.5x). The timer ISR wakes its task in 4.3-4.4 us (the P4 v1.3's 4.9), a notify round trip takes 13.6 us
+  on one core and 15.1 us across (16.7, 17.5), a std Mutex lock and unlock 2.8 us (4.2).
+- The flash part in DIO at 80 MHz reads 7.4-7.8 MB/s (the P4 v1.3's QIO part 11.7), erases 4 KB in 19 ms (26) and
+  programs 256 B in 477-507 us (551); the ring's frame append takes 313-342 us p50 (368). The slower ends are `s31`,
+  whose code in the flash makes ESP-IDF park core 1 for each call.
 - The internal heap's low-water mark was 98-109 KB with the TMS-8 config loaded (the P4 v1.3's 227 KB, the C5's 39 KB).
   The die read 36-38 °C at the start and the end of the performance stage.
 - **Running it**: the S31's ROM loader with esptool 5.3.0 writes and verifies without the stub at 115200, but its

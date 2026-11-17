@@ -79,7 +79,7 @@ The S3's figure matches what Espressif publishes for one core (about 2.56/MHz), 
     `sqrt0.s`. GCC runs it 1.52x.
   - Over the sets, GCC runs 1.04x Rust's speed in integer work, 1.35x in f32 and 1.25x in SRAM.
 - **So the LX7 is slower per clock than Espressif's RISC-V core in silicon too, by less than Rust shows.**
-  - CoreMark, GCC on both cores, puts the S3 at 0.84x the P4 per MHz.
+  - CoreMark, one thread under GCC on each chip, puts the S3 at 0.84x the P4 per MHz.
   - The integer kernels run 0.60x the P4 per clock under Rust and 0.75x under GCC. With each chip's faster compiler
     per kernel they run 0.91x, leaving out the constant divide, which LLVM inlines on RISC-V and both compilers leave
     to the ROM on Xtensa (0.29x).
@@ -95,8 +95,8 @@ The S3's figure matches what Espressif publishes for one core (about 2.56/MHz), 
     0.50x;
   - its logging copies with `memcpy`, the ROM's in both languages, and checks its records with
     `recorder_wire::crc32`, the CRC-32 kernel's own code, whose C port GCC runs 1.63x;
-  - the caches and where the code runs moved the S3's spare 10x (1.9x to 18.6x: the largest caches about 5x, the PSRAM
-    about 2x); the compilers differ by 1.35x at most over a kernel set, 2.07x on one kernel.
+  - the caches and where the code runs moved the S3's one-core spare 10x (1.9x to 18.6x: the largest caches about 5x,
+    the PSRAM about 2x); the compilers differ by 1.35x at most over a kernel set, 2.07x on one kernel.
 - **The C5 runs the P4's core.** Its core ids are the P4's, without the F extension, and its Rust integer kernels match
   the P4's per clock to 0.2%, but for the 32-bit divide (one cycle more, 0.95x): 0.99x over the six. So the per-clock
   figures above stand for the C5's integer work too; its own GCC run is pending.

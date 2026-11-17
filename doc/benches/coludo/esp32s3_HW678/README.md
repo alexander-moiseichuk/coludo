@@ -1,7 +1,7 @@
 # coludo_bench: esp32s3_HW678
 
 A board marked **HW678** with no maker's name, sold as **YD-ESP32-S3-WROOM-1-N16R8** at about a third of the P4-WIFI6's
-price; this unit is the dearer version with an IPEX antenna connector, $5.30 ($5.48 in the 11.11 sale; the operator,
+price; this unit, the dearer IPEX-antenna version, is $8.69 under the P4-WIFI6 ($8.51 in the 11.11 sale; the operator,
 2026-11-16). It has the layout of VCC-GND Studio's YD-ESP32-S3 (源地, "source" and "ground": VCC-GND), which that studio
 says is widely copied, so this is likely a copy: 44 header pins (2 x 22, the ESP32-S3-DevKitC-1's), two USB-OTG pads on
 the bottom, and an RGB LED its factory image drove (`led_strip`, ESP-IDF v4.4-dev, 2021-08-17). The unit, USB console
@@ -29,7 +29,7 @@ suite-3 run (`esp32p4v1.3_WaveShare`, 360 MHz):
 | codec (9) | 0.59x | 0.89x | 0.60x | 0.89x | 0.59x | 0.89x |
 | flight (32) | 0.17x | 0.26x | 0.39x | 0.58x | 0.52x | 0.79x |
 | storage (13), this board's flash part | 2.14x | -- | 2.10x | -- | 2.23x | -- |
-| timing (31) | 0.24x | 0.35x | 0.50x | 0.74x | 0.66x | 0.98x |
+| timing (31; 2 of them the notify round trip across the two cores) | 0.24x | 0.35x | 0.50x | 0.74x | 0.66x | 0.98x |
 
 - **The probe passes all 15 Xtensa probes.** It runs one instruction of each option the S3's core-isa.h lists: MUL32,
   MUL32_HIGH, DIV32, MUL16, MAC16, FP with RECIP0, NSA, MINMAX, CLAMPS, SEXT, LOOPS, S32C1I and BOOLEANS. It also runs
@@ -63,7 +63,8 @@ suite-3 run (`esp32p4v1.3_WaveShare`, 360 MHz):
   - The largest caches (`s3-cache`) make it 6x faster: 106, 145, 157, 157 us.
   - Running from the PSRAM (`s3-xip`) makes it 1.8-1.9x faster again: 61, 82, 80, 81 us, p99 94-110 us. That is
     1.8-2.2x the P4's, its parts' ratio, so the tick is no longer bound by fetching its code.
-- **The paced control loop holds 400 Hz in every variant**, with 0 missed.
+- **The paced control loop holds 400 Hz in every variant**, with 0 missed, in one thread on core 1 with core 0 idle,
+  so each spare is one core's.
   - `s3-xip`: a step with a frame is done 130-135 us p99 after its ISR, the longest 381 us. That is **18.6x spare over
     coludo's 200 Hz floor**, beside the S31's 19.5x (the P4s' 33-34x).
   - `s3-cache`: 257-266 us, the longest 1.38 ms, 9.4x.
@@ -74,8 +75,9 @@ suite-3 run (`esp32p4v1.3_WaveShare`, 360 MHz):
   from 100 KB (`s3`) to 51-52 KB. That is more than the C5's 39 KB, a quarter of the P4 v1.3's 227 KB, and before any
   Wi-Fi.
 - **The flash part** reads 9.5-9.7 MB/s in DIO at 80 MHz (the P4 v1.3's QIO part: 11.7). It programs 256 B in
-  373-401 us (551) and appends the ring's frames in 252-280 us p50 (368). It erases 4 KB in 20-21 ms (26) and 64 KB
-  in 139-141 ms (110).
+  373-401 us (551) and appends the ring's frames in 252-280 us p50 (368); the slower ends are `s3` and `s3-cache`,
+  whose code in the flash makes ESP-IDF park core 1 for each call. It erases 4 KB in 20-21 ms (26) and 64 KB in
+  139-141 ms (110).
   - The storage score's 2.1-2.2x comes mostly from one case: a blank 4 KB sector erases in 213-241 us p50 (the P4's
     part: 19.4 ms), as if the part returns at once on a blank sector. That case alone counts 83-91x in two metrics; the rest
     run 0.8-1.5x.

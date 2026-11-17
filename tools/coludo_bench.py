@@ -353,9 +353,10 @@ def control_table(boards: dict[str, list[tuple[str, str, str, str]]]) -> list[st
     """Which boards can fly coludo's control loop, as a table: per board (hosts aside) its measured clock, the timer
     interrupt's wake of the loop (p99), the flight's whole tick at its worst stage (p99), the loop paced at each of
     CONTROL_RATES (the p99 from the timer's interrupt to the tick's end, its share of the period, the periods missed),
-    the longest step, the most a loop could be paced at with that p99 in CONTROL_SHARE of the period, and the verdict
-    against coludo's floor, COLUDO_FLOOR Hz: nothing missed, the p99 within CONTROL_SHARE of its period, no step over
-    the period. The step costs the same at every rate measured, so the floor's verdict follows from them."""
+    the longest step, the most a loop could be paced at on its one core with that p99 in CONTROL_SHARE of the period (a
+    second core does not multiply it: the tick is one thread), and the verdict against coludo's floor, COLUDO_FLOOR Hz:
+    nothing missed, the p99 within CONTROL_SHARE of its period, no step over the period. The step costs the same at
+    every rate measured, so the floor's verdict follows from them."""
     floor = 1e6 / COLUDO_FLOOR
     rates = ' and '.join(str(rate) for rate in CONTROL_RATES)
     out = [
@@ -366,7 +367,9 @@ def control_table(boards: dict[str, list[tuple[str, str, str, str]]]) -> list[st
         f'period was missed, the p99 from the timer interrupt to the end of the step is within '
         f'{CONTROL_SHARE:.0%} of {floor / 1000:g} ms (the rest is for what the bench does not run: the sensors, the '
         f'recorder, the link) and no step took longer than {floor / 1000:g} ms. The max rate is the rate whose '
-        f'{CONTROL_SHARE:.0%} that p99 would just fill; the margin, it over {COLUDO_FLOOR} Hz: the spare a board has.',
+        f'{CONTROL_SHARE:.0%} that p99 would just fill; the margin, it over {COLUDO_FLOOR} Hz: the spare. Both are one '
+        "core's: the paced loop runs in one thread (on core 1 of a dual-core ESP32, the other core idle; the tick "
+        'column comes from the flight group, on core 0), and a second core does not multiply them.',
         '',
         '| board | clock | timer ISR to loop, p99 | tick p99, worst stage | '
         + ' | '.join(f'{rate} Hz: ISR-to-done p99 (of {1000 / rate:g} ms), missed' for rate in CONTROL_RATES)
