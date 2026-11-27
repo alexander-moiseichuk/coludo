@@ -11,10 +11,11 @@ absent, and it had no SEN0697 entries, so the module went unused.
 
 **Generated, not hand-kept:** `python3 tools/make_telemetry_config.py --launch 20261205 --board TMS-8B`. That is
 config_default 20261005 (the SEN0697 primary, the SEN0253 off), a declared v0.1 (no `layout` key), and 7C's absent
-parts off (the INA226, the VL53L1X entry). Against 7C's config only these change:
-- the id and the name;
-- the SEN0697's three entries, the SEN0253's two off, and the priorities behind the SEN0697 (the ADXL375 behind the
-  BMI323 on `accel`);
+parts off: the INA226, and the VL53L1X entry config_default carries since 2026-10-02. Against 7C's config only these
+change:
+- the id, the name and the `version` (20260828 to 20261005);
+- the SEN0697's three entries, a `laser_agl_l1x` entry (off; 7C's config has none), the SEN0253's two off, and the
+  priorities behind the SEN0697 (the ADXL375 behind the BMI323 on `accel`);
 - config_default's `accel_int1` (GPIO 4, the ADXL375's INT1, before `adxl375_int`) and the sequencer's
   `land_timeout_ms`.
 
@@ -27,10 +28,19 @@ parts off (the INA226, the VL53L1X entry). Against 7C's config only these change
 **Open:**
 - **Calibrations:** the BMM350 needs a slow, level full circle in the airframe, then `calibrate mag_bmm350`; the pitot
   tare is for the pad, in still air.
-- **The SEN0697's axes on this airframe:** plan B has no `axes` key, and the rest check proves only the z axis.
-  - On TMS-7F the same module read x left and y aft (the BMI323), y right and z down (the BMM350)
-    ([TMS-8](../TMS-8/README.md)).
-  - If 8B's BMM350 sits like that (turned 180° about x, so y and z reversed), plan B's flat mag heading turns the
-    wrong way: the offset it learns from the GNSS track absorbs a turn about the vertical, not a reversed y. The raw
-    counts are logged either way.
-  - The check, after the calibration: in a slow level turn, the heading must rise as the nose turns right.
+- **Plan B's attitude frame:** plan B has no `axes` key and computes in the aerospace frame (x forward, y right, z
+  down) on the parts' raw axes (the Rust port's `crates/control/src/attitude.rs` sets out both frames). On 8B the
+  LSM6DSO32 and the BMI323 read +1 g on z at rest: z up.
+  - **The magnetometer reads the right way.** On the SEN0697 the BMM350's z is opposite the BMI323's (on TMS-7F the
+    BMI323 read x left and y aft, the BMM350 y right and z down; [TMS-8](../TMS-8/README.md)). So 8B's BMM350 is z
+    down, plan B's own frame, and `atan2(-y, x)` turns clockwise. A turn of the module about the vertical is the
+    constant the offset learnt from the GNSS track absorbs.
+  - **The gyro heading runs backwards.** Plan B integrates the yaw from +gz, which a z-up part reads positive in a
+    LEFT turn. Until a GNSS track above 5 m/s teaches the magnetometer's offset, `attitude`'s heading is that gyro
+    alone, so on the ground it falls as the nose turns right. Its pitch likely reads nose-down positive too, if the
+    LSM6DSO32's x points forward.
+  - **For the data:** the rates and the magnetometer are logged at full rate (`mag_bmm350`: once calibrated, x and y
+    re-centred and scaled to ±1000, z raw), so the flight's attitude is recomputed from them, not taken from
+    `attitude`.
+  - **The check:** after the calibration, in a slow level turn, `atan2(-y, x)` of `mag_bmm350`'s counts must rise as
+    the nose turns right. `attitude`'s heading on the bench tests the gyro, not the magnetometer.

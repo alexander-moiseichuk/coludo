@@ -100,7 +100,8 @@ _CATAPULT_SEQUENCER: dict = {
     'flight_timeout_ms': 30000,  # RSO backstop: a 3 m hop is over in seconds, not the 300 s of a rocket
 }
 
-# The launch these profiles are generated FOR. Rocket, for the 2026-09-05 flights of TMS-7/7A/7B/7C/7D.
+# The launch mode these profiles are generated FOR: rocket, for TMS-7C's and 7D's flights (planned for 2026-09-05,
+# flown 2026-10-03) and TMS-8B's on an F15 (2026-12-05).
 # Switch to 'catapult' only to regenerate profiles for a bench hop, and switch it back afterwards.
 _LAUNCH_MODE: str = 'rocket'
 

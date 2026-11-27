@@ -2,8 +2,8 @@
 
 `tms8.config` is the board config of the TMS-8 instance with a controller, as the operator described the airframe on
 2026-10-14: since 2026-11-15 that is **TMS-8C**, TMS-7F's electronics with three MG90S (TMS-8 is the model; the
-instances are TMS-8A, 8B, 8C; [the launch](../README.md)). Its id stays `TMS-8` until 7F's electronics are renamed in
-the trials.
+instances are TMS-8A, 8B, 8C; [the launch](../README.md)). Its id is `TMS-8C` since the operator renamed 7F's
+electronics on 2026-11-26. The folder stays `TMS-8`: the golden writer test reads the file by that path.
 
 **BOOSTING is passive: `"boost_active": false` (2026-11-15).** The printed frame's stack is unstable in the boost, and
 its surfaces act reversed there ([models/TMS-8](../../../models/TMS-8/README.md)). The switch keeps the fins neutral
@@ -13,10 +13,13 @@ through the boost, whatever `stages` (BOOSTING still listed) and `boost_law` (`l
 - **The model's verdict:** on this stack the lean law does worse than passive. So `true` is a field call.
 - **The firmware must know the switch:** an image built from `boost_active`'s commit on. An older image ignores the key
   and flies the lean law. Flash or OTA the 8C board before the day, and check `get-config` shows the key in its flight
-  entry.
+  entry. **Done 2026-11-26:** 8C runs build `7119df9e` (the branch at `6d04b42`, flashed over USB). It still carries
+  its bench config, not this file (below).
 
 **Set:**
-- **Board:** id `TMS-8`, `layout: auto` (the v1.1 detection), the Rust avionics.
+- **Board:** id `TMS-8C`, `layout: auto` (the v1.1 detection), the Rust avionics.
+- **No flight recorder:** the old recorder board is too long for the TMS-8 frame (the operator, 2026-11-26). The
+  `recorder` entry has no UART link, so no `uart_saver` starts; the board's own ring and its SD saver record as before.
 - **Attitude:** the SEN0697 as mounted on TMS-7F (BMI323 `-y+x+z`, BMM350 `+x-y-z`, proven by hand 2026-10-08), the
   BMP581 beside it.
 - **GNSS:** the NEO-M8N (`neom8n`, 5 Hz) with the **BT-580 antenna** (the operator, 2026-10-15: lighter than the
@@ -42,6 +45,10 @@ through the boost, whatever `stages` (BOOSTING still listed) and `boost_law` (`l
 
 **Never install this config on a bench board on the 1 A supply:** concurrency 3 lets all three fins slew at once, and
 a 1 A supply browns out (it likely cost a servo on 2026-08-29).
+
+**On the bench (2026-11-26)** 8C runs TMS-7F's config renamed, on the battery simulator: id `TMS-8C`, the `mg90s`
+driver for its MG90S, the recorder without its UART link, `fins.concurrency` 1 and `flight` off (config id
+`f78f75b47848`; TMS-7F's previous config is backed up in `device_backups/coludo/`).
 
 Checked: the Rust SITL flies it (TMS-8 airframe, F15, 285 g, noise 0.1): DONE, in the zone at 38.2 m, apogee 231 m;
 with the boost law on the 6-DoF stack (7D's, the only profile near it): no loop, the burn's path 89 deg in calm air
