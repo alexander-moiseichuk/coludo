@@ -11,10 +11,12 @@ light and dark themes alike. numpy + PIL only (no matplotlib, no GPU).
   tools/render_model.py models/TMS-7/glider.stl --up=-y --fins models/TMS-7/glider/Fin.stl --out tms7.png
   tools/render_model.py models/TMS-7/glider.stl --up=-y --fins models/TMS-7/glider/Fin.stl --frames 36 --width 480 \
       --elevation 25 --out doc/photos/TMS-7_glider_turntable.png
-  tools/render_model.py models/TMS-8/v1/glider.stl --forward=-y --up=z --fins models/TMS-7/glider/Fin.stl \
-      --fin-angles 0,90,270 --fin-root 22.5,198,198 --fin-trailing=-175,-142.2,-142.2 --colour 46,46,50 \
-      --fin-colour 205,150,20 --specular 0.45 --rim 110,112,120 --frames 36 --width 480 --elevation 25 \
+  tools/render_model.py models/TMS-8/glider.stl --forward=-y --up=z --fins models/TMS-8/glider/Fin.stl \
+      --fin-angles 0,90,270 --fin-root 22.5,30,30 --fin-trailing=-180.2,-172.1,-172.1 --colour 46,46,50 \
+      --fin-colour 205,150,20 --specular 0.45 --rim 110,112,120 --frames 36 --width 480 --elevation 15 \
       --out doc/photos/TMS-8_glider_turntable.png
+  # V1's picture (until 2026-11-26): models/TMS-8/v1/glider.stl, TMS-7's Fin.stl, --fin-root 22.5,198,198
+  # --fin-trailing=-175,-142.2,-142.2 --elevation 25
 
 --forward and --up name the mesh axes the airframe's nose and top lie along (TMS-7's meshes: z forward, -y up: the
 wings and the camera hole are on the belly); the view then turns --azimuth degrees about the up axis from the right
@@ -26,10 +28,12 @@ largest y, its x the thickness (TMS-7's Fin.stl). Each copy stands at one of --f
 toward the left wing), its z 0 at --fin-root mm from the tube's axis, its trailing edge at --fin-trailing mm along the
 nose axis (the mesh's own coordinate); either takes one value for every fin or one per angle. TMS-7's defaults: three
 at 120 degrees, the yaw fin on top and the two elevons below the wings' plane (doc/photos/TMS-7_glider_static_burn.jpg),
-their trailing edges flush with the tail. TMS-8 carries the same fin three ways: the yaw fin on top, flush with the
-tail, and one on each wing tip's servo, outboard (models/TMS-8/README.md). Its picture puts the tip fins at the pods'
-faces (198 mm out) where the MG90S's head really holds them ~16 mm further out: the gap read as fins detached from the
-wing (the operator). --fin-colour paints the fins apart from the frame (TMS-8: deep yellow on black).
+their trailing edges flush with the tail. TMS-8's V2 carries its own, bigger fin (models/TMS-8/glider/Fin.stl) as
+TMS-7 does (the operator, 2026-11-26): the yaw fin on top and two elevons level with the wing at the body's sides,
+behind it, each trailing edge where tools/model_analysis_v2.py puts its MG90S's shaft. The picture puts their roots on
+the body's skin, where the MG90S's head really holds them ~16 mm out: in V1's picture that gap read as fins detached
+from the wing (the operator). V2 looks down 15 degrees, not 25: its span and its yaw fin overflow the 2:1 frame of a
+turntable at 25. --fin-colour paints the fins apart from the frame (TMS-8: deep yellow on black).
 
 --specular adds a highlight where a face mirrors the light toward the viewer, the share of white it reaches, and --rim
 a thin outline of that colour around the silhouette: a dark print (TMS-8's black) keeps its shape on GitHub's dark

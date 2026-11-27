@@ -4,9 +4,9 @@
 
 ### A rocket-boosted glider that flies itself home
 
-<img src="doc/photos/TMS-7_glider_turntable.png" width="400" alt="The TMS-7 glider, rendered from its 3D-printing model"> <img src="doc/photos/TMS-8_glider_turntable.png" width="400" alt="The TMS-8 glider: a black fixed delta wing, TMS-7's fins in yellow on its wing tips and its tail">
+<img src="doc/photos/TMS-7_glider_turntable.png" width="400" alt="The TMS-7 glider, rendered from its 3D-printing model"> <img src="doc/photos/TMS-8_glider_turntable.png" width="400" alt="The TMS-8 glider (V2): a black swept wing with sharklets, and its three fins in yellow at the tail: two elevons behind the wing and the yaw fin on top">
 
-<sub>TMS-7, folding wings (flown 2026-10-03) · TMS-8, a fixed delta wing (V1, 2026-11-15)</sub>
+<sub>TMS-7, folding wings (flown 2026-10-03) · TMS-8, a fixed swept wing (V2, 2026-11-26)</sub>
 
 [![flight firmware: Rust](https://img.shields.io/badge/flight%20firmware-Rust-dea584?logo=rust&logoColor=white)](src/avionics/README.md)
 [![born in MicroPython](https://img.shields.io/badge/born%20in-MicroPython-2b2728?logo=micropython&logoColor=white)](#micropython-first-rust-now)
@@ -75,7 +75,7 @@ the rod, looped and was down within five seconds. Its on-board camera saw all of
 </tr>
 </table>
 
-Next is **TMS-8**: a new glider with a fixed delta wing
+Next is **TMS-8**: a new glider with a fixed swept wing
 ([its model, and what the shape means for flight](models/TMS-8/README.md)), for the
 [launch on **5 December 2026**](launches/README.md).
 
