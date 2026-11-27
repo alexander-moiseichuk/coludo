@@ -11,7 +11,7 @@ light and dark themes alike. numpy + PIL only (no matplotlib, no GPU).
   tools/render_model.py models/TMS-7/glider.stl --up=-y --fins models/TMS-7/glider/Fin.stl --out tms7.png
   tools/render_model.py models/TMS-7/glider.stl --up=-y --fins models/TMS-7/glider/Fin.stl --frames 36 --width 480 \
       --elevation 25 --out doc/photos/TMS-7_glider_turntable.png
-  tools/render_model.py models/TMS-8/glider.stl --forward=-y --up=z --fins models/TMS-7/glider/Fin.stl \
+  tools/render_model.py models/TMS-8/v1/glider.stl --forward=-y --up=z --fins models/TMS-7/glider/Fin.stl \
       --fin-angles 0,90,270 --fin-root 22.5,198,198 --fin-trailing=-175,-142.2,-142.2 --colour 46,46,50 \
       --fin-colour 205,150,20 --specular 0.45 --rim 110,112,120 --frames 36 --width 480 --elevation 25 \
       --out doc/photos/TMS-8_glider_turntable.png

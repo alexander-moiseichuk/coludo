@@ -54,8 +54,8 @@ def split(facets: numpy.ndarray, axis: int, value: float) -> numpy.ndarray:
 
 def cut_glider(cut: float) -> numpy.ndarray:
     """V1's Body and Lid with the wing outside the body ending `cut` mm earlier and the tip pods gone."""
-    body = load(os.path.join(model_analysis._MODEL, 'glider', 'Body.stl'))
-    lid = load(os.path.join(model_analysis._MODEL, 'glider', 'Lid.stl'))
+    body = load(os.path.join(model_analysis._GLIDER_V1, 'Body.stl'))
+    lid = load(os.path.join(model_analysis._GLIDER_V1, 'Lid.stl'))
     facets = numpy.concatenate([body, lid])
     trailing_edge = facets[:, :, 1].max() - cut
     for axis, value in ((0, _BODY_HALF_MM), (0, -_BODY_HALF_MM), (0, _POD_MM), (0, -_POD_MM), (1, trailing_edge)):
@@ -181,12 +181,12 @@ def main() -> int:
     os.makedirs(_OUT, exist_ok=True)
     concept = cut_glider(args.cut)
     write_stl(os.path.join(_OUT, 'glider.stl'), concept)
-    body = load(os.path.join(model_analysis._MODEL, 'glider', 'Body.stl'))
+    body = load(os.path.join(model_analysis._GLIDER_V1, 'Body.stl'))
     fin = load(model_analysis._FIN)
     _, fin_edges = model_analysis.fin_planform(fin)
     v1, v2 = outline(body), outline(concept)
     # the numbers the drawings mark, from the analysis's own functions (8B, the elevons at the body's sides)
-    glider = numpy.concatenate([body, load(os.path.join(model_analysis._MODEL, 'glider', 'Lid.stl'))])
+    glider = numpy.concatenate([body, load(os.path.join(model_analysis._GLIDER_V1, 'Lid.stl'))])
     mask, low = model_analysis.silhouette(glider, [0, 1])
     nose, half = glider[:, :, 1].min(), glider[:, :, 0].max()
     reference = math.pi * (model_analysis._DIAMETER_MM / 2000.0) ** 2

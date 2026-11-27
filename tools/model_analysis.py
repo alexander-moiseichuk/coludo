@@ -34,6 +34,7 @@ from render_model import load  # noqa: E402
 
 _ROOT: str = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 _MODEL: str = os.path.join(_ROOT, 'models', 'TMS-8')
+_GLIDER_V1: str = os.path.join(_MODEL, 'v1', 'glider')  # V1's Body and Lid (eeb79d7), kept beside V2 since 63c89b8
 _FIN: str = os.path.join(_ROOT, 'models', 'TMS-7', 'glider', 'Fin.stl')
 _PIXEL_MM: float = 0.25  # the silhouettes' resolution
 _TIP_HUB_Y: float = 112.2  # the tip servo's shaft, mesh y: the rear of the pod's pocket (y 94.9-118.1; the operator)
@@ -361,8 +362,8 @@ def _tip_parts(fin_edges: list, hub: float) -> list:
 
 def main() -> int:
     """Measure, fly the lattice, weigh, and print the README's tables."""
-    body = load(os.path.join(_MODEL, 'glider', 'Body.stl'))
-    lid = load(os.path.join(_MODEL, 'glider', 'Lid.stl'))
+    body = load(os.path.join(_GLIDER_V1, 'Body.stl'))
+    lid = load(os.path.join(_GLIDER_V1, 'Lid.stl'))
     glider = numpy.concatenate([body, lid])
     fin = load(_FIN)
     nose = glider[:, :, 1].min()

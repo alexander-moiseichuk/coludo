@@ -4,6 +4,10 @@ TMS-8 is the model; **TMS-8A, 8B, 8C** (and maybe 8D) are its instances (the nam
 `eeb79d7`: `glider/` (Body, Lid; `glider.stl` both together) and `booster/` (Bottom, Top, Cap, Fin Extender;
 `booster.stl` the assembly, with a nose cone for a booster-alone flight).
 
+**Since `63c89b8` (2026-11-26) the glider files at this level are V2**: a more classical layout with thinner wings and
+its own `glider/Fin.stl`, which 8A and 8C fly. V1's glider, which 8B keeps, is in [`v1/`](v1/) (the files of
+`eeb79d7`), and this page is V1's analysis, run on those; the booster is the same for both.
+
 The glider is a **fixed cranked delta**, Rafale-like: the wing starts almost at the nose, a square body runs down its
 middle, and the tips carry the servos. It replaces TMS-7's folding wings: the glider is stiffer, and the booster still
 pushes it from behind. The wing plate runs outside the body and a shelf crosses the body 1 cm inside, together
