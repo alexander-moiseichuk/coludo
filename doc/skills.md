@@ -330,7 +330,8 @@ All Control code lives in `src/control/` and is plain **CPython 3.12** for the h
 For anything past a one-off poke, drive the board over CC instead of the interactive console — it
 is the *designed* control channel (the dispatcher already answers `verify`/`probe`/`inspect`/
 `update`/`arm`/`tlm`/`get-config`/`set-config`/...), and it sidesteps the flaky USB-CDC/rshell path
-for complex bring-up. Start the hub once (`cd src/control && python3 main.py`); the board joins
+for complex bring-up. Start the hub once (`tools/control_center.sh`, which keeps the hub's whole console
+in `~/coludo_cc_logs/`, one log per run; or `cd src/control && python3 main.py`); the board joins
 `panda` and dials in. Then each command is one scriptable line with a verdict exit code:
 
 ```
