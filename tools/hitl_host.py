@@ -70,13 +70,21 @@ HOST_AIRFRAMES: airframes the host flies that plan B's sim_model (frozen with sr
 sim_model.AIRFRAMES' form plus `mass_g`, the glider mass their speeds are for: at another mass the same lift
 coefficients fly at the square root of the mass ratio (airframe_speeds). Registered into sim_model.AIRFRAMES below,
 so --airframe and the Body take them as their own; the airframes sim_model carries keep their speeds at any mass.
- * 'tms8v1': the TMS-8 frame as printed (models/TMS-8, V1, 2026-11-15), its glide and boost drag from its STL
-   (models/TMS-8/README.md, tools/model_analysis.py): a cranked delta of 812 cm^2 with the tip fins, L/D 6.9 at a lift
-   coefficient of 0.30 (13.6 m/s at TMS-8B's 282 g), the 1-g stall at 0.8 (8.3 m/s), the stack's CdA 0.0031 m^2. Not
-   measured in flight: a glide test replaces it, as TMS-7's catapult did AIR_QUALITY.
+ * 'tms8v1': the TMS-8 V1 frame as printed (models/TMS-8/v1, 2026-11-15), its glide and boost drag from its STL
+   (models/TMS-8/v1/README.md, tools/model_analysis.py): a cranked delta of 812 cm^2 with the tip fins, L/D 6.9 at a
+   lift coefficient of 0.30 (13.6 m/s at TMS-8B's 282 g), the 1-g stall at 0.8 (8.3 m/s), the stack's CdA 0.0031 m^2.
+   Not measured in flight: a glide test replaces it, as TMS-7's catapult did AIR_QUALITY.
+ * 'tms8v2': TMS-8's V2 glider (models/TMS-8/README.md, 63c89b8) as TMS-8C flies it (three servos, balanced at 172 mm),
+   derived the same way by tools/model_analysis_v2.py but trimmed: V2 glides with its elevons trailing edge up, and
+   its polar is the trimmed loading's. A swept wing of 810 cm^2 with the elevons at the body's sides, L/D 5.4 at a
+   lift coefficient of 0.28 (13.3 m/s at 8C's 249 g, the elevons at -7.5 deg); the 1-g stall trimmed at the wing's
+   stall angle, 17.1 deg, where its untrimmed lattice reaches V1's 0.8: a lift coefficient of 0.61 with the elevons at
+   -14.2 deg (9.0 m/s); the stack's CdA 0.0033 m^2. TMS-8A, with no servos and no board, glides passively at its
+   fixed fins' setting and flies no endgame: no airframe here. Not measured in flight either.
 """
 HOST_AIRFRAMES: dict = {
     'tms8v1': {'air_quality': 6.9, 'trim_ms': 13.6, 'stall_ms': 8.3, 'boost_cda': 0.0031, 'mass_g': 282},
+    'tms8v2': {'air_quality': 5.4, 'trim_ms': 13.3, 'stall_ms': 9.0, 'boost_cda': 0.0033, 'mass_g': 249},
 }
 for _name, _frame in HOST_AIRFRAMES.items():
     sim_model.AIRFRAMES.setdefault(_name, _frame)

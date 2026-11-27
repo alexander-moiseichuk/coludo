@@ -2,7 +2,7 @@
 """
 Coludo project, copyright under MIT license, Alexander Moiseichuk
 
-The TMS-8 model's analysis (models/TMS-8/README.md): what its STL meshes say about the glide and the boost, before
+The TMS-8 model's analysis (models/TMS-8/v1/README.md): what its STL meshes say about the glide and the boost, before
 any flight. numpy + PIL only.
 
   tools/model_analysis.py                 # every table of the README, from models/TMS-8 and TMS-7's Fin.stl

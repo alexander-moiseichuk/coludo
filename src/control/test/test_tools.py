@@ -2057,6 +2057,33 @@ def test_boost_sweep_scores_a_flight_and_keeps_the_matrix_out_of_the_grid():
     lines = boost_sweep.summary(grid + matrix)
     assert [(line['margin_cal'], line['wind_ms'], line['flights'], line['loops']) for line in lines] == [
         (-1.5, 0.0, 1, 1), (0.5, 3.0, 2, 0), (0.5, 6.0, 1, 1)], lines
+    # NEGATIVE: a grid flight short of DONE (a BOOST line, then the SITL stalled) counts in the flights and not_done,
+    # never in the loops, the medians or the zone, and its cell reads n/a; a cell of none such has no verdict at all
+    stalled = dict(looped, outcome='none', law='lean', margin_cal=0.5, wind_ms=3.0, run=3, board='sitl', scenario='')
+    unfinished = dict(empty, law='lean', margin_cal=-1.0, wind_ms=0.0, run=1, board='sitl', scenario='')
+    # as boost_8c's lean -1.0 cal at 4.5 m/s, a stalled flight whose every figure differs from its cell's done
+    # flight's, here landed inside the zone too
+    lost = boost_sweep._score('SESSION 001 F15\nLANDED miss=3.1 inside=True aloft=4.8 apogee=113\n'
+                              'BOOST path_min=-33.3 tilt_max=177.7 looped=True burnout=18.3\n')
+    mixed = [dict(score, law='lean', margin_cal=1.0, wind_ms=0.0, run=1, board='sitl', scenario=''),
+             dict(lost, law='lean', margin_cal=1.0, wind_ms=0.0, run=2, board='sitl', scenario='')]
+    cells = {(line['margin_cal'], line['wind_ms']): line
+             for line in boost_sweep.summary(grid + [stalled, unfinished] + mixed)}
+    stalled_cell = cells[0.5, 3.0]
+    assert (stalled_cell['flights'], stalled_cell['loops'], stalled_cell['not_done'],
+            stalled_cell['median_path_min_deg']) == (3, 0, 1, 74.0), stalled_cell
+    assert boost_sweep._cell_text(stalled_cell, 'median_path_min_deg') == '74 n/a 1/3'
+    mixed_cell = cells[1.0, 0.0]
+    assert lost['outcome'] == 'none' and (
+        mixed_cell['flights'], mixed_cell['loops'], mixed_cell['not_done'], mixed_cell['in_zone'],
+        mixed_cell['median_path_min_deg'], mixed_cell['median_tilt_max_deg'], mixed_cell['median_apogee_m'],
+        mixed_cell['median_aloft_s']) == (2, 0, 1, 1, 74.0, 21.5, 171, 98.0), mixed_cell
+    assert boost_sweep._cell_text(mixed_cell, 'median_path_min_deg') == '74 n/a 1/2'
+    assert boost_sweep._cell_text(cells[-1.0, 0.0], 'median_path_min_deg') == 'n/a 1/1', cells[-1.0, 0.0]
+    assert boost_sweep._cell_text(cells[0.5, 6.0], 'median_path_min_deg') == 'LOOP 1/1'
+    # the envelope's title: the wind toward east meets a dorsal side facing east (the default) on the ventral side
+    assert boost_sweep._wind_side([]).startswith('the crosswind on its ventral side')
+    assert boost_sweep._wind_side(['--stack-azimuth', '270']).startswith('the crosswind on its dorsal side')
     assert boost_sweep.matrix_summary(grid + matrix) == [
         {'law': 'lean', 'flights': 1, 'loops': 0, 'median_path_min_deg': 74.0, 'median_miss_m': 12.5, 'in_zone': 1,
          'median_apogee_m': 171}]

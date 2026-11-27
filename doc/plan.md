@@ -93,7 +93,7 @@ Required hardware and the phased development roadmap. Architecture lives in
   launch config ([`launches/20261205/TMS-8`](../launches/20261205/TMS-8/README.md): the visual fin trims and
   `final_approach_agl`) and the field-day checks ([`field_checks.md`](field_checks.md): a real GNSS fix, the beacons'
   range, the batteries' time).
-  - **The V1 frame arrived (2026-11-15, `eeb79d7`; [`models/TMS-8`](../models/TMS-8/README.md),
+  - **The V1 frame arrived (2026-11-15, `eeb79d7`; [`models/TMS-8/v1`](../models/TMS-8/v1/README.md),
     [`sims/TMS-8-stl_v1`](sims/TMS-8-stl_v1/README.md)).** TMS-8 is now the model and its instances are TMS-8A
     (camera + logger, 240 g, booster 135 g), 8B (7C's electronics, 282 g, booster 123 g), 8C (7F's electronics,
     3 x MG90S, printing), maybe 8D. From its STL: a 749 cm² cranked delta (812 cm² with the tip fins), L/D ~6.9 against
@@ -106,6 +106,15 @@ Required hardware and the phased development roadmap. Architecture lives in
 
     The operator's plan: assemble the three electronically ready airframes, gather the safe data first (swing tests,
     glide tests, the boosters alone), then the improvements.
+  - **The V2 frame arrived (2026-11-26, `63c89b8`; [`models/TMS-8`](../models/TMS-8/README.md),
+    [`sims/TMS-8-stl_v2`](sims/TMS-8-stl_v2/README.md)).** A more classical layout with thinner wings: 8A (180.8 g,
+    no servos) and 8C (249 g) fly it, 8B keeps V1. It fixes the trim and not the boost:
+    - **The glide:** the elevons trim a lift coefficient of 0.3 at -7.9° at 172 mm; 8C's L/D is 5.4 trimmed, and in
+      the SITL its landing is no worse than V1's.
+    - **The boost:** every V2 stack as built loops, -2.19 cal (8C) and -2.89 cal (8A) in the wing's plane (-3.02 /
+      -3.72 with the wing's downwash on the booster fins); BOOSTING stays passive.
+    - **The balance:** at V1's print density, the payload as far forward as it fits, the gliders balance at 186.3 mm
+      (8A) and 190.8 mm (8C, its neutral point), not 172: weigh the frames first.
   - Carried over from phase 6's close:
   - a fast first heading capture after the separation or a warm start (at 7.5 the filter needs ~10 s to find north,
     at 5 ~2 s), and the wind estimate gated until then;

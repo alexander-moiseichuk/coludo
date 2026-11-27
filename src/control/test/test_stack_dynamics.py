@@ -25,6 +25,19 @@ def _fly(stack, seconds: float, fins: tuple = (0.0, 0.0, 0.0)) -> None:
         stack.step(0.01, fins)
 
 
+def _lowest_nose(profile: dict, wind: float = 0.0, azimuth: float = 0.0, tilt_deg: float = 0.0) -> float:
+    """
+    The lowest the nose gets (degrees above the horizon) through the burn, 2.6 s in the host's steps: the crosswind
+    blowing toward east against the dorsal side's `azimuth`, the rod tilted `tilt_deg` toward the dorsal side.
+    """
+    stack = stack_dynamics.Stack(profile, wind, 0.0, azimuth, tilt_deg, azimuth)
+    lowest = 90.0
+    for _ in range(260):
+        stack.step(0.01)
+        lowest = min(lowest, stack.nose_elevation())
+    return lowest
+
+
 def test_the_motor_is_the_measured_f15():
     assert 40.5 < stack_dynamics.impulse_of() < 42.5, stack_dynamics.impulse_of()
     assert stack_dynamics.thrust_at(0.30) > 30.0, 'the 32 N spike'
@@ -147,7 +160,7 @@ def test_tms7_climbs_to_its_apogee_and_a_thin_margin_does_not():
 
 def test_tms8_departs_in_calm_air_and_a_stable_margin_does_not():
     """
-    models/TMS-8/README.md: the printed TMS-8 stacks are unstable in the wing's plane (-2.2 / -1.5 cal) and their
+    models/TMS-8/v1/README.md: the printed TMS-8 stacks are unstable in the wing's plane (-2.2 / -1.5 cal) and their
     cambered wing pushes from the first metre, so they loop under thrust even in calm air off the 1.5 m rail.
     """
     for name in ('tms8a', 'tms8b'):
@@ -160,15 +173,48 @@ def test_tms8_departs_in_calm_air_and_a_stable_margin_does_not():
                 horizontal = stack.seconds
         assert horizontal is not None and horizontal < 1.3, (name, horizontal)  # under thrust, ~10 m up
         assert highest < 30.0, (name, highest)  # it cartwheels low, the motor still burning
-    # NEGATIVE: the same stack with a symmetric wing and +1.5 cal in the wing's plane climbs straight
+    # NEGATIVE: the same stack with a symmetric wing and +1.5 cal in the wing's plane climbs straight off a rod tilted
+    # 1 deg toward its dorsal side...
     fixed = dict(stack_dynamics.STACKS['tms8a'], pitch_forcing=0.0, margin_cal=(1.5, 2.83))
-    stack = stack_dynamics.Stack(fixed)
-    _fly(stack, 2.6)
-    assert stack.nose_elevation() > 89.9, stack.nose_elevation()
+    assert _lowest_nose(fixed, tilt_deg=1.0) > 85.0, _lowest_nose(fixed, tilt_deg=1.0)
     # ...and in a 3 m/s crosswind against the wing it leans into the wind without looping
-    stack = stack_dynamics.Stack(fixed, 3.0, 0.0, 90.0)
-    _fly(stack, 2.6)
-    assert 45.0 < stack.nose_elevation() < 89.0, stack.nose_elevation()
+    assert 45.0 < _lowest_nose(fixed, 3.0, 90.0) < 89.0, _lowest_nose(fixed, 3.0, 90.0)
+    # ...where the same symmetric stack at its as-built margin loops either way: the margin decides
+    built = dict(stack_dynamics.STACKS['tms8a'], pitch_forcing=0.0)
+    assert _lowest_nose(built, tilt_deg=1.0) < 0.0 and _lowest_nose(built, 3.0, 90.0) < 0.0, (
+        _lowest_nose(built, tilt_deg=1.0), _lowest_nose(built, 3.0, 90.0))
+
+
+def test_tms8_v2_departs_in_calm_air_and_a_stable_margin_does_not():
+    """
+    tools/model_analysis_v2.py: V2's stacks are unstable in the wing's plane too (8A -2.9, 8C -2.2 cal), and 8A's
+    elevons, fixed where its glide trims, add a built-in moment 8x the camber's and a normal force: every V2 stack
+    loops under thrust in calm air off the 1.5 m rail, 8A sooner than with its fins at neutral.
+    """
+    departures = {}
+    for name in ('tms8a_v2', 'tms8a_v2_neutral', 'tms8a_v2_finless', 'tms8c_v2'):
+        stack = stack_dynamics.Stack(stack_dynamics.STACKS[name])
+        horizontal, highest = None, 0.0
+        while stack.seconds < 3.0:
+            _fly(stack, 0.01)
+            highest = max(highest, stack.position[2])
+            if horizontal is None and stack.nose_elevation() < 0.0:
+                horizontal = stack.seconds
+        assert horizontal is not None and horizontal < 1.3, (name, horizontal)  # under thrust
+        assert highest < 30.0, (name, highest)
+        departures[name] = horizontal
+    # the elevons set for the glide push it over sooner than the camber alone (0.70 against 0.81 s)
+    assert departures['tms8a_v2'] < departures['tms8a_v2_neutral'], departures
+    # NEGATIVE: 8C's stack with no camber and +1.5 cal in the wing's plane (the edge-on offset kept, as --stack-margin)
+    # climbs straight off a rod tilted 1 deg toward its dorsal side, and leans without looping in a 3 m/s crosswind
+    # on that side...
+    fixed = dict(stack_dynamics.STACKS['tms8c_v2'], pitch_forcing=0.0, margin_cal=(1.5, 5.96))
+    assert _lowest_nose(fixed, tilt_deg=1.0) > 85.0, _lowest_nose(fixed, tilt_deg=1.0)
+    assert 45.0 < _lowest_nose(fixed, 3.0, 270.0) < 89.0, _lowest_nose(fixed, 3.0, 270.0)
+    # ...where the same symmetric stack at its as-built margin loops either way: the margin decides
+    built = dict(stack_dynamics.STACKS['tms8c_v2'], pitch_forcing=0.0)
+    assert _lowest_nose(built, tilt_deg=1.0) < 0.0 and _lowest_nose(built, 3.0, 270.0) < 0.0, (
+        _lowest_nose(built, tilt_deg=1.0), _lowest_nose(built, 3.0, 270.0))
 
 
 test_the_motor_is_the_measured_f15()
@@ -182,5 +228,6 @@ test_7c_departs_off_the_rod_and_loops_under_thrust()
 test_7d_bends_over_then_recovers_as_its_cg_moves_forward()
 test_tms7_climbs_to_its_apogee_and_a_thin_margin_does_not()
 test_tms8_departs_in_calm_air_and_a_stable_margin_does_not()
+test_tms8_v2_departs_in_calm_air_and_a_stable_margin_does_not()
 print('ok: the 6-DoF boost: the measured F15, the rod, the frames, the fin signs, the roll, the 10-03 replays, '
-      'and TMS-8\'s departure')
+      'and TMS-8\'s departure, V1 and V2')

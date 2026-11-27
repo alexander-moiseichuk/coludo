@@ -2,7 +2,7 @@
 """
 Coludo project, copyright under MIT license, Alexander Moiseichuk
 
-TMS-8 V2, the operator's TMS-7 scheme, as pictures (models/TMS-8/README.md, "Structure: what V2 could change"): the
+TMS-8 V2, the operator's TMS-7 scheme, as pictures (models/TMS-8/v1/README.md, "Structure: what V2 could change"): the
 V1 glider cut into the concept's shape, for a viewer, and two drawings beside V1. numpy + PIL only; the analysis
 behind the numbers is tools/model_analysis.py.
 

@@ -3,7 +3,7 @@
 **What it asks.** TMS-8's STL arrived on 2026-11-15 (`models/TMS-8`, `eeb79d7`) with the instances' weights. The
 earlier study ([TMS-8-preflight](../TMS-8-preflight/README.md)) flew planning figures: L/D 8, a 12 m/s trim, a
 boost CdA of 0.0020, and 7D's stack for the boost. Here the shape itself sets the numbers
-([models/TMS-8/README.md](../../../models/TMS-8/README.md), `tools/model_analysis.py`). How does the real TMS-8 fly?
+([models/TMS-8/v1](../../../models/TMS-8/v1/README.md), `tools/model_analysis.py`). How does the real TMS-8 fly?
 1. Does the stack survive its boost? The glider rides it on top with its delta wing open.
 2. If it does, how does the glide land against the planning airframe?
 
@@ -105,8 +105,8 @@ masses with their boosters: the planning `tms8` against the printed `tms8v1`.
 - **The heavier instances land better**, as in the planning study: 282-300 g in the zone 25-38 times of 50, 240 g only
   12. The trim speed rises with the mass, and the endgame's orbit fits the strip better.
 - **The trim assumption.** The simulator flies a glider trimmed at its best L/D, which the printed TMS-8 cannot hold:
-  [the model's README](../../../models/TMS-8/README.md) has its camber against its tip fins. For TMS-8C the controller
-  would hold the pitch with the elevons far up, and that authority is missing from this table.
+  [the model's README](../../../models/TMS-8/v1/README.md) has its camber against its tip fins. For TMS-8C the
+  controller would hold the pitch with the elevons far up, and that authority is missing from this table.
 
 ## On the taster (HITL)
 
@@ -131,8 +131,8 @@ glide only, on the vertical boost. 10 of 10 flights reached DONE; per flight: `b
   The board: median 39.3 m, 6 of 10 in the zone, 80 s aloft, apogee 184 m. The SITL at the same mass: 43.1 m, 25 of
   50, 80 s, 184 m.
 - **The loop has room:** no overrun in ten flights, the latest tick 13 µs, the longest work 0.56 ms of the 10 ms.
-- **The fins reach their whole ±45°** in every flight, on plan B's HITL test gains. The glide's trim problem (the
-  model's README) is not in this table: the simulator's glider flies trimmed.
+- **The fins reach their whole ±45°** in every flight, on plan B's HITL test gains. The glide's trim problem
+  ([the model's README](../../../models/TMS-8/v1/README.md)) is not in this table: the simulator's glider flies trimmed.
 
 ## Re-run
 

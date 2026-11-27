@@ -9,12 +9,16 @@ electronics on 2026-11-26. The folder stays `TMS-8`: the golden writer test read
 its surfaces act reversed there ([models/TMS-8](../../../models/TMS-8/README.md)). The switch keeps the fins neutral
 through the boost, whatever `stages` (BOOSTING still listed) and `boost_law` (`lean`) hold.
 - **The operator's plan:** 8A and 8B fly first, both passive. If their boosts go well, this stays `false`; if not, set
-  it to `true` before 8C flies, which restores law A, the lean law below.
-- **The model's verdict:** on this stack the lean law does worse than passive. So `true` is a field call.
+  it to `true` before 8C flies, which restores law A, the lean law below. **2026-11-27:** keep it passive, watch
+  TMS-8A's boost first, and decide in the field if something goes wrong.
+- **The model's verdict:** on this stack the lean law does worse than passive. So `true` is a field call. On V2
+  ([models/TMS-8](../../../models/TMS-8/README.md)) the SITL has it worse still, and 8A's fixed fins loop it by their
+  own lift, so 8A's boost does not stand for 8C's.
 - **The firmware must know the switch:** an image built from `boost_active`'s commit on. An older image ignores the key
   and flies the lean law. Flash or OTA the 8C board before the day, and check `get-config` shows the key in its flight
-  entry. **Done 2026-11-26:** 8C runs build `7119df9e` (the branch at `6d04b42`, flashed over USB). It still carries
-  its bench config, not this file (below).
+  entry. **Done 2026-11-26:** 8C runs build `7119df9e` (the branch at `6d04b42`, flashed over USB); since 2026-11-27
+  `avionics-2026.11.27.326fb848fc8f`, the firmware's first versioned build. It still carries its bench config, not
+  this file (below).
 
 **Set:**
 - **Board:** id `TMS-8C`, `layout: auto` (the v1.1 detection), the Rust avionics.

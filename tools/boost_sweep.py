@@ -27,7 +27,9 @@ its flight going back to the others; `--resume` keeps the flights an earlier run
 rest.
 
 Writes <outdir>/runs.csv and summary.csv (';'), and, where plotly imports, <outdir>/envelope.html and envelope.svg:
-per law, the margin x wind grid of the path minimum (LOOP where the stack looped) and the apogee.
+per law, the margin x wind grid of the path minimum (LOOP where the stack looped; n/a k/n where k of the n flights
+never reached DONE, left out of the cell's verdict) and the apogee, titled with the side the crosswind meets.
+`--summarise` flies nothing and makes the summary and the figure again from <outdir>/runs.csv.
 """
 
 import argparse
@@ -125,22 +127,30 @@ def fly(config: str, law: str, stack: str, glider_g: int, margin: float, wind: f
 
 def summary(rows: list) -> list:
     """
-    Per law, margin and wind: the flights, the loops, the median path minimum, lean, apogee and time aloft. The grid's
-    flights only: a matrix scenario's (`scenario` set by --scenarios) goes to `matrix_summary`.
+    Per law, margin and wind: the flights, the loops, the median path minimum, lean, apogee and time aloft, the flights
+    in the zone, of the flights that reached DONE (one that did not has no whole BOOST or LANDED line: its medians
+    read -1), and not_done, the others (sitl_matrix's). The grid's flights only: a matrix scenario's (`scenario` set by
+    --scenarios) goes to `matrix_summary`.
     """
     rows = [row for row in rows if row['margin_cal'] > _NO_MARGIN]
     keys = sorted({(row['law'], row['margin_cal'], row['wind_ms']) for row in rows})
     out = []
     for law, margin, wind in keys:
         cell = [row for row in rows if (row['law'], row['margin_cal'], row['wind_ms']) == (law, margin, wind)]
+        done = [row for row in cell if row['outcome'] == 'done']
         out.append({'law': law, 'margin_cal': margin, 'wind_ms': wind, 'flights': len(cell),
-                    'loops': sum(row['looped'] for row in cell),
-                    'median_path_min_deg': round(statistics.median(row['path_min_deg'] for row in cell), 1),
-                    'median_tilt_max_deg': round(statistics.median(row['tilt_max_deg'] for row in cell), 1),
-                    'median_apogee_m': statistics.median(row['apogee_m'] for row in cell),
-                    'median_aloft_s': round(statistics.median(row['aloft_s'] for row in cell), 1),
-                    'in_zone': sum(row['inside'] for row in cell)})
+                    'loops': sum(row['looped'] for row in done),
+                    'median_path_min_deg': round(_median(done, 'path_min_deg'), 1) if done else -1.0,
+                    'median_tilt_max_deg': round(_median(done, 'tilt_max_deg'), 1) if done else -1.0,
+                    'median_apogee_m': _median(done, 'apogee_m') if done else -1,
+                    'median_aloft_s': round(_median(done, 'aloft_s'), 1) if done else -1.0,
+                    'in_zone': sum(row['inside'] for row in done), 'not_done': len(cell) - len(done)})
     return out
+
+
+def _median(rows: list, column: str) -> float:
+    """`rows`' median of `column`."""
+    return statistics.median(row[column] for row in rows)
 
 
 def matrix_summary(rows: list) -> list:
@@ -183,8 +193,36 @@ def _write(path: str, rows: list, columns: tuple) -> None:
             handle.write(';'.join(str(row[column]) for column in columns) + '\n')
 
 
-def render(lines: list, laws: list, out: str, stack: str, where: str = 'over the SITL') -> bool:
-    """The envelope figure (html + svg) from the summary, one column per law; False when plotly does not import."""
+def _wind_side(host_flags: list) -> str:
+    """
+    Where the sweep's crosswind meets the stack, by --stack-azimuth among `host_flags` (the compass direction its
+    dorsal side faces on the rod; hitl_host's default, the wind's own direction): the wind blows toward
+    _WIND_TOWARD_DEG, so a dorsal side facing that way takes it on the ventral side.
+    """
+    azimuth = float(host_flags[host_flags.index('--stack-azimuth') + 1]) if '--stack-azimuth' in host_flags \
+        else _WIND_TOWARD_DEG
+    sides = {0.0: 'its ventral side', 90.0: 'its left wing', 180.0: 'its dorsal side', 270.0: 'its right wing'}
+    turn = (azimuth - _WIND_TOWARD_DEG) % 360.0
+    return 'the crosswind on %s (its dorsal side facing %g deg)' % (
+        sides.get(turn, '%g deg round from its ventral side' % turn), azimuth)
+
+
+def _cell_text(line: dict, field: str) -> str:
+    """
+    A grid cell's text: LOOP k/n over its flights that reached DONE, else their median `field`; 'n/a k/n' for those
+    that did not.
+    """
+    done = line['flights'] - line['not_done']
+    verdict = ('LOOP %d/%d' % (line['loops'], done) if line['loops'] else '%.0f' % line[field]) if done else ''
+    missing = 'n/a %d/%d' % (line['not_done'], line['flights']) if line['not_done'] else ''
+    return ' '.join(part for part in (verdict, missing) if part)
+
+
+def render(lines: list, laws: list, out: str, stack: str, side: str, where: str = 'over the SITL') -> bool:
+    """
+    The envelope figure (html + svg) from the summary, one column per law, titled with the crosswind's `side`
+    (_wind_side); False when plotly does not import.
+    """
     try:
         import plotly.graph_objects as go
         from plotly.subplots import make_subplots
@@ -199,11 +237,10 @@ def render(lines: list, laws: list, out: str, stack: str, where: str = 'over the
         cell = {(line['margin_cal'], line['wind_ms']): line for line in lines if line['law'] == law}
         panels = ((1, 'median_path_min_deg', 'RdYlGn', 90), (2, 'median_apogee_m', 'Viridis', None))
         for row, field, scale, high in panels:
-            values = [[cell[(margin, wind)][field] if (margin, wind) in cell else None for wind in winds]
-                      for margin in margins]
-            text = [['LOOP %d/%d' % (cell[(margin, wind)]['loops'], cell[(margin, wind)]['flights'])
-                     if (margin, wind) in cell and cell[(margin, wind)]['loops'] else
-                     ('%.0f' % cell[(margin, wind)][field] if (margin, wind) in cell else '') for wind in winds]
+            # a cell none of whose flights reached DONE has no value, only its n/a
+            values = [[cell[(margin, wind)][field] if (margin, wind) in cell and cell[(margin, wind)]['flights']
+                       > cell[(margin, wind)]['not_done'] else None for wind in winds] for margin in margins]
+            text = [[_cell_text(cell[(margin, wind)], field) if (margin, wind) in cell else '' for wind in winds]
                     for margin in margins]
             figure.add_trace(go.Heatmap(z=values, x=['%g m/s' % wind for wind in winds],
                                         y=['%g cal' % margin for margin in margins], text=text,
@@ -211,8 +248,8 @@ def render(lines: list, laws: list, out: str, stack: str, where: str = 'over the
                                         showscale=column == len(laws),
                                         colorbar={'len': 0.42, 'y': 0.79 if row == 1 else 0.21}),
                              row=row, col=column)
-    figure.update_layout(title='Boost envelope %s: the 6-DoF stack (%s), F15, crosswind against its dorsal side'
-                               % (where, stack), height=900, width=600 * len(laws), template='plotly_white')
+    figure.update_layout(title='Boost envelope %s: the 6-DoF stack (%s), F15, %s' % (where, stack, side), height=900,
+                         width=600 * len(laws), template='plotly_white')
     figure.write_html(out + '.html', include_plotlyjs='cdn')
     try:
         figure.write_image(out + '.svg')
@@ -232,6 +269,8 @@ def main() -> int:
                         help="--boards: also the 12-scenario matrix per law, at the stack's own margin")
     parser.add_argument('--resume', action='store_true',
                         help="--boards: keep the done flights of <outdir>/runs.csv and fly only the rest")
+    parser.add_argument('--summarise', action='store_true',
+                        help="fly nothing: summarise and draw <outdir>/runs.csv again (the SITL's grid)")
     parser.add_argument('-o', '--out', required=True)
     parser.add_argument('--stack', default='tms7d')
     parser.add_argument('--host-flags', default='', help="more of hitl_host.py's flags for every flight, one string "
@@ -246,6 +285,21 @@ def main() -> int:
     if args.boards:
         return _boards(args)
     laws = [law.split('=', 1) for law in args.laws]
+    if args.summarise:
+        rows = [_parsed(row) for row in _read(os.path.join(args.out, 'runs.csv'))]
+    else:
+        rows = _sitl(args, laws)
+        _write(os.path.join(args.out, 'runs.csv'), rows, _COLUMNS)
+    lines = summary(rows)
+    _write(os.path.join(args.out, 'summary.csv'), lines, tuple(lines[0]))
+    if not render(lines, [law for law, _ in laws], os.path.join(args.out, 'envelope'), args.stack,
+                  _wind_side(args.host_flags.split())):
+        print('plotly does not import here: no figure (run with the plotly venv)')
+    return 0
+
+
+def _sitl(args: argparse.Namespace, laws: list) -> list:
+    """The grid flown over the SITL, `args.workers` flights at a time, each on its own port: their rows."""
     jobs = [(config, law, margin, wind, run) for law, config in laws
             for margin in args.margins for wind in args.winds for run in range(1, args.runs + 1)]
     ports: queue.Queue = queue.Queue()
@@ -253,6 +307,7 @@ def main() -> int:
         ports.put(1300 + index)
 
     def one(job: tuple) -> dict:
+        """One job on the next free port."""
         port = ports.get()
         try:
             config, law, margin, wind, run = job
@@ -267,12 +322,7 @@ def main() -> int:
             print('%3d/%d %-7s margin %.1f wind %.1f run %d: %s path_min %.1f looped %s apogee %d' % (
                 count, len(jobs), row['law'], row['margin_cal'], row['wind_ms'], row['run'], row['outcome'],
                 row['path_min_deg'], row['looped'], row['apogee_m']), flush=True)
-    _write(os.path.join(args.out, 'runs.csv'), rows, _COLUMNS)
-    lines = summary(rows)
-    _write(os.path.join(args.out, 'summary.csv'), lines, tuple(lines[0]))
-    if not render(lines, [law for law, _ in laws], os.path.join(args.out, 'envelope'), args.stack):
-        print('plotly does not import here: no figure (run with the plotly venv)')
-    return 0
+    return rows
 
 
 def _boards(args: argparse.Namespace) -> int:
@@ -342,8 +392,8 @@ def _boards(args: argparse.Namespace) -> int:
     lines = summary(rows)
     if lines:
         _write(os.path.join(args.out, 'summary.csv'), lines, tuple(lines[0]))
-        if not render(lines, laws, os.path.join(args.out, 'envelope'), args.stack, 'in realtime HITL (%s)' %
-                      ', '.join(board[0] for board in boards)):
+        if not render(lines, laws, os.path.join(args.out, 'envelope'), args.stack, _wind_side(args.host_flags.split()),
+                      'in realtime HITL (%s)' % ', '.join(board[0] for board in boards)):
             print('plotly does not import here: no figure (run with the plotly venv)')
     matrix = matrix_summary(rows)
     if matrix:
