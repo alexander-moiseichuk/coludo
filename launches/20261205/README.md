@@ -10,12 +10,13 @@ instance on an F15. Its analysis and the simulator's flights: [models/TMS-8](../
 | airframe | glider | booster, no motor | with the F15 | board | firmware | carries | control |
 |---|---|---|---|---|---|---|---|
 | TMS-8A | 240 g | 135 g | 473.8 g | — | — | camera + logger | none |
-| TMS-8B | 282 g | 123 g | 503.8 g | TMS-7C's (v0.1) | plan B, MicroPython | Luckfox camera + telemetry | none |
+| TMS-8B | 282 g | 123 g | 503.8 g | TMS-7C's (v0.1), id `TMS-8B` since 2026-11-26 ([its config](TMS-8B/README.md)) | plan B, MicroPython | Luckfox camera + telemetry | none |
 | TMS-8C | printing | | | TMS-7F's (v1.1), renamed during the trials | Rust avionics | 3 x MG90S | active ([its config draft](TMS-8/README.md)) |
 | TMS-8D | if there is time | | | close to 8C | Rust avionics | | active |
 
-Airframe masses are without the motor; the F15-4 is 98.8 g. [`TMS-8/tms8.config`](TMS-8/README.md) is TMS-8C's draft:
-7F's electronics, the SEN0697 as on 7F, the NEO-M8N, three MG90S.
+Airframe masses are without the motor; the F15-4 is 98.8 g. [`TMS-8B/tms8b.config`](TMS-8B/README.md) is TMS-8B's:
+TMS-7C's electronics with the SEN0697, telemetry only, installed 2026-11-26. [`TMS-8/tms8.config`](TMS-8/README.md)
+is TMS-8C's draft: 7F's electronics, the SEN0697 as on 7F, the NEO-M8N, three MG90S.
 
 ## The risk the model shows (2026-11-15)
 

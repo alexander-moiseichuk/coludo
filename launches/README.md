@@ -7,14 +7,15 @@ the moment its date is set.
 Configs live here rather than in a shared `configs/` because a profile is only meaningful beside the
 airframe it was written for: the masses, the motor, the fin setting and the electronics fitted all
 change from launch to launch, and a config that outlives them is a config nobody can trust. Regenerate
-into a launch with `python3 tools/make_telemetry_config.py --launch <YYYYMMDD>` (default: the newest).
-It writes the v0.1 profiles only (7C, 7D, 7D control) — keyless `layout` (declared v0.1) and the
-VL53L4CX as their one enabled laser; 7E/7F are hand-kept. **Every board enables exactly one laser
-entry**: an unfitted one fails `verify` and `arm`.
+into a launch with `python3 tools/make_telemetry_config.py --launch <YYYYMMDD> --board <id>` (default
+launch: the newest; `--board` is required, so a folder gets only its own airframes). It writes the v0.1
+profiles only (7C, 7D, 7D control, and 8B, 7C's electronics renamed) — keyless `layout` (declared v0.1)
+and the VL53L4CX as their one enabled laser; 7E/7F are hand-kept. **Every board enables exactly one
+laser entry**: an unfitted one fails `verify` and `arm`.
 
-**Never regenerate into a flown launch:** the default is the newest dated folder, now `20261205` (TMS-8C's config is
-hand-kept for the Rust avionics: the generator's v0.1 profiles do not belong there either). Pass
-`--launch` explicitly; a flown folder's configs are the record.
+**Never regenerate into a flown launch:** the default is the newest dated folder, now `20261205`, where only
+`--board TMS-8B` belongs (TMS-8C's config is hand-kept for the Rust avionics). Pass `--launch` explicitly; a
+flown folder's configs are the record.
 
 | launch | status |
 |---|---|

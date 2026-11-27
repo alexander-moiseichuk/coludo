@@ -1,7 +1,7 @@
 """
 Coludo project, copyright under MIT license, Alexander Moiseichuk
 
-Generate the per-airframe board.config profiles (TMS-7C telemetry-only, TMS-7D full control).
+Generate the per-airframe board.config profiles (TMS-7C and TMS-8B telemetry-only, TMS-7D full control).
 
 Named for what it produces rather than how the airframe is launched: the sequencer thresholds
 below are still sized for the catapult, but the profiles now carry each board's whole identity --
@@ -43,9 +43,10 @@ The two shock/rate streams are additionally recorded at full 100 Hz rather than 
 see _FULL_RATE below.
 
 Usage:
-    python3 tools/make_telemetry_config.py          # writes into the newest launches/<date>/<BOARD>/
-    python3 tools/make_telemetry_config.py --launch 20261003
-Then upload the chosen profile to the board as board.config (via CC) and power-cycle.
+    python3 tools/make_telemetry_config.py --board TMS-8B    # into the newest launches/<date>/<BOARD>/
+    python3 tools/make_telemetry_config.py --launch 20261205 --board TMS-8B
+`--board` is required (repeat it for several): a launch folder gets only its own airframes, never every
+profile in the table. Then upload the chosen profile to the board as board.config (via CC) and reboot.
 """
 
 import argparse
@@ -139,6 +140,9 @@ the PID D term and the complementary-filter attitude are all live on this airfra
 Its attitude module is a SEN0697 (since 2026-10-05; the SEN0253 is retired from the fleet). Nothing
 needs listing for that: config_default expects the SEN0697 and leaves the SEN0253 backup off, and a
 declared v0.1 never switches the backup on (layout.py).
+
+TMS-8B is these electronics, renamed for the 2026-12-05 launch (the operator, 2026-11-26), so it shares
+this list.
 """
 _TMS7C_ABSENT: tuple = ('power_ina226', 'laser_agl_l1x')
 """
@@ -189,8 +193,8 @@ def _profile(name: str, board_id: str, servos: bool, flight: bool, absent: tuple
     cfg['board']['id'] = board_id
     # Every board this writes is on the v0.1 map, and a v0.1 board flies with NO `layout` key -- a
     # declared v0.1, the configs they were verified on. v0.1 now means the v0.1 bus map + the SEN0697
-    # (layout.py); 7C is the one v0.1 board left. The firmware default is 'auto', which would switch a
-    # regenerated profile from declared to scanning the week of a launch.
+    # (layout.py); 7C's, TMS-8B's since 2026-11-26, is the one v0.1 board left. The firmware default is
+    # 'auto', which would switch a regenerated profile from declared to scanning the week of a launch.
     cfg['board'].pop('layout', None)
     """
     Slew concurrency follows the POWER BOARD, so it is per-profile and never global.
@@ -295,35 +299,52 @@ def _profile(name: str, board_id: str, servos: bool, flight: bool, absent: tuple
     return cfg
 
 
+"""
+Every profile, one row each: name, board id, servos, flight, absent, concurrency, raw telemetry, note.
+A board id may own several rows (TMS-7D's two); `--board` writes all of its rows.
+"""
+_PROFILES: tuple = (
+    ('tms7c', 'TMS-7C', False, False, _TMS7C_ABSENT, 1, True,
+     'telemetry only -- no decimation, servos and control DISABLED, the airframe is ballast'),
+    # 7D as it flies the telemetry ladder: same data posture as 7C, but the servos ARE fitted, so
+    # they stay enabled and exercisable. Control stays OFF -- fins move only for probe()/CC, never
+    # under a PID. concurrency 3 (all three may slew together) needs the flight power board: one
+    # MG90S alone draws ~1.3 A at the battery, so three is ~4 A and a 1 A bench supply browns out.
+    #
+    # DO NOT INSTALL THIS PROFILE ON THE BENCH. On 2026-08-29 it was installed on the bench board
+    # for watchdog testing while that board boot-looped every ~8.5 s, re-centring all three fins
+    # together on every boot against the 4 V / 1 A bench supply. servo_eleron_right was dead by the
+    # next matrix run -- median PEAK rail current per scenario fell 1108/1086 mA to 836/823 on the
+    # run boundary, nearly every scenario, with fin travel unchanged. Use concurrency 1 on the
+    # bench, or clear board.config so the firmware default applies.
+    ('tms7d', 'TMS-7D', True, False, _TMS7D_ABSENT, 3, True,
+     'telemetry + servos fitted, no active control -- no decimation'),
+    # Kept for when the ladder reaches active control; nothing flies it yet. concurrency is stated
+    # EXPLICITLY (3, matching tms7d -- same airframe, same flight power board) rather than left as
+    # None to inherit. It did inherit, and when the firmware default moved 3 -> 1 this profile
+    # silently followed it, which is the wrong direction for the one profile that flies fins under
+    # a PID. A flight profile should not change because a bench-safety default changed.
+    ('tms7d_control', 'TMS-7D', True, True, _TMS7D_ABSENT, 3, False, 'full active control'),
+    # TMS-7C's electronics, renamed TMS-8B for the 2026-12-05 launch (the operator, 2026-11-26): 7C's
+    # data posture and absent parts, with its own id, so the board, CC and every capture name 8B.
+    ('tms8b', 'TMS-8B', False, False, _TMS7C_ABSENT, 1, True,
+     "TMS-7C's electronics as TMS-8B: telemetry only, as tms7c"),
+)
+
+
 def main() -> None:
-    """Write every board profile into its launch/board folder and report the launch mode built for."""
-    parser = argparse.ArgumentParser(description=__doc__)
+    """Write the chosen boards' profiles into their launch/board folders and report the launch mode."""
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--launch', default=None,
                         help='launches/<YYYYMMDD> to write into (default: the newest)')
-    launch = parser.parse_args().launch or _latest_launch()
-    for name, board_id, servos, flight, absent, concurrency, raw_telemetry, note in (
-        ('tms7c', 'TMS-7C', False, False, _TMS7C_ABSENT, 1, True,
-         'telemetry only -- no decimation, servos and control DISABLED, the airframe is ballast'),
-        # 7D as it flies the telemetry ladder: same data posture as 7C, but the servos ARE fitted, so
-        # they stay enabled and exercisable. Control stays OFF -- fins move only for probe()/CC, never
-        # under a PID. concurrency 3 (all three may slew together) needs the flight power board: one
-        # MG90S alone draws ~1.3 A at the battery, so three is ~4 A and a 1 A bench supply browns out.
-        #
-        # DO NOT INSTALL THIS PROFILE ON THE BENCH. On 2026-08-29 it was installed on the bench board
-        # for watchdog testing while that board boot-looped every ~8.5 s, re-centring all three fins
-        # together on every boot against the 4 V / 1 A bench supply. servo_eleron_right was dead by the
-        # next matrix run -- median PEAK rail current per scenario fell 1108/1086 mA to 836/823 on the
-        # run boundary, nearly every scenario, with fin travel unchanged. Use concurrency 1 on the
-        # bench, or clear board.config so the firmware default applies.
-        ('tms7d', 'TMS-7D', True, False, _TMS7D_ABSENT, 3, True,
-         'telemetry + servos fitted, no active control -- no decimation'),
-        # Kept for when the ladder reaches active control; nothing flies it yet. concurrency is stated
-        # EXPLICITLY (3, matching tms7d -- same airframe, same flight power board) rather than left as
-        # None to inherit. It did inherit, and when the firmware default moved 3 -> 1 this profile
-        # silently followed it, which is the wrong direction for the one profile that flies fins under
-        # a PID. A flight profile should not change because a bench-safety default changed.
-        ('tms7d_control', 'TMS-7D', True, True, _TMS7D_ABSENT, 3, False, 'full active control'),
-    ):
+    parser.add_argument('--board', action='append', required=True,
+                        choices=sorted({profile[1] for profile in _PROFILES}),
+                        help='a board id whose profiles to write; repeat it for several')
+    arguments = parser.parse_args()
+    launch = arguments.launch or _latest_launch()
+    for name, board_id, servos, flight, absent, concurrency, raw_telemetry, note in _PROFILES:
+        if board_id not in arguments.board:
+            continue
         # KEYWORDS, not positions: adding launch_mode/watchdog as positional parameters silently
         # shifted `concurrency` into `watchdog` here, and the result still generated valid-looking
         # configs (watchdog "enabled": 3). Only diffing the output caught it.
