@@ -13,8 +13,8 @@ and [doc/sims/TMS-8-stl_v1](../../doc/sims/TMS-8-stl_v1/README.md).
 
 | airframe | glider | booster, no motor | with the F15 | board | firmware | carries | control |
 |---|---|---|---|---|---|---|---|
-| TMS-8A | 180.8 g (V2) | 135 g | 414.6 g | — | — | Luckfox, camera, logger, battery; the three fins open (fixed, or none) | none |
-| TMS-8B | 282 g (V1) | 123 g | 503.8 g | TMS-7C's (v0.1), id `TMS-8B` since 2026-11-26 ([its config](TMS-8B/README.md)) | plan B, MicroPython | Luckfox camera + telemetry | none |
+| TMS-8A | 180.8 g (V2) | 135 g | 414.6 g | — | — | Luckfox, camera, logger, battery; the three fins fixed at neutral (2026-11-27) | none |
+| TMS-8B | 282 g (V1); ~275 g without its tip fins | 123 g | 503.8 g; ~496 g | TMS-7C's (v0.1), id `TMS-8B` since 2026-11-26 ([its config](TMS-8B/README.md)) | plan B, MicroPython | Luckfox camera + telemetry; the tip fins removed for less boost drag (2026-11-27), the yaw fin kept | none |
 | TMS-8C | 249 g (V2) | 136.5 g | 484.3 g | TMS-7F's (v1.1), id `TMS-8C` since 2026-11-26 | Rust avionics | 3 x MG90S, the battery; no flight recorder | active ([its config draft](TMS-8/README.md)) |
 | TMS-8D | if there is time | | | close to 8C | Rust avionics | | active |
 
@@ -26,11 +26,16 @@ is TMS-8C's draft: 7F's electronics, the SEN0697 as on 7F, the NEO-M8N, three MG
 ## The risk the models show (V2 2026-11-26, V1 2026-11-15)
 
 **Per instance:**
-- **TMS-8A** (V2, no servos, no board, its fins open): fixed for the glide (-7.9° at 172 mm), its boost loops at every
-  margin up to +5 cal in the SITL (+8 in the 6-DoF), the fins' own lift bending the path; at neutral it cannot glide
-  (a lift coefficient of -0.08 at 172 mm); finless it dives. No fixed-fin 8A both boosts and glides in this model.
-- **TMS-8B** (V1, passive): V1's verdict below. The boost loops (-1.5 cal; -1.36 on the measured booster fins, and V1
-  loops up to -0.5), and balanced at 150-180 mm the glide dives.
+- **TMS-8A** (V2, no servos, no board, its fins fixed at neutral, the operator 2026-11-27): its boost loops as built
+  (-2.89 cal) and stands for 8C's passive one, the same envelope with 0.70 cal less margin; at neutral it trims no
+  positive lift at any stable balance (-0.08 at 172 mm), so after the separation it dives. Fixed for the glide
+  (-7.9° at 172 mm) the fins' own lift would loop its boost at any margin up to +5 cal in the SITL: no fixed-fin 8A
+  both boosts and glides in this model. The operator plans to rebalance it with its electronics in the front half
+  ([the balance](../../models/TMS-8/README.md#balance-recommendations-for-8a-and-8c)).
+- **TMS-8B** (V1, passive, its tip fins removed 2026-11-27): V1's verdict below. The boost loops (-1.5 cal; -1.36 on
+  the measured booster fins, -1.35 without the tip fins, and V1 loops up to -0.5); the boost CdA drops ~5 % without
+  them. The glide dives, with them at 150-180 mm and without them at ~162 mm
+  ([models/TMS-8](../../models/TMS-8/README.md#tms-8b-without-its-tip-fins)).
 - **TMS-8C** (V2, three MG90S, BOOSTING passive): the boost loops as built (-2.19 cal, 16 of 16 SITL flights; it flies
   from 0 cal). The glide trims (-7.5°, L/D 5.4 at 13.3 m/s) and lands no worse than V1 in the SITL, at 172 mm; at the
   frame's estimate it balances at 190.8 mm, its neutral point.
@@ -41,21 +46,25 @@ is TMS-8C's draft: 7F's electronics, the SEN0697 as on 7F, the NEO-M8N, three MG
   and in the SITL it lands no worse than V1;
 - its stacks are 0.83-0.88 cal worse than V1's on the same, measured booster fins (V1: -2.01 for its 8A, -1.36 for
   8B; V1's -2.2 / -1.5 below are on the STL's 85 mm fins): -2.19 cal (8C) and -2.89 cal (8A) in the wing's plane,
-  -3.02 / -3.72 with the wing's downwash on the booster fins (the + orientation). Every V2 stack as built loops, 8C at
-  every wind on both sides (16 of 16 SITL flights), and 8A's fins, fixed where its glide trims, loop it at every
-  margin up to +5 cal;
+  -3.02 / -3.72 with the wing's downwash on the booster fins (the + orientation). Every V2 stack as built loops: 8C at
+  every wind on both sides (16 of 16 SITL flights), and 8A at its neutral fins from -2.89 to -1.0 cal (it flies from
+  about 0, 8C's envelope). Fixed where its glide trims (-7.9°, not as built), 8A's fins would loop it at every margin
+  up to +5 cal;
 - no booster fin up to 300 mm at print density and no nose ballast up to 250 g brings a V2 stack to zero with the
   downwash, the edge where 8C stops looping in the SITL (V1's +0.5 to +1.0 below is for a clean climb); BOOSTING
   stays passive;
 - at V1's print density, with the payload as far forward as it fits (s 55), 8A balances at 186.3 mm and 8C at
   190.8 mm, its neutral point, not 172: weigh the frames first (172 mm needs Body + Lid at about 104 g for 8A and
   90 g for 8C, against the estimate's 120.4);
-- the plan below reads differently on V2: 8A with its fins fixed for the glide loops from their own lift at any
-  margin, so its boost no longer stands for 8C's passive one (8A at neutral fins flies 8C's envelope but cannot glide;
-  8B's is V1's stack, 0.83 cal more stable on the same fins). V2's lean law flies worse than passive wherever passive
-  flies, and worse than on V1: the switch to `true` would fly against the model;
-- open ([models/TMS-8](../../models/TMS-8/README.md#open-questions-for-the-operator), ten questions): 8A's fins; the
-  frames' weight; the balance; 8C's config plans the glide at `glide_ratio` 8.0 where the model gives 5.4.
+- the plan below reads on V2 as it did: with its fins at neutral, 8A's boost stands for 8C's passive one (the same
+  wing and booster, 0.70 cal less margin), so an 8A that climbs straight says 8C would (8B's is V1's stack, 0.83 cal
+  more stable on the same fins). V2's lean law flies worse than passive wherever passive flies, and worse than on
+  V1: the switch to `true` would fly against the model;
+- 8C's draft config does not fly V2's glide yet: its gains are empty, the firmware has no glide-only elevon trim, and
+  its gliding pitch is plan B's -6° ([models/TMS-8](../../models/TMS-8/README.md#the-control-tms-7-against-v2));
+- open ([models/TMS-8](../../models/TMS-8/README.md#open-questions-for-the-operator)): the frames' weight; the
+  balance; 8C's glide control; the separation's timing (at 2026-10-03's F15-4 delay the charge fires ~2 s after V2's
+  apogee); 8C's config plans the glide at `glide_ratio` 8.0 where the model gives 5.4.
 
 **V1's** (2026-11-15; its 8A was V1's 240 g; 8B keeps V1):
 
@@ -73,8 +82,8 @@ is TMS-8C's draft: 7F's electronics, the SEN0697 as on 7F, the NEO-M8N, three MG
 
 **8C's config keeps BOOSTING passive** with `"boost_active": false` (2026-11-15), on V2 as on V1. The operator's plan
 (2026-11-27): keep it passive, watch TMS-8A's boost first, and if something goes wrong, decide the switch in the field.
-On V2, 8A's fixed fins loop it by their own lift, so its boost does not stand for 8C's, and in the SITL the switch to
-`true` flies worse than passive; a swing test of 8C's stack is the check before it flies.
+With its fins at neutral (2026-11-27) 8A's boost stands for 8C's passive one, with 0.70 cal less margin; in the SITL
+the switch to `true` flies worse than passive; a swing test of 8C's stack is the check before it flies.
 
 **On the day:** run the hub with `tools/control_center.sh` from the field station's own copy of the repository: it
 keeps the hub's whole console, every board's prestart and start, in `~/coludo_cc_logs/cc_<YYYYMMDD_HHMMSS>.log`

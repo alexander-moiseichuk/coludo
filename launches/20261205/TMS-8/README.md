@@ -12,8 +12,8 @@ through the boost, whatever `stages` (BOOSTING still listed) and `boost_law` (`l
   it to `true` before 8C flies, which restores law A, the lean law below. **2026-11-27:** keep it passive, watch
   TMS-8A's boost first, and decide in the field if something goes wrong.
 - **The model's verdict:** on this stack the lean law does worse than passive. So `true` is a field call. On V2
-  ([models/TMS-8](../../../models/TMS-8/README.md)) the SITL has it worse still, and 8A's fixed fins loop it by their
-  own lift, so 8A's boost does not stand for 8C's.
+  ([models/TMS-8](../../../models/TMS-8/README.md)) the SITL has it worse still. With its fins at neutral
+  (2026-11-27), 8A's boost stands for 8C's passive one, with 0.70 cal less margin.
 - **The firmware must know the switch:** an image built from `boost_active`'s commit on. An older image ignores the key
   and flies the lean law. Flash or OTA the 8C board before the day, and check `get-config` shows the key in its flight
   entry. **Done 2026-11-26:** 8C runs build `7119df9e` (the branch at `6d04b42`, flashed over USB); since 2026-11-27
@@ -43,7 +43,14 @@ through the boost, whatever `stages` (BOOSTING still listed) and `boost_law` (`l
   against passive's 0.2 / 0.8 / 1.5 (doc/sims/TMS-7-boost_envelope, doc/sims/TMS-7-boost_control).
 
 **Pending:**
-- **Trims:** the operator zeroes each fin visually (the CC fin-zero card), and the trims go into this file.
+- **Trims:** the operator zeroes each fin visually (the CC fin-zero card), and the trims go into this file. They are
+  the fins' mechanical zero in every stage, the passive boost included: the glide's elevon trim (about -7.5° at
+  172 mm) must not go there, or it holds the elevons trailing edge up through the passive boost too, near the -7.9°
+  that loops 8A's stack at every margin
+  ([models/TMS-8](../../../models/TMS-8/README.md#the-control-tms-7-against-v2)).
+- **Gains:** the flight entry's `gains` are empty, so the law commands no deflection and the fins hold their trims
+  through the glide; `tools/launch_config.py --base` fills them with plan B's HITL test gains. 8C's own, with an
+  integral for the glide's trim, and the gliding pitch (plan B's -6°; V2's best glide about -2°) want the glide tests.
 - **The launch manifest** (the date is set: 2026-12-05).
 - `final_approach_agl` is 0 (TMS-7F's), the taster's bench config 8: to settle with the field.
 

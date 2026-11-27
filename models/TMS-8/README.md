@@ -28,8 +28,8 @@ are in [doc/sims/TMS-8-stl_v2](../../doc/sims/TMS-8-stl_v2/README.md).
 
 | instance | frame | glider | booster, no motor | stack with an F15 | carries | control |
 |---|---|---|---|---|---|---|
-| TMS-8A | V2 | 180.8 g | 135.0 g | 414.6 g | Luckfox, camera, logger, battery; three fins fixed: the elevons at -7.9°, the yaw fin straight (or the elevons at neutral, or no fins) | none: no servos, no board, a passive glide |
-| TMS-8B | V1 ([`v1/`](v1/README.md)) | 282 g | 123 g | 503.8 g | TMS-7C's electronics (v0.1, plan B): Luckfox camera + telemetry | none (passive) |
+| TMS-8A | V2 | 180.8 g | 135.0 g | 414.6 g | Luckfox, camera, logger, battery; the three fins fixed at neutral (the operator, 2026-11-27) | none: no servos, no board, a passive glide |
+| TMS-8B | V1 ([`v1/`](v1/README.md)) | 282 g; ~275 g without its tip fins | 123 g | 503.8 g; ~496 g | TMS-7C's electronics (v0.1, plan B): Luckfox camera + telemetry; the tip fins removed for less boost drag (the operator, 2026-11-27), the yaw fin kept | none (passive) |
 | TMS-8C | V2 | 249.0 g | 136.5 g | 484.3 g | the battery, three MG90S, three V2 fins, TMS-7F's electronics (v1.1, Rust) | active; BOOSTING passive |
 
 - **The weighings:** the operator's of 2026-11-26, the V2 gliders with their lids; 8A's booster is the 2026-11-15
@@ -39,10 +39,14 @@ are in [doc/sims/TMS-8-stl_v2](../../doc/sims/TMS-8-stl_v2/README.md).
   balance, 150-190 mm.
 - **The frame:** Body + Lid at V1's print density, 120.4 g; each V2 fin 6.7 g at TMS-7's printed fin density; each
   MG90S 13.4 g. That is ~141 g with the three fins, an estimate until it is weighed.
-- **8A's fins are open** (the questions below), so 8A is computed three ways: the three fins fixed, the elevons at
-  -7.9° (the yaw fin straight), the setting that trims a lift coefficient of 0.3 at 172 mm (`tms8a_v2`); fixed at
-  neutral (`tms8a_v2_neutral`); none (`tms8a_v2_finless`). With no servos and no board its glide is passive at its
-  fins' setting, and it flies no endgame.
+- **8A's fins are fixed at neutral** (the operator, 2026-11-27): 8A as built is `tms8a_v2_neutral`. The analysis
+  keeps the two other ways it computed 8A while its fins were open: the elevons fixed at -7.9° (the yaw fin
+  straight), the setting that trims a lift coefficient of 0.3 at 172 mm (`tms8a_v2`), and no fins
+  (`tms8a_v2_finless`). With no servos and no board its glide is passive at its fins' setting, and it flies no
+  endgame. The operator plans to rebalance it with all its electronics in the glider's front half
+  ([the balance](#balance-recommendations-for-8a-and-8c)).
+- **8B flies V1 without its tip fins** (the operator, 2026-11-27, for less boost drag): ~275 g (282 g less two 3.7 g
+  fins, not weighed), its yaw fin kept. Computed [below](#tms-8b-without-its-tip-fins).
 - **8C's elevons in the boost:** neutral. [Its config](../../launches/20261205/TMS-8/README.md) keeps BOOSTING
   passive (`"boost_active": false`).
 
@@ -116,10 +120,10 @@ the STL's is, so their root's leading edge sits 1.5 mm aft of the STL's.
 
 ## TMS-7, V1 and V2
 
-The TMS-7 and V1 cells are [V1's page](v1/README.md)'s, shortened, with three changes: V1's boost margin is this
-analysis's, on the booster fins as measured; its neutral point comes from V1's glide section; and the "untrimmed" on
-its L/D and stall is this analysis's. V1's polar puts every surface at one angle: the trimmed glider V1's page
-assumes, without the cost of its trim. V2's cells are computed.
+The TMS-7 and V1 cells are [V1's page](v1/README.md)'s, shortened, with four changes: V1's boost margin is this
+analysis's, on the booster fins as measured; its neutral point comes from V1's glide section; the "untrimmed" on its
+L/D and stall is this analysis's; and TMS-7's glider masses are 2026-10-03's weighings. V1's polar puts every surface at
+one angle: the trimmed glider V1's page assumes, without the cost of its trim. V2's cells are computed.
 
 | | TMS-7 glider | V1 | V2 |
 |---|---|---|---|
@@ -129,11 +133,11 @@ assumes, without the cost of its trim. V2's cells are computed.
 | Wing section | a 2.0-2.4 mm flat plate | flat bottom, a 7 mm hump on top: cambered | flat bottom, a 3.5-4.0 mm plateau to a blunt trailing edge, camber 0.3-1.4 % |
 | Body | 398 mm | 344 mm, square | 344 mm, square: V1's |
 | Frame | 115.3 g | ~180 g | ~141 g with the three fins (an estimate) |
-| Glider as flown or planned | 213 g (7C) - 287 g (7D) | 240 g (8A), 282 g (8B) | 180.8 g (8A), 249 g (8C) |
+| Glider as flown or planned | 216.5 g (7C) - 287.5 g (7D) | 240 g (8A), 282 g (8B; ~275 g as it flies, without its tip fins) | 180.8 g (8A), 249 g (8C) |
 | Wing loading | 7-10 kg/m² | 3.0-3.7 kg/m² | 2.2-3.1 kg/m² |
-| L/D | **5.5 measured** (a floor) | 6.9 estimated (5.7-8.3), untrimmed | **5.4 estimated** (4.5-6.9), 8C trimmed at 172 mm; 5.8 for 8A at its fixed fins' 0.30; untrimmed 6.4 / 7.0 |
-| Best glide | 14 m/s (the sim) | 12.6-14.0 m/s | 10.9 m/s (8A at 0.30) - 13.3 m/s (8C at 0.28) |
-| 1-g stall | 9 m/s (the sim) | 7.7-8.6 m/s, untrimmed | 9.0 m/s, 8C trimmed at the wing's stall angle, 17.1° (9.3 m/s at V1's 16.2°); 8A's fixed fins hold 0.30 |
+| L/D | **5.5 measured** (a floor) | 6.9 estimated (5.7-8.3), untrimmed | **5.4 estimated** (4.5-6.9), 8C trimmed at 172 mm; 8A at neutral fins does not glide (5.8 with them fixed for 0.30); untrimmed 6.4 / 7.0 |
+| Best glide | 14 m/s (the sim) | 12.6-14.0 m/s | 13.3 m/s (8C at 0.28); 8A at neutral: none (10.9 m/s with its fins fixed for 0.30) |
+| 1-g stall | 9 m/s (the sim) | 7.7-8.6 m/s, untrimmed | 9.0 m/s, 8C trimmed at the wing's stall angle, 17.1° (9.3 m/s at V1's 16.2°); 8A at neutral dives |
 | Neutral point | — | 207 mm, 39 % of the mean chord | 191 mm, 39 % |
 | Pitch control | three all-moving tail fins, far behind the CG | two all-moving tip fins ~0.5 MAC behind the CG | two all-moving elevons at the body's sides, 0.46 MAC behind the balance: **2.7x V1's power** |
 | Yaw | the top fin at the tail | the same fin at the tail; tail volume ~0.010 | V2's fin at the tail; tail volume **0.023** |
@@ -141,16 +145,46 @@ assumes, without the cost of its trim. V2's cells are computed.
 | Boost margin in the wing's plane | +0.24 cal (7C), +0.71-0.84 (7D) | -2.0 cal (8A), -1.4 cal (8B) on the measured booster fins (V1's page: -2.2, -1.5 on the STL's) | **-2.9 cal (8A), -2.2 cal (8C)**; as V1, no downwash credited |
 | Boost CdA | 0.0010 (TMS-7's stack); 7D's fitted 0.0025 | 0.0031 (computed) | 0.0030 (8A) - 0.0033 (8C), computed |
 
-On the same booster fins V2's 8C is **0.83 cal worse** than V1's 8B (-2.19 against -1.36), and V2's 8A 0.88 cal worse
-than V1's 8A (-2.89 against -2.01).
+**V1 to V2, in short: V2 fixes V1's trim and not its boost.**
 
-V2 fixes V1's trim and not its boost. Its elevons have 2.7x the pitch power of V1's tip fins: they trim a gliding lift
-coefficient of 0.3 at -7.9° at 172 mm, where V1's tip fins needed -20° and more at a 205 mm balance. The trim costs
-drag: 8C's L/D is 5.4 trimmed against 6.4 untrimmed. In the boost V2's wing still lifts ahead of the stack's CG, and
-the stack is less stable than V1's. V2 is not the concept V1's page drew under that name: the concept cut V1's wing
-to 535 cm² on a 396 mm span (cut 100 mm, 421 cm² on 332 mm). V2 took its elevons but keeps 810 cm² on 470.6 mm, as
-much as V1's 812, so the concept's +0.55 to +1.0 cal with 150-220 mm booster fins does not carry over (8C: -1.37 to
--0.64 cal at print density). The two sections below take the trim and the boost in turn.
+What V2 improves:
+- **The glide trims.** Its elevons have 2.7x the pitch power of V1's tip fins: they trim a gliding lift coefficient
+  of 0.3 at -7.9° at 172 mm, where V1's tip fins needed -20° and more at a 205 mm balance, 1 % ahead of its neutral
+  point.
+- **It is lighter:** the frame ~141 g (an estimate until weighed) against V1's ~180 g, the gliders 180.8 and 249 g
+  against V1's 240 and 282 g, the wing loading 2.2-3.1 against 3.0-3.7 kg/m².
+- **A cleaner wing:** AR 3.23 against 2.09; a span efficiency of 0.98 against 0.71, the gap at V1's tip servos gone;
+  1.9-3.9 % thick against 2.5-7.6 %, the camber's moment -0.0082 against -0.021; 44.5 cm² of frontal area against
+  54.9.
+- **More yaw:** a tail volume of 0.023 against ~0.010.
+
+What it does not fix, or makes worse:
+- **The boost is still unstable, and less stable than V1's.** On the same, measured booster fins V2's 8C is
+  **0.83 cal worse** than V1's 8B (-2.19 against -1.36), and V2's 8A 0.88 cal worse than V1's 8A (-2.89 against
+  -2.01); with the wing's downwash on the + fins, -3.02 and -3.72. V2's wing with its elevons lifts as much ahead of
+  the stack's CG as V1's delta (157.3 against 154.2 /rad).
+- **A fixed-fin 8A cannot both boost and glide:** its fins at neutral, as built, trim no positive lift at any stable
+  balance, so it dives; fixed for the glide (-7.9° at 172 mm), they loop its boost at every margin up to +5 cal in
+  the SITL.
+- **The trim costs drag:** 8C's L/D is 5.4 trimmed against 6.4 untrimmed, ~16 % (V1's 6.9 is untrimmed).
+- **172 mm may be out of reach:** at V1's print density the gliders balance at 186.3 mm (8A) and 190.8 mm (8C, its
+  neutral point).
+- **The lean law is worse than on V1:** 8C's surfaces, ahead of the stack's CG, push 4.4x the reversed pitch moment
+  of V1's 8B.
+
+Two comparisons set V2 trimmed against V1 untrimmed, so they are not like for like:
+- **The SITL at 249 g:** V2 lands no worse (a 63.1 m median and 14 of 50 in the zone, against V1's 67.0 m and 8;
+  [doc/sims/TMS-8-stl_v2](../../doc/sims/TMS-8-stl_v2/README.md)) and stays up 19 % less (75.3 against 93.5 s, on
+  V1's untrimmed polar; untrimmed, V2 flew 89.3 s).
+- **The stall:** trimmed, 9.0 m/s at 249 g; by V1's untrimmed convention (a lift coefficient of 0.8) both stall at
+  7.8, and V1 trimmed is not computed. The SITL's endgame banks 48.7° at the 13.3 m/s trim, in turns of 15.8 m
+  (with a 7.8 m/s stall it reaches its 60° cap: 10.4 m).
+
+V2 is not the concept V1's page drew under that name: the concept cut V1's wing to 535 cm² on a 396 mm span (cut
+100 mm, 421 cm² on 332 mm). V2 took its elevons but keeps 810 cm² on 470.6 mm, as much as V1's 812, so the concept's
++0.55 to +1.0 cal with 150-220 mm booster fins does not carry over (8C: -1.37 to -0.64 cal at print density). The
+two sections below take the trim and the boost in turn; [TMS-7 against V2](#tms-7-against-v2-what-to-expect) sets V2
+beside the TMS-7 that flew.
 
 ## The glide
 
@@ -201,12 +235,12 @@ measured boost drag):
     fin's rear faces 3.97 cm², 47.6 cm² with the fins, 35.7 without;
   - the exposed servo heads, 1.2 cm² each, beside V1's fixed 1.5 cm² remainder, which holds the yaw servo's head: 8C
     counts 2.4 + 1.5, 8A 0.3.
-- **Trimmed:** V2 glides only with its elevons trailing edge up, on 8C's servos as on 8A's fixed fins. At each lift
-  coefficient the angle and the elevons that trim it at the balance give the loading. Its drag due to lift lies
-  halfway between full leading-edge suction, CL² / (π e AR) with e of that loading, and none: the wing's lift x
-  tan α plus the elevons' x tan(α + setting). The bracket is friction 0.005 with 3/4 suction to 0.007 with 1/4.
-  8C's polar is scanned over 0.10-0.80 for its best L/D; 8A's fixed fins glide at the one lift coefficient they are
-  set for, 0.30.
+- **Trimmed:** V2 glides only with its elevons trailing edge up: on 8C's servos, or on 8A's fins fixed so (as built
+  they are at neutral, and 8A does not glide: below). At each lift coefficient the angle and the elevons that trim
+  it at the balance give the loading. Its drag due to lift lies halfway between full leading-edge suction,
+  CL² / (π e AR) with e of that loading, and none: the wing's lift x tan α plus the elevons' x tan(α + setting). The
+  bracket is friction 0.005 with 3/4 suction to 0.007 with 1/4. 8C's polar is scanned over 0.10-0.80 for its best
+  L/D; 8A's is taken at the one lift coefficient fins fixed at -7.9° would hold, 0.30.
 - **Untrimmed** (every surface at one angle, V1's way), for reference:
 
   | | wetted | bases | heads + remainder | zero-lift drag | K (full suction / none) | best L/D at CL | bracket |
@@ -218,8 +252,8 @@ measured boost drag):
   V1's 6.9 is untrimmed too. Its tip fins trim 0.3 only with -20° and more at a 205 mm balance, so on V2's footing
   V1's would be lower; it is not computed here (V1's analysis stays as published).
 
-**The trimmed polar by balance:** 8C's best L/D at its lift coefficient, and 8A's fixed fins at the 0.30 they are set
-for at each balance:
+**The trimmed polar by balance:** 8C's best L/D at its lift coefficient, and 8A's fins fixed for 0.30 at each
+balance (as built 8A flies them at neutral):
 
 | balance | TMS-8C: best L/D at CL (elevons, angle of attack, e; bracket) | TMS-8A at CL 0.30 (elevons, e; bracket) |
 |---|---|---|
@@ -233,11 +267,11 @@ for at each balance:
 
 - **The trim costs 8C 16 %** of its untrimmed L/D at 172 mm (6.40 → 5.38), and more the further forward it balances:
   the elevons push down and the wing lifts the more, its loading further from elliptic (e 0.65 at 150 mm).
-- **8A pays it too:** 5.77 at its fixed 0.30, against 6.97 untrimmed.
+- **Fins fixed for the glide would cost 8A as much:** 5.77 at 0.30, against 6.97 untrimmed.
 
 **Per instance at 172 mm, trimmed:**
 
-| | TMS-8A (fins fixed), 180.8 g | TMS-8C, 249.0 g |
+| | TMS-8A, its fins fixed at -7.9° (not as built), 180.8 g | TMS-8C, 249.0 g |
 |---|---|---|
 | Wing loading (the lattice's area) | 2.23 kg/m² | 3.07 kg/m² |
 | 1-g stall, trimmed at the wing's stall angle | — (its fixed fins hold 0.30) | **9.0 m/s**: lift 0.606 at α 17.1°, the elevons at -14.2° (at V1's 16.2°: 9.3 m/s, lift 0.572) |
@@ -252,6 +286,9 @@ for at each balance:
   9.0 m/s at 249 g. The wing's panels then carry 0.78 on their own 683.5 cm², near V1's 0.8. By balance the trimmed
   stall moves as the polar does, 0.48 at 150 mm to 0.77 at 190.
 - **8A finless** trims no positive lift coefficient at a stable balance: it dives.
+- **8A as built, its fins at neutral,** trims no positive lift coefficient at any stable balance either: -0.04 at
+  150 mm, -0.08 at 172, -0.14 at 180, running away toward the neutral point (the trim table's 0° column). It dives.
+  A glide needs its elevons trailing edge up for the balance: for 0.3, -15.1° at 150 mm, -7.9° at 172, -5.2° at 180.
 - **The simulator's glide**, `tools/hitl_host.HOST_AIRFRAMES['tms8v2']`, is 8C's at 172 mm and 249 g: air_quality 5.4
   (its best L/D), trim_ms 13.3 (at 0.28), stall_ms 9.0, boost_cda 0.0033, mass_g 249. There is no 8A airframe: a
   passive glider flies no endgame.
@@ -294,7 +331,7 @@ a 40 x 40 x 60 mm block for the inertia as V1's, closes the weighing and the bal
 **Per instance at 172 mm** (the margins with no downwash credited, V1's convention and the profiles', and with the
 wing's downwash on the booster fins, below):
 
-| | 8A, fins at -7.9° (`tms8a_v2`) | 8A, fins at neutral (`tms8a_v2_neutral`) | 8A finless (`tms8a_v2_finless`) | 8C (`tms8c_v2`) |
+| | 8A, fins at -7.9° (`tms8a_v2`) | **8A as built**, fins at neutral (`tms8a_v2_neutral`) | 8A finless (`tms8a_v2_finless`) | 8C (`tms8c_v2`) |
 |---|---|---|---|---|
 | Liftoff mass | 414.6 g | 414.6 g | 414.6 g | 484.3 g |
 | CG | 383.6 mm from the glider's nose | 383.6 mm | 383.6 mm | **354.2 mm** |
@@ -329,21 +366,22 @@ moment toward the ventral side (-0.0166 on -0.0674). At neutral it cancels the c
 `pitch_forcing`):
 - **V2's camber pushes the other way from V1's**, toward the ventral side: -0.0066 for 8C, against V1's +0.0164 (8A)
   and +0.0092 (8B).
-- **8A's elevons fixed for the glide** push 8x as hard as its camber alone: -0.0674 against -0.0084.
+- **8A's elevons, fixed for the glide,** would push 8x as hard as its camber alone: -0.0674 against -0.0084 (as built
+  they are at neutral: the camber's alone).
 - **They come with a normal force.** pitch_forcing is a moment only; the force, CN0 = CL_fixed x S / S_ref, acts at the
-  CG (`cn_zero`). 8A's fixed elevons are a wing pulling a lift coefficient of -0.11 in the boost: CN0 **-6.44**, worth
-  1.9° of the stack's angle of attack. At neutral the camber's own CN0 is too small to count (0.04-0.10°), and it is
-  left out of `tms8c_v2`, `tms8a_v2_neutral` and `tms8a_v2_finless`.
+  CG (`cn_zero`). Fixed at -7.9°, 8A's elevons are a wing pulling a lift coefficient of -0.11 in the boost: CN0
+  **-6.44**, worth 1.9° of the stack's angle of attack. At neutral the camber's own CN0 is too small to count
+  (0.04-0.10°), and it is left out of `tms8c_v2`, `tms8a_v2_neutral` and `tms8a_v2_finless`.
 
-**8A's fixed fins bend the path.** CN0 -6.44 turns the stack toward its ventral side, in a circle of at most
-2m / (ρ S_ref |CN0|) = **76 m** radius at liftoff (65 m at burnout): the force alone, as at an infinite margin. With
-the built-in moment the force acts 142 mm ahead of the CG, so at a positive margin the stack trims nose-ventral (2.1°
-at +3 cal, 1.3° at +5, 0.8° at +8), and the normal force of that angle adds to CN0: the circle tightens to 36 m at
-+3 cal, 45 m at +5 and 53 m at +8. No margin up to +8 cal flies it (below).
+**8A's fins, fixed for the glide, would bend the path.** CN0 -6.44 turns the stack toward its ventral side, in a
+circle of at most 2m / (ρ S_ref |CN0|) = **76 m** radius at liftoff (65 m at burnout): the force alone, as at an
+infinite margin. With the built-in moment the force acts 142 mm ahead of the CG, so at a positive margin the stack
+trims nose-ventral (2.1° at +3 cal, 1.3° at +5, 0.8° at +8), and the normal force of that angle adds to CN0: the
+circle tightens to 36 m at +3 cal, 45 m at +5 and 53 m at +8. No margin up to +8 cal flies it (below).
 
 **The control surfaces act reversed in the boost.** 8C's elevons and yaw fin sit ahead of the stack's CG, where in the
 glide they sit behind the glider's (`fin_moment` pitch -6.19·10⁻³, yaw -1.5·10⁻³): a command that raises the glider's
-nose lowers the stack's, with 3-4x V1's reversed pitch moment (`tms8a`'s -2.00·10⁻³, `tms8b`'s -1.42·10⁻³).
+nose lowers the stack's, with 3.1-4.4x V1's reversed pitch moment (`tms8a`'s -2.00·10⁻³, `tms8b`'s -1.42·10⁻³).
 
 **The boost drag** is V1's CdA, 0.0031 m², plus V2's differences in the same build-up, x 0.88: friction on 87 cm² more
 wetted area with the fins (301 less finless); 0.12 on 16.5 cm² more base around the tube with the fins (4.5 finless);
@@ -361,8 +399,8 @@ in the wing's plane; its yaw fin by V1's formula, 10.75 /rad at 309.1; the same 
 The fins also set `cn_alpha`, (191.3, 49.9) against both profiles' (186.5, 45.0), and `damping_m4`: a profile moved to
 the measured fins changes all three keys together. `tms8a` and `tms8b` stay on the STL's fins, as published.
 
-**By balance** (8A's fixed elevons re-trimmed for 0.3 at each; the payload where the balance needs it; no downwash
-credited):
+**By balance** (8A's elevons fixed for 0.3 at each, not as built; the payload where the balance needs it; no
+downwash credited):
 
 | balance | TMS-8A: elevons, margin, pitch_forcing, CN0 | TMS-8C: margin (edge-on), pitch_forcing |
 |---|---|---|
@@ -370,8 +408,9 @@ credited):
 | **172 mm** | **-7.9°, -2.89 cal, -0.0674, -6.44** | **-2.19 cal (+2.27), -0.0066** |
 | 190 mm | -1.9°, -3.08 cal, -0.0272, -1.68 | -2.41 cal (+2.05), -0.0076 |
 
-Forward helps: 0.10 cal per 10 mm for 8A, 0.12 for 8C. With the downwash each margin is worse by about as much as at
-172 mm.
+8A as built, its fins at neutral, has the same margins, a pitch_forcing of -0.0070, -0.0084 and -0.0097 at 150, 172
+and 190 mm, and CN0 -0.13 (left out). Forward helps: 0.10 cal per 10 mm for 8A, 0.12 for 8C. With the downwash each
+margin is worse by about as much as at 172 mm.
 
 **What the 6-DoF says** (`tools/stack_dynamics.py`, the profiles from `tools/model_analysis_v2.py`; the measured F15,
 the 1.5 m rail), passive, in calm air:
@@ -379,16 +418,16 @@ the 1.5 m rail), passive, in calm air:
 | profile | the nose passes horizontal | highest |
 |---|---|---|
 | `tms8a_v2` (8A's fins at -7.9°, with `cn_zero`) | 0.70 s | 16.2 m |
-| `tms8a_v2_neutral` | 0.81 s | 19.6 m |
+| `tms8a_v2_neutral` (8A as built) | 0.81 s | 19.6 m |
 | `tms8a_v2_finless` | 0.79 s | 12.5 m |
 | `tms8c_v2` | 0.98 s | 20.4 m |
 | V1's `tms8a` / `tms8b` | 0.88 / 1.06 s | 16.4 / 18.1 m |
 
 - **Every V2 stack tumbles off the rail in calm air**, the motor still burning. With 3-6 m/s at either azimuth every
   one passes horizontal at 0.55-0.73 s.
-- **8A's elevons set for the glide push it over sooner** than the camber alone (0.70 against 0.81 s).
-- **8A loops at a positive margin too:** with its `cn_zero` it loops under thrust at +3, +4, +5, +6 and +8 cal, in 0, 3
-  and 6 m/s on both sides. The moment alone, without the force, had flown +3 cal at 3° in calm air.
+- **8A's elevons set for the glide would push it over sooner** than at neutral, as built (0.70 against 0.81 s).
+- **So set, 8A loops at a positive margin too:** with their `cn_zero` it loops under thrust at +3, +4, +5, +6 and +8
+  cal, in 0, 3 and 6 m/s on both sides. The moment alone, without the force, had flown +3 cal at 3° in calm air.
 
 **What the SITL says** (the Rust flight code in the loop, 672 boost flights over `tools/boost_sweep.py` at both
 azimuths; the tables: [doc/sims/TMS-8-stl_v2](../../doc/sims/TMS-8-stl_v2/README.md)):
@@ -396,10 +435,11 @@ azimuths; the tables: [doc/sims/TMS-8-stl_v2](../../doc/sims/TMS-8-stl_v2/README
   it has bare and 3.0 with the downwash. 0 cal holds 53-58°; from +0.5 cal the wind on the dorsal side gives 74-86°
   and 157-166 m, while on the ventral side it bends the path to 52-64° at 3-6 m/s whatever the margin. V1's 8B looped
   up to -0.5 cal and held 67-84° at +1.
-- **8A with its fins fixed at -7.9° loops at every margin from as built to +5 cal**, at every wind, on both sides. No
-  ballast or booster fin in the tables below fixes that.
-- **8A with its fins fixed at neutral**, which cannot glide, shows what the camber alone costs: 8C's envelope, a
-  little higher.
+- **8A as built, its fins fixed at neutral, flies 8C's envelope, a little higher:** it loops from as built
+  (-2.89 cal) to -1.0 cal on both sides and flies from about 0 cal (48-53° at 90, 43-48° at 270). Its boost stands
+  for 8C's passive one with 0.70 cal less margin. It cannot glide ([the glide](#the-glide)).
+- **8A with its fins fixed at -7.9° (not as built) loops at every margin from as built to +5 cal**, at every wind, on
+  both sides. No ballast or booster fin in the tables below fixes that.
 - **The lean law** (8C's config without the switch) flies worse than passive wherever passive flies, and loops where
   passive loops. **BOOSTING stays passive**, as 8C's config has it.
 
@@ -421,7 +461,8 @@ and weightless), the margin in the wing's plane at 172 mm:
 - **At print density, even 300 mm fins leave every V2 stack negative**, bare or with the downwash (8C -0.71 with it).
 - **Weightless, 8C passes zero at about 210 mm** bare, and at about 265 mm with the downwash: fins that reach outboard
   of the wing's tips (21 + 260 = 281 mm from the axis against the wing's 235) leave its downwash.
-- 8A at neutral reads as 8A with fixed fins, and 8A finless within 0.01-0.16 cal of it.
+- 8A as built, at neutral, reads as with its fins at -7.9° (the margin does not depend on their setting), and 8A
+  finless within 0.01-0.16 cal of it.
 
 **Nose ballast at s 15** (the stack, the glider's new balance, the margin in the wing's plane; with the downwash):
 
@@ -467,6 +508,253 @@ wing's plane), and on the same booster fins its stacks are 0.83-0.88 cal worse. 
 wing folded or feathered for the boost, the motor pod on the glider's back, or a parasite mount, change the boost's
 configuration.
 
+## TMS-7 against V2: what to expect
+
+TMS-7 here is the folding-wing frame as it flew on 2026-10-03 ([launches/20261003](../../launches/20261003/README.md))
+and the simulator's TMS-7 (its "v3 weights": 235 and 285 g gliders). The instances pair up by liftoff mass: **8A and
+7C weigh 414 g, 8C and 7D 484 g**, so each pair has the same thrust to weight, and the drag, the rail and the
+stability differ. Nothing of V2 has flown: these are the models' expectations.
+
+### Weights
+
+| | TMS-7, flown 2026-10-03 | TMS-8 on V2 (8B on V1) |
+|---|---|---|
+| Glider | 7C 216.5 g, 7E 250.0 g, 7D 287.5 g | 8A 180.8 g, 8C 249.0 g (8B ~275 g without its tip fins) |
+| Frame | 115.3 g, folding wings | ~141 g with the three fins, an estimate (V1 ~180 g) |
+| Booster, no motor | 94.8-98.9 g | 135.0 g, 136.5 g (8B 123 g) |
+| Liftoff with the F15 | 414.2 g, 443.6 g, 484.2 g | 414.6 g, 484.3 g (8B ~496 g) |
+| Wing loading | 7-10 kg/m² | 2.2-3.1 kg/m² |
+| Rod or rail | 1.0 m | 1.5 m |
+
+### The boost held vertical
+
+A point mass on the measured F15 (the method below the table): what each stack would do if it held vertical.
+
+| | 7C's mass | **8A** | 7D's mass | **8C** | 8B (V1 as published) |
+|---|---|---|---|---|---|
+| Liftoff | 414.2 g | 414.6 g | 484.2 g | 484.3 g | 503.8 g |
+| Boost CdA | 0.0025 m², 2026-10-03's fit | 0.0030 m² | 0.0025 m² | 0.0033 m² | 0.0031 m² |
+| Off the rod or rail | 10.3 m/s (1.0 m) | 12.9 m/s (1.5 m) | 9.6 m/s | 11.7 m/s | 11.4 m/s |
+| Peak axial load (what the accelerometer reads) | 7.9 g | 7.9 g | 6.7 g | 6.7 g | 6.4 g |
+| Burnout, 2.68 s | 61 m/s at 102 m | 58 m/s at 100 m | 52.5 m/s at 86 m | 50 m/s at 83 m | 48 m/s at 80 m |
+| Highest dynamic pressure | 2.3 kPa | 2.1 kPa | 1.7 kPa | 1.55 kPa | 1.46 kPa |
+| Apogee | 214 m at 7.1 s | **199 m at 6.8 s** | 183 m at 6.9 s | **166 m at 6.5 s** | 162 m at 6.5 s |
+
+- **The method:** `tools/stack_dynamics.py`'s F15, the one TMS-7 measured on 2026-10-03 (41.0 N·s, burnout at 2.68 s),
+  its 60 g of propellant burning off along the impulse; sea-level air; the stacks' CdAs: TMS-7's folded stack as
+  fitted to 7C's and 7D's flights, V2's computed above, V1's on its page. It gives back 2026-10-03's TMS-7 booster
+  flight (470 m against the 464-479 m measured, 120 against 125 m/s, a peak of 14.4 against 14.9 g), and on the
+  simulator's flat F15 at a constant mass the SITL's apogees within 1 % (8C 196 against 197 m, 8B 191 against 192,
+  TMS-7 at 235 and 285 g 322 and 272 against 324 and 273).
+- **At the same mass V2 climbs 7-9 % lower** than TMS-7 on the folded stack's fitted drag, and 29-32 % lower than on
+  the clean 0.0010 the simulator gives TMS-7 (294 m at 8A's mass, 233 m at 8C's). The real 7D reached 91-98 m: it
+  bent over to a 32° path in a 4.5 m/s crosswind.
+- **The SITL's glide matrices climb on the simulator's F15**, a flat 14.4 N for 3.45 s (49.7 N·s) at a constant
+  mass: their 197 m for 8C is 31 m (19 %) above the measured F15's 166 m, and their 75 s aloft about 13 s long at
+  the best glide's sink.
+- **8B's column is V1 as published:** its tip fins on, and a CdA that counts three servo heads 8B is taken not to
+  carry. As it flies now it climbs to ~174 m ([below](#tms-8b-without-its-tip-fins)).
+
+### What the models expect
+
+- **The boost departs.** In the 6-DoF, passive, the as-built stacks' noses pass horizontal 0.81-0.98 s after
+  ignition in calm air (0.70 s with 8A's fins at -7.9°) and 0.57-0.69 s in a 4.5 m/s crosswind (8B's V1 stack:
+  1.06 s and 0.77-0.79 s), 5-14 m up, with the motor burning to 2.68 s; the stacks peak at 8-20 m. It is a powered
+  loop, from margins of -1.5 to -2.9 cal, where 7C looped at
+  1.06 s from about +0.24. The model's side loads reach 6-17 g (7C: 9.3 g measured). The 6-DoF has no ground and
+  feeds energy into tail-first flight (below), so its path after the loop is no forecast.
+- **8A's boost stands for 8C's.** With its fins at neutral, 8A's stack is 8C's with 0.70 cal less margin (-2.89
+  against -2.19) and a slightly stronger camber push (-0.0084 against -0.0066): the same envelope in the SITL, a
+  little higher. The two share the wing and the booster, so an error of the model moves both alike: an 8A that climbs
+  straight says 8C would; an 8A that loops leaves 8C open.
+- **If a stack climbs straight** (a swing test says whether it can): 160-200 m straight up. In the 6-DoF at +1 cal
+  8C peaks at 155 m in calm air on a 74° path.
+- **The separation comes after the apogee.** 2026-10-03's F15-4 ejected 5.8 s after its burnout, at 8.5 s; the nominal
+  delay is 4 s. The TMS-8 stacks peak at 6.5-6.8 s (TMS-7's at 6.9-7.1 s on its fitted drag, 7.9-8.5 s on the clean
+  one), so at 2026-10-03's delay the charge fires 1.7-2.0 s after the apogee, the stack falling at 16-18 m/s, 14-18 m
+  below it; at 4 s it fires at the apogee. The simulator separates when the board leaves BOOSTING, at its own
+  apogee, so no study shows this.
+- **8C's glide,** if it separates: the best glide at 13.3 m/s with a sink of 2.46 m/s (L/D 5.4, bracketed 4.5-6.9),
+  the least sink 2.16 m/s at 10.1 m/s, the stall 9.0 m/s. From 148-166 m (the separation at 2026-10-03's delay or at
+  4 s) that is 60-67 s to the ground in still air, 40-47 s of it above the endgame's 50 m. The simulator's TMS-7
+  (L/D 5.5 at 14 m/s) sinks 2.55 m/s, about as much, but its 14 m/s trim and 9 m/s stall are the simulator's:
+  TMS-7's own wing loading puts its stall near 14 m/s and its best glide near 17 m/s at 250 g
+  ([models/TMS-7](../TMS-7/README.md)), so V2 flies ~4 m/s slower than TMS-7 physically could. In the SITL at 12 m/s
+  8C misses by 98 m and TMS-7, on the simulator's 14 m/s trim, by 55-83 m; at 3-9 m/s 8C lands closer, 17-24 m
+  against 25-71 m.
+- **8A's glide:** at neutral it trims no positive lift at any stable balance (-0.08 at 172 mm), so it dives after the
+  separation. Fins fixed at -7.9° would glide it at 10.9 m/s at 172 mm (a lift coefficient of 0.30, L/D 5.8, a sink
+  of 1.89 m/s), at the cost of its boost.
+- **8B's glide:** V1 without its tip fins trims a lift coefficient of about -0.16 at its ~162 mm balance, with
+  nothing left to trim it: it dives, as V1 did with them ([below](#tms-8b-without-its-tip-fins)).
+
+### The SITL, TMS-7 against V2
+
+`tools/sitl_matrix.py`: the ten scenarios with five seeds each, the vertical boost on the simulator's F15. TMS-7 is
+[TMS-8-preflight](../../doc/sims/TMS-8-preflight/README.md)'s, on the taster's config of 2026-10 with plan B's
+booster and its F15, 201 g; 8C is [TMS-8-stl_v2](../../doc/sims/TMS-8-stl_v2/README.md)'s, on its config with its
+booster and the F15, 235 g. Both fly plan B's HITL gains and their airframe's glide ratio and stall, as every SITL
+flight does (`tools/hitl_host.py`); the builds differ. Read the apogee and the time aloft as the airframes' energy,
+the landings within the matrix's ~30 m trust bar.
+
+| | TMS-7, 235 g | TMS-7, 285 g | **8C on V2, 249 g** |
+|---|---|---|---|
+| Median apogee | 324 m | 273 m | **197 m** |
+| Median time aloft | 112 s | 97 s | **75 s** |
+| Median miss | 42.3 m | 88.8 m | **63.1 m** |
+| In the zone | 35 / 50 | 0 / 50 | **14 / 50** |
+
+### The control, TMS-7 against V2
+
+- **Surfaces and servos:** TMS-7's three fins of 33-36 cm² (its `Fin.stl`) on SG90s (7D); 8C's three V2 fins of
+  64.6 cm², 1.8-2x the area, on MG90S: +46 % energy per move, faster (a full move within 180 ms, where the SG90 needs
+  180-250 ms); ~+45 % of the servo energy per flight with three. It stalls only at its mechanical ends (0° and from
+  170°), which the fins' 45-135° never reach ([TMS-7-mg90s_yaw](../../doc/sims/TMS-7-mg90s_yaw/README.md)).
+- **Pitch:** 8C glides at its best L/D with -7.5° (trailing edge up) at 172 mm and needs -14.2° at the stall; its
+  best L/D takes about 2.5° more per 10 mm forward (3.3° at a fixed lift coefficient of 0.3), and at neutral it
+  dives. The repo has no TMS-7 figure to set beside it.
+- **In the boost:** TMS-7's fins sit behind its stack's CG, and the lean law bought ~0.5 cal on 7D's stack
+  ([TMS-7-boost_envelope](../../doc/sims/TMS-7-boost_envelope/README.md)); V2's sit ahead of it, reversed, and the
+  law flies worse than passive. BOOSTING stays passive: no TMS-7 flew its boost law (2026-10-03's configs ran the
+  flight loop off), and on V2 the law flies worse than passive.
+- **8C's config as drafted** (`launches/20261205/TMS-8/tms8.config`) does not fly V2's glide yet:
+  - **Its gains are empty** (`"gains": {"pitch": {}, "roll": {}, "yaw": {}}`), and the flight law reads a missing
+    gain as 0 (`src/avionics/crates/control/src/flight.rs`): as drafted the fins hold their servo trims through the
+    glide, where V2 dives. `verify` reports the zero gains; `arm` does not refuse them. The flight-ready step
+    (doc/plan.md), `tools/launch_config.py --base launches/20261205/TMS-8/tms8.config`, changes only them on this
+    draft: plan B's HITL test gains (`src/glider/config_hitl.py`: roll kp 2.0 and kd 0.2, pitch kp 1.5, yaw kp 1.5
+    and kd 0.1), the ones every SITL and HITL flight flies. No TMS-7 flew its control either: on 2026-10-03 7D's
+    servos never moved in flight.
+  - **There is no glide-only elevon trim.** A servo's `trim` is its mechanical zero and holds in every stage, and
+    with `boost_active` false BOOSTING leaves the fins there: an elevon trim of -7.5° would fly the passive boost
+    trailing edge up, near the -7.9° that loops 8A's stack at every margin (`tms8a_v2`, not as built), where every
+    8C boost study holds them neutral. The glide's trim has to come from the loop, or from a firmware change:
+    - an integral, its ki large enough for the clamp: the integral is held to the fin cap in degree-seconds, so
+      -7.5° takes ki of at least ~0.17 under the glide's 45° cap (~0.54 under the 14° cap at 30 m/s). With BOOSTING
+      passive the loops reset as GLIDING starts; with `boost_active` true they reset as BOOSTING engages, and the
+      glide inherits the boost's integral;
+    - or a proportional loop whose gliding pitch sits 7.5/kp degrees above the attitude wanted (about +2.7° at
+      kp 1.5), which ties the trim to kp.
+  - **Its glide pitch is plan B's default:** GLIDING and LANDING hold -6°, the simulator's own trim, in every TMS-7
+    config and never flown. V2 at its best L/D flies at about -2° (an angle of attack of 8.2° on a -10.5° path).
+    With ki 0 a proportional loop holds an elevon deflection only off its setpoint. Roughly (the trim table's lift,
+    the untrimmed polar's drag; the continuous law, where the 3° fin grid makes the elevons hunt between steps),
+    with kp 1.5 at -6° it settles near -4° of elevon at ~20 m/s and a sink of ~4.3 m/s, about twice the ~2.05 m/s
+    this rough polar gives at the -7.5° trim (1.8x the trimmed polar's 2.46). With an integral the setpoint sets the
+    glide: held at about -2°, it comes close to the best glide.
+  - **`glide_ratio` 8.0** plans the glide at 1.5x the model's 5.4 (question 8).
+- **The simulator cannot show these:** its glide (`src/glider/sim_model.py`, `glide_step`) relaxes the airspeed to
+  the airframe's trim whatever the pitch, and turns the pitch and roll commands into attitude by first-order responses
+  with no dynamic pressure in them (their authority halves below the stall), trimming itself at -6°. The SITL and
+  HITL test V2's guidance and energy, not its control loop.
+
+## Balance: recommendations for 8A and 8C
+
+The models' advice, with what each choice costs. **Weigh the bare Body + Lid first: it decides whether either glider
+needs nose weight.** At the estimate (120.4 g at V1's density) only 40.3 g of 8A's weighing is electronics and
+68.3 g of 8C's, against fixed parts centred at 223.9 mm (8A) and 242.1 mm (8C, whose three MG90S, 40 g, sit at the
+tail). 8A's 180.8 g also fits the 60 g of electronics it flew before; that leaves Body + Lid at ~101 g, and with
+more electronics to move both gliders balance further forward:
+
+| Body + Lid | 8A's electronics | 8A, their centre at s 55 / s 86 | 8C's electronics | 8C, at s 55 |
+|---|---|---|---|---|
+| 120.4 g, the estimate | 40.3 g | 186.3 / 193.2 mm | 68.3 g | 190.8 mm, its neutral point |
+| 110 g | 50.7 g | 177.4 / 186.1 mm | 78.7 g | 184.3 mm |
+| ~101 g, 8A's 60 g of electronics | 60.0 g | 169.5 / 179.7 mm | 88.0 g | 178.6 mm |
+
+s 55 is the cavity's front, as far forward as the electronics' centre can sit; s 86 is the front half's middle (the
+Body + Lid scaled with its centre kept).
+
+**8C, active:**
+- **Balance at 175-180 mm:** a static margin of 6-8.5 % of the 186 mm mean chord. Behind 180 mm the margin falls
+  quickly (0.4 % at 190 mm; the neutral point is 190.8 mm). Forward costs L/D and elevon: the best L/D is 5.76 at
+  180 mm with -5.2° of elevon, 5.38 at 172 with -7.5°, 4.82 at 160 with -10.2°.
+- **Nose weight, if the frame is as heavy as the estimate:** with its electronics centred at the cavity's front 8C
+  then balances at its neutral point. The battery first, as far forward as it goes; then at s 15 ~16 g reaches
+  180 mm, ~25 g 175 mm, ~30 g 172 mm. At the balances they reach the best glide is 13.3 m/s at 180 mm (16 g), 13.7 at
+  175 (25 g) and 14.0 at 172 (30 g), the stall 8.9, 9.3 and 9.5 m/s: up to 6 % above the unballasted 172 mm's, and
+  nothing at 180 mm, whose higher trimmed lift offsets the weight. The apogee drops 6-11 m (166 → 155-160 m), and
+  the boost gains 0.3-0.5 cal over the -2.4 cal it has at 190.8 mm: -2.1 to -1.9 cal, still a loop. With Body + Lid
+  at ~101 g 8C balances at ~179 mm with none.
+- **Keep the servo trims at the fins' visual zero,** as the boost studies hold them; the glide's elevon comes from
+  the loop ([the control](#the-control-tms-7-against-v2)), and its gliding pitch from the glide tests (the model:
+  about -2° at 172 mm).
+
+**8A, passive, its fins at neutral:**
+- **Forward, and not behind 180 mm.** At neutral it dives at any stable balance, so the balance sets how it dives:
+  forward is gentler and steadier (a lift coefficient of -0.04 at 150 mm, -0.08 at 172, -0.14 at 180, running away
+  toward the 190.8 mm neutral point; behind it the trim turns positive and unstable). Forward also helps the boost a
+  little, ~0.1 cal per 10 mm (-2.66 cal at 150 mm).
+- **The front half is enough only with a lighter frame:** at ~101 g of Body + Lid its 60 g of electronics in the front
+  half balance it at ~170-180 mm; at the estimate its 40 g balance it at ~186 mm at the cavity's front and ~193 mm at
+  the front half's middle, behind the neutral point, so it would need ~7 g at s 15 for 180 mm or ~16 g for 172 mm.
+- **Its role decides its fins:** at neutral its boost stands for 8C's, and it does not glide. A glide needs the
+  elevons fixed trailing edge up for its balance (for 0.3, -5.2° at 180 mm, -7.9° at 172); fixed at -7.9° they loop
+  its boost at every margin up to +5 cal in the SITL, and the -5.2° a 180 mm balance takes (CN0 -4.32, forcing
+  -0.0517, against -6.44 and -0.0674) was not flown. For the boost test, neutral.
+- **Hand-toss it after balancing:** the camber's nose-down moment (-0.0082) is small and unmeasured; a toss shows
+  whether the dive is real.
+
+## TMS-8B without its tip fins
+
+V1's lattice on the wing alone (`tools/model_analysis.py`'s pieces), the stack on the measured booster fins as above.
+8B flies no servos (TMS-7C's electronics; its config disables all three), taken as fitting none; whether servos are
+fitted is not recorded:
+
+| | with its tip fins (V1 as published) | without them (as it flies) |
+|---|---|---|
+| Glider | 282 g at 165 mm | ~275 g at ~162 mm, nothing else moved |
+| Lifting area, span | 812 cm², 581 mm | 747 cm², 396 mm |
+| Lift slope, neutral point | 2.63 /rad, 207.4 mm | 2.46 /rad, 197.5 mm |
+| The camber's moment about the neutral point (on each lattice's own area) | -0.021 | -0.025 |
+| Trimmed lift coefficient at its balance | -0.11 at 165 mm, its fins at 0° | about -0.16 at ~162 mm, nothing to trim with |
+| Margin in the wing's plane, the measured booster fins | -1.36 cal | -1.35 cal |
+| Boost CdA | 0.0031 m² (three servo heads in it; 0.0028 without) | 0.00265 m² |
+| Apogee, held vertical | 162 m (168 m at 0.0028) | ~174 m |
+
+- **The boost is unchanged:** the tip fins' normal force sat near the stack's centre of pressure, so the margin moves
+  0.01 cal; the stack still loops as built, and `tms8b`'s flights stand.
+- **The drag drops ~5 %:** the fins' friction and blunt edges, 0.00013 m², ~3 m of apogee, and their 7.4 g ~3 m
+  more. The published CdA also counted three servo heads (0.00032) that 8B is taken not to carry: with all of it,
+  ~174 m against the table's 162. Were its servos fitted, 0.00297 and ~168 m.
+- **The glide still dives,** a little more steeply, with no surface left to trim it. As a moment, its camber's
+  nose-down push is ~9 % stronger (the coefficients sit on 747 against 812 cm²).
+
+## The simulations, per instance
+
+What there is to walk through for each instance ([doc/sims](../../doc/sims/README.md)), and what there is not. For
+all three, the 6-DoF's calm-air table above (`tms8a_v2_neutral`, `tms8c_v2`, V1's `tms8b`).
+- **TMS-8A** (V2, passive, its fins at neutral):
+  - the boost: [TMS-8-stl_v2](../../doc/sims/TMS-8-stl_v2/README.md) `boost_8a_neutral` and `boost_8a_neutral_270`
+    (as built, 176 SITL flights); `boost_8a` and `boost_8a_270` (its fins at -7.9°, not as built, 208);
+  - the glide: none. With no board it flies no endgame for the matrix to score; the trim tables above are its glide.
+- **TMS-8B** (V1, plan B, passive, its tip fins removed):
+  - the boost: [TMS-8-stl_v1](../../doc/sims/TMS-8-stl_v1/README.md) `boost_camber` (its stack with the tip fins,
+    the margin swept, passive and the lean law) and `boost_symmetric` (no camber), 256 SITL flights; without the tip
+    fins the margin is the same (above);
+  - the glide: V1's `glide/` at 282 g flies 8C's active config on the simulator's self-trimmed glider, not 8B's
+    passive glide, which dives.
+- **TMS-8C** (V2, Rust):
+  - the boost: TMS-8-stl_v2 `boost_8c` and `boost_8c_270` (passive and the lean law, 288 SITL flights);
+  - the glide: `glide_249`, 50 SITL flights against V1's 50;
+  - on a board: V1 at 300 g on the taster (TMS-8-stl_v1 `board/`, 10 HITL flights); the attitude filter alone on the
+    taster and TMS-7F, now 8C's board ([TMS-8-attitude_filter](../../doc/sims/TMS-8-attitude_filter/README.md)); the
+    video's cost on the planning airframe ([TMS-8-preflight](../../doc/sims/TMS-8-preflight/README.md) `board/`, 43
+    flights).
+
+TMS-8-stl_v2's boost folders, and TMS-8-stl_v1's `boost_camber` and `boost_symmetric`, hold `envelope.html` and
+`envelope.svg` (the loops and the paths by margin and wind) beside `runs.csv` and `summary.csv`. TMS-7's side:
+[TMS-7-boost_envelope](../../doc/sims/TMS-7-boost_envelope/README.md) and
+[TMS-7-boost_control](../../doc/sims/TMS-7-boost_control/README.md) (its stacks' margins and boost laws), and
+TMS-8-preflight (TMS-7 against the planning TMS-8).
+
+Not simulated yet:
+- **V2 on a board:** no HITL has flown `tms8v2` (V1's study flew ten taster flights).
+- **A passive glide** (8A, 8B): the matrix scores an active glider's endgame.
+- **8C's own gains and trims:** every study flies plan B's HITL gains on the simulator's self-trimmed glider (above).
+- **The motor's ejection delay:** the simulator separates at the board's apogee.
+- **The path after a departure:** the 6-DoF has no ground.
+
 ## Safe ways to get data first
 
 1. **Weigh the frame** (Body + Lid, and one fin): it decides whether 172 mm can be reached at all (above), and the
@@ -475,29 +763,26 @@ configuration.
    An unstable stack will not fly nose-first: this checks the margin's sign, which the model puts at -2.2 to -2.9 cal.
 3. **Glide tests of the gliders:** hand tosses, or the catapult that measured TMS-7's L/D. They find the trim (the
    model: 8C's elevons at -7.5° for its best L/D at 172 mm, and a dive at neutral), the balance point and the real
-   L/D, replacing the 5.4 estimate (`hitl_host.HOST_AIRFRAMES['tms8v2']`).
+   L/D, replacing the 5.4 estimate (`hitl_host.HOST_AIRFRAMES['tms8v2']`). For 8C they give the gliding pitch to
+   hold; its gains need closed-loop glides, the gains set and the board armed and held in GLIDING (`arm`, then
+   `stage gliding`) ([the control](#the-control-tms-7-against-v2)).
 4. **Booster-alone flights** with `booster.stl`'s nose cone and a logger, the configuration TMS-7 flew cleanly on
    2026-10-03: the F15 and the rail on the TMS-8 booster.
 
 ## Open questions for the operator
 
-1. **8A's fins.** Does 8A carry the three fins, and fixed how?
-   - Fixed for the glide (-7.9° at 172 mm), the boost loops at every margin up to +5 cal in the SITL and +8 in the
-     6-DoF alone: their lift turns the stack toward the ventral side, in a circle of 76 m at most, and tighter at a
-     positive margin (36 m at +3 cal, 53 m at +8). No ballast or booster fin in the tables fixes that.
-   - At neutral it cannot glide (-0.08 at 172 mm); finless it cannot trim at any reachable balance, and dives.
-   - So no fixed-fin 8A both boosts and glides in this model. Its 180.8 g matches a finless frame at V1's density
-     plus the 60 g of electronics it flew before.
-   - That -7.9° holds at 172 mm only, about 3.3° less per 10 mm aft. At the 186.3 mm the frame's estimate reaches, a
-     lift coefficient of 0.3 takes -3.1°, and -7.9° there trims 1.27, far past the stall (0.71-0.77 at 185-190 mm).
-     Set 8A's fins from its weighed balance or a glide test.
+1. **8A's fins** (answered, the operator, 2026-11-27: fixed at neutral). Its boost then stands for 8C's, and it does
+   not glide at any stable balance; fixed at -7.9° for a glide at 172 mm its boost loops at every margin up to +5 cal
+   in the SITL and +8 in the 6-DoF alone (the -3.1° a 186.3 mm balance would take, CN0 about -2.7, was not flown).
+   So no fixed-fin 8A both boosts and glides in this model ([the balance](#balance-recommendations-for-8a-and-8c)).
+   Still open:
    - The fixed fins are taken where 8C's servos hold theirs (16 mm off the skin, the rear shaft place): is that how 8A
      mounts them?
    - The outboard 2.3 mm trailing-edge plate (from x ~160) could be bent up as a reflex. Is that the intent?
-   - With no board it glides passively and flies no endgame, so the glide matrix does not score it.
 2. **The frame's weight.** Weigh Body + Lid and one fin. At V1's density (120.4 g, 6.7 g) and with the payload's
    centre at the cavity's front (s 55), 8A balances at 186.3 mm and 8C at 190.8, its neutral point; 172 mm needs
-   Body + Lid at about 104 g (8A) or 90 g (8C).
+   Body + Lid at about 104 g (8A) or 90 g (8C). 8A's 180.8 g matches a finless frame at V1's density plus the 60 g of
+   electronics it flew before, so its frame may well be lighter than the estimate.
 3. **The balance.** 172 mm is "approx". Each 10 mm forward is about +0.12 cal (8C) or +0.10 (8A) in the boost, asks
    about 3.3° more trailing-edge-up elevon for 0.3 (-5.2° at 180, -8.5° at 170, -11.8° at 160), and costs L/D: 8C's
    trimmed best is 5.76 at 180, 5.38 at 172, 4.82 at 160.
@@ -517,8 +802,15 @@ configuration.
    1.5 mm aft.
 10. **The bore's 0.75 mm radial play** on the 42 mm tube, the bulkhead's two Ø3 holes, the floor holes and the nose's
     Ø4 channel: none are in the analysis.
+11. **8C's glide control:** its config's gains are empty, the firmware has no glide-only elevon trim, and its gliding
+    pitch is plan B's -6° ([the control](#the-control-tms-7-against-v2)). Which gains (an integral among them, for
+    the trim) and which gliding pitch will it fly, and from which glides?
+12. **The separation's timing:** at 2026-10-03's F15-4 delay (5.8 s after the burnout; nominally 4 s) the charge
+    fires ~2 s after V2's apogee, the stack falling at 16-18 m/s. The board only detects the separation (its switch);
+    a board-fired release was proposed after 2026-10-03 and not built. Is 2026-10-03's delay the motor's usual one?
 
-Answered: the booster's fins fly in the + orientation (the operator, 2026-11-26); the downwash above uses it.
+Answered: the booster's fins fly in the + orientation (the operator, 2026-11-26); the downwash above uses it. 8A's
+fins are fixed at neutral, and 8B flies without its tip fins (the operator, 2026-11-27).
 
 A model issue for `tools/stack_dynamics.py`: it has no ground, and its linear normal force feeds energy into
 tail-first flight. 13 of the 672 SITL boost flights never reached DONE, all of them loops: the 12 passive ones died
@@ -527,7 +819,8 @@ the 6-DoF below the pad, would fix it.
 
 ## Reproduce
 
-- `tools/model_analysis_v2.py` prints every table above but the 6-DoF's, and the checks the text quotes, from V2's
+- `tools/model_analysis_v2.py` prints every table above but the 6-DoF's and those of the sections from "TMS-7 against
+  V2" to "TMS-8B without its tip fins" (one-off runs, below), and the checks the text quotes, from V2's
   STLs (30 s), V1 and TMS-7 beside it. It imports `tools/model_analysis.py` for the general functions (the
   silhouettes, the z-buffer, the mass properties, the vortex lattice, Barrowman's fins) and the shared constants, and
   leaves V1's analysis as it is. Its assumptions are constants at its top, each with its reason:
@@ -537,13 +830,33 @@ the 6-DoF below the pad, would fix it.
   - the instances' masses (`_INSTANCES`) and the booster fins as measured (`_BOOSTER_FINS`);
   - the drag build-up's terms, V1's (`_SKIN`, `_FORM`, `_BASE_CD`, `_REMAINDER_CM2`, `_SERVO_HEAD_CM2`).
 - `tools/stack_dynamics.py` holds the 6-DoF stacks `tms8a_v2` (8A's fins fixed at -7.9°, with `cn_zero`, the
-  built-in normal force), `tms8a_v2_neutral`, `tms8a_v2_finless` and `tms8c_v2`: each is the module's printed
-  `STACKS:` line, plus `diameter_m`, `roll_forcing` and `rod_m`. `src/control/test/test_stack_dynamics.py` checks
-  their departure (`test_tms8_v2_departs_in_calm_air_and_a_stable_margin_does_not`): every one under 1.3 s and below
-  30 m in calm air, 8A before 8A at neutral, and a symmetric 8C stack at +1.5 cal climbing where the as-built one
-  loops. The 6-DoF's table and figures above are one-off runs of these profiles in it (10 ms steps, the 1.5 m rail,
-  3 s; the winds and margins as named): no command in the repo prints them.
+  built-in normal force), `tms8a_v2_neutral` (8A as built), `tms8a_v2_finless` and `tms8c_v2`: each is the module's
+  printed `STACKS:` line, plus `diameter_m`, `roll_forcing` and `rod_m`. `src/control/test/test_stack_dynamics.py`
+  checks their departure (`test_tms8_v2_departs_in_calm_air_and_a_stable_margin_does_not`): every one under 1.3 s and
+  below 30 m in calm air, `tms8a_v2` before `tms8a_v2_neutral`, and a symmetric 8C stack at +1.5 cal climbing where
+  the as-built one loops. The 6-DoF's table and figures above are one-off runs of these profiles in it (10 ms steps,
+  the 1.5 m rail, 3 s; the winds and margins as named): no command in the repo prints them.
 - `tools/hitl_host.HOST_AIRFRAMES['tms8v2']` is the glide for the SITL and HITL: L/D 5.4, 13.3 m/s and a stall of
   9.0 m/s at 249 g, scaling with mass, the boost CdA 0.0033. `tms8v1` stays V1's.
+- The figures from [TMS-7 against V2](#tms-7-against-v2-what-to-expect) to
+  [TMS-8B without its tip fins](#tms-8b-without-its-tip-fins) are one-off runs too, on the repo's models:
+  - the boost held vertical: a point mass on `tools/stack_dynamics.py`'s `F15` (`thrust_at`), its `PROPELLANT_KG`
+    burning off along `impulse_of()`, 0.1 ms steps, ρ 1.225 kg/m³, the drag ½ρv|v|·CdA, the exit speed at the rod's
+    or the rail's top; for the check against the SITL, `sim_model.MOTORS['F15']` at a constant mass;
+  - the departures: the STACKS profiles flown passive in `Stack` (10 ms steps, 6 s), calm on a vertical rod, and in
+    a 4.5 m/s crosswind at azimuths 90 and 270: the nose's first pass below the horizon, the height there, the
+    highest point and the side load;
+  - the pitch loop's settling: the trim table at 172 mm (the lift by elevon, linear between its columns), the
+    lattice's split of the lift (2.691 /rad of angle, 0.786 /rad of elevon) and the untrimmed polar's drag
+    (0.0249 + 0.245 CL²), solved for the elevon the proportional law holds (the continuous law, no fin grid);
+  - 8B without its tip fins: `tools/model_analysis.py`'s lattice built on the wing's part alone, its camber read as
+    there; the two fins' 7.4 g taken off at their centroid (s 286); the measured booster fins placed as
+    `tools/model_analysis_v2.py` places them; the CdA by V2's build-up, less two TMS-7 fins' friction and bases and
+    the three servo heads;
+  - the balance: the reachable balance's fixed parts with Body + Lid scaled at its centre (209.1 mm), the fins at
+    their own and 8C's MG90S at theirs; the nose weight at s 15; the ballasted speeds at each balance's trimmed lift
+    (the trimmed polar by balance and `tools/model_analysis_v2.py`'s trimmed stall lift by balance, 0.61 at 172 mm,
+    0.63 at 175, 0.67 at 180); the stack's CG with the ballast and its centre of pressure unchanged (262.3 mm); the
+    apogees by the point mass above.
 - The simulator's flights and their commands: [doc/sims/TMS-8-stl_v2](../../doc/sims/TMS-8-stl_v2/README.md).
 - The turntable above, the main README's, is `tools/render_model.py` (its docstring has V2's command).

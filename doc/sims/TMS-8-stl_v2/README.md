@@ -19,7 +19,7 @@
   - the camber's zero-angle moment, toward the ventral side (pitch_forcing -0.0066 for 8C);
   - 8A's three fins fixed, the elevons at -7.9° (the yaw fin straight), the setting its glide trims at: a built-in
     moment of -0.0674 and a normal force, `cn_zero` -6.44 (`tms8a_v2`); `tms8a_v2_neutral` is the same fins at
-    neutral, the camber's -0.0084 alone;
+    neutral, the camber's -0.0084 alone, and since 2026-11-27 8A as built (the operator: its fins at neutral);
   - 8C's elevons and yaw fin ahead of the stack's CG, so reversed in the boost;
   - the measured F15 on a 1.5 m rail.
 - `hitl_host.py --booster-g` gives the vertical boost and the glide V2's boosters with the F15: 235 g for 8C, 234 g
@@ -76,7 +76,8 @@ had the wind on the ventral side; its kind-side reading stands). Read them by th
   dorsal side (the earlier profile's sweep, replaced in the boost_8a folders by the final one: not in this folder).
 
 **TMS-8A, its fins fixed at neutral** (`tms8a_v2_neutral`; `boost_8a_neutral/`, `boost_8a_neutral_270/`): a glider
-that cannot glide ([models/TMS-8](../../../models/TMS-8/README.md)), flown for what the camber alone costs.
+that cannot glide ([models/TMS-8](../../../models/TMS-8/README.md)), flown for what the camber alone costs. Since
+2026-11-27 this is 8A as built (the operator: its fins at neutral), so its envelope stands for 8C's passive boost.
 - It loops from as built (-2.89 cal) to -1.0 on both sides.
 - -0.5 cal: 4-55° at 90; at 270 it flies only in calm air (4°).
 - 0 cal: 48-53° at 90, 43-48° at 270.
@@ -120,11 +121,13 @@ and apogee. summary.csv's median there mixes the loop with the flight: 9°, 54 m
 - With 3-6 m/s at either azimuth every V2 stack passes horizontal at 0.55-0.73 s.
 - `tms8a_v2` departs a little later than before the normal force (0.68 s, 15.3 m): at its negative margin the
   sideways motion the force starts turns the nose back. At a positive margin it does the opposite.
-- **8A's stack at positive margins:** with its `cn_zero` it loops under thrust at +3, +4, +5, +6 and +8 cal, in 0, 3
+- **8A's stack with its fins at -7.9° (not as built), at positive margins:** with its `cn_zero` it loops under thrust
+  at +3, +4, +5, +6 and +8 cal, in 0, 3
   and 6 m/s on both sides. Without it (the moment alone) +3 cal gave 3° in calm air and 17-28° with the wind on the
   dorsal side, and +5 cal 15-59° but for a loop at 6 m/s on the ventral side.
-- The test asserts the departure under 1.3 s and below 30 m for all four V2 profiles, and 8A (0.70 s) before 8A at
-  neutral (0.81 s): the elevons set for the glide push it over sooner than the camber alone. Its negative case: 8C's
+- The test asserts the departure under 1.3 s and below 30 m for all four V2 profiles, and `tms8a_v2` (0.70 s) before
+  `tms8a_v2_neutral`, 8A as built (0.81 s): the elevons set for the glide push it over sooner than the camber alone.
+  Its negative case: 8C's
   stack with no camber at +1.5 cal has its nose's lowest at 88.2° off a rod tilted 1° in calm air, and at 74.0° in
   3 m/s at 270; the same symmetric stack at its as-built margin loops both ways (-85.9° and -90.0°).
 
@@ -320,7 +323,8 @@ and `envelope.html`:
   its glide trims at, with that setting's moment and normal force, `cn_zero` -6.44), passive, from its as-built
   -2.89 cal to +5.0 (104 flights per azimuth).
 - `boost_8a_neutral/`, `boost_8a_neutral_270/`: the same fins fixed at neutral (`tms8a_v2_neutral`: pitch_forcing
-  -0.0084, the camber's alone; that glider cannot glide), from -2.89 to +3.0 (88 flights per azimuth).
+  -0.0084, the camber's alone; that glider cannot glide), from -2.89 to +3.0 (88 flights per azimuth): 8A as built
+  since 2026-11-27.
 - The four 8A folders' glide columns are 8C's flight code on an earlier 8C polar (`tms8v2`) at 181 g, not 8A's, which
   has no board: read their boost columns only.
 - `glide_249/`: the glide over the vertical boost (sitl_matrix's ten scenarios, five seeds), V1's `tms8v1`
