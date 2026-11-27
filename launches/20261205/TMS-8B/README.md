@@ -25,6 +25,9 @@ change:
 - At rest: the BMI323's gravity agrees with the LSM6DSO32's to 1.8°. The BMP581 reads 162 Pa above the ICP-10111
   (101630 against 101468 Pa), while their elevations from the ground zero agree (-0.43 and -0.57 m).
 
+**Power on the day (the operator, 2026-11-26):** 8B's 800 mAh battery runs it for ~30 min with its camera recording
+non-stop; past 40 min is risky. Power it up late on the pad, and keep the time from power-up to launch inside 30 min.
+
 **Open:**
 - **Calibrations:** the BMM350 needs a slow, level full circle in the airframe, then `calibrate mag_bmm350`; the pitot
   tare is for the pad, in still air.
