@@ -146,5 +146,5 @@ SITL=... tools/sitl_matrix.py --config launches/20261205/TMS-8/tms8.config -o <d
     --masses 282 --runs 5 --booster-g 222
 ```
 
-Data: `boost_camber/`, `boost_symmetric/`, `boost_8a/` (runs.csv, summary.csv, the envelope as svg and html);
+Data: `boost_camber/`, `boost_symmetric/` (runs.csv, summary.csv, the envelope as svg and html); `boost_8a/` and
 `glide/` (runs.csv, summary.csv); `board/`.
