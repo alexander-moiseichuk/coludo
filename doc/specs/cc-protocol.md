@@ -314,7 +314,10 @@ with a space, parsed by the same parser.
       in MB, measured now;
     - `rm path=<path> confirm` (SETTING only): a file, or a directory with all it holds. It refuses the root,
       `..`, this boot's session directories and any directory holding one (`videos` too): the ring_saver and the
-      camera write there now. How the HITL runs clear a card before a test (the operator, 2026-10-11);
+      camera write there now. How the HITL runs clear a card before a test (the operator, 2026-10-11), and the
+      dashboard's 'clean SD card' (2026-11-27): in SETTING, every session but the running one, at the root and
+      under `videos/`, after `df`'s use and the list are shown and the operator says yes (`tools/board_clean.py`'s
+      full clean; `sessions.csv`, `entry.gcl` and `videos/` stay);
   - the diagnostics: `load`, `pace`;
   - the credential store: `wifi`;
   - the C6 link: `c6reset`;
@@ -434,9 +437,10 @@ CC exposes the same capabilities to the browser without the browser ever speakin
 
 - **`GET /`** — the UI page (static assets).
 - **`GET /api/boards`** — JSON list (same data as `list`).
-- **`POST /api/cmd`** — body `{board, command, params}`; CC runs the command against the board
+- **`POST /api/cmd`** — body `{board, command, params[, named]}`; CC runs the command against the board
   (respecting per-board lockstep) and returns the response as JSON. Used for one-off actions
-  (`set-config`, `reboot`, `get-config`, …).
+  (`set-config`, `reboot`, `get-config`, …). `named` carries a GCL command's `key=value` params (`ls path=/`,
+  `rm confirm path=...`), which the line puts after the positional ones.
 - **`GET /events`** — a **Server-Sent Events** stream, one `data: {"cc": {time, gps}, "boards":
   [rows]}` frame every heartbeat: the hub's own clock and host-GPS status, and the same rows as
   `list` (the live table). SSE is chosen over WebSocket because the live need is server→browser

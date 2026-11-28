@@ -461,6 +461,142 @@ def test_dashboard_actions_follow_the_selection():
                               'before 2020'), unset
 
 
+_SD_CLEAN_HARNESS = r"""
+// Load the dashboard script under a stub DOM and drive 'clean SD card': the gate, a No, a Yes, a refused rm, a card
+// holding the running session alone and one that does not answer ls; print what was sent and shown.
+const page = require('fs').readFileSync(process.argv[2], 'utf8');
+const script = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join('\n');
+const cells = {};
+const cell = (id) => cells[id] || (cells[id] = {
+  textContent: '', innerHTML: '', value: '', dataset: {}, children: [], style: {}, disabled: false, title: '',
+  classList: { toggle() {}, add() {}, remove() {} }, addEventListener() {}, appendChild() {},
+  querySelectorAll: () => [] });
+const replies = [];                                     // /api/cmd bodies, consumed in order
+const reply = async () => replies.shift() || '{}';
+const posted = [];                                      // request bodies the page sent, in order
+const sources = {};                                     // EventSource by url, to feed the page frames
+const answers = [];                                     // confirm()'s answers, in order
+const asked = [];                                       // the questions it showed
+const api = new Function('document', 'EventSource', 'fetch', 'setInterval', 'setTimeout', 'confirm',
+  script + '\nreturn { selectBoard, cleanSdCard };')(
+  { getElementById: cell, querySelector: () => cell('query'), querySelectorAll: () => [],
+    createElement: () => cell('new') },
+  class { constructor(url) { sources[url] = this; } },
+  async (url, options) => { posted.push(options && options.body);
+                            return { status: 200, text: reply, json: async () => JSON.parse(await reply()) }; },
+  () => 0, () => 0, (question) => { asked.push(question); return answers.shift(); });
+const json = (body) => JSON.stringify(body);
+const whoami = json({ status: 'iam', args: ['A', json({ session: '000722' })] });
+const card = () => [whoami,
+  json({ status: 'ok', args: ['df'],
+         named: { layout: 'two_partitions', recordings: '11542/14156', videos: '14155/14156', bounced: '0' } }),
+  json({ status: 'ok', args: [json({ entries: [['sessions.csv', 9411], ['000714/', null], ['000722/', null],
+                                               ['entry.gcl', 120], ['videos/', null]], path: '/' })] }),
+  json({ status: 'ok', args: [json({ entries: [['000714/', null], ['000722/', null]], path: '/videos' })] })];
+const sent = () => posted.map((body) => JSON.parse(body));
+(async () => {
+  const out = {};
+  const frame = async (stage) => {
+    sources['/events'].onmessage({ data: json({ cc: {}, boards: [{ id: 'A', online: true, stage }] }) });
+    await new Promise((resolve) => setImmediate(resolve));      // let the absent-roster fetch settle
+    posted.length = 0;
+    replies.length = 0;
+  };
+  api.selectBoard('A');
+  await frame('done');                  // not SETTING: disabled, and a direct call sends nothing
+  out.gated = { disabled: cell('actsdclean').disabled, title: cell('actsdclean').title };
+  await api.cleanSdCard('A');
+  out.refused = { posted: posted.length, shown: cell('actmsg').textContent };
+  await frame('setting');
+  out.open = cell('actsdclean').disabled;
+  replies.push(...card());              // No: the card read, nothing deleted
+  answers.push(false);
+  await api.cleanSdCard('A');
+  out.no = { sent: sent(), shown: cell('actmsg').textContent, asked: asked.slice() };
+  posted.length = 0;                    // Yes: each doomed entry removed, then df again
+  asked.length = 0;
+  replies.push(...card(), json({ status: 'ok', args: [] }), json({ status: 'ok', args: [] }),
+               json({ status: 'ok', args: ['df'], named: { recordings: '14068/14156', videos: '14156/14156' } }));
+  answers.push(true);
+  await api.cleanSdCard('A');
+  out.yes = { sent: sent(), shown: cell('actmsg').textContent };
+  posted.length = 0;                    // a refused rm stops there
+  replies.push(...card(), json({ status: 'err', args: ['refused'] }));
+  answers.push(true);
+  await api.cleanSdCard('A');
+  out.stopped = { rm: sent().filter((body) => body.command === 'rm').length, shown: cell('actmsg').textContent };
+  posted.length = 0;                    // the running session alone: nothing to ask
+  asked.length = 0;
+  replies.push(whoami, json({ status: 'ok', args: ['df'], named: { recordings: '14068/14156' } }),
+               json({ status: 'ok', args: [json({ entries: [['sessions.csv', 1], ['000722/', null]], path: '/' })] }));
+  await api.cleanSdCard('A');
+  out.empty = { asked: asked.length, shown: cell('actmsg').textContent };
+  posted.length = 0;                    // ls does not answer: nothing asked or deleted
+  replies.push(whoami, json({ status: 'ok', args: ['df'], named: { recordings: '1/14156' } }),
+               json({ board: 'A', error: 'timeout' }));
+  await api.cleanSdCard('A');
+  out.silent = { asked: asked.length, rm: sent().filter((body) => body.command === 'rm').length,
+                 shown: cell('actmsg').textContent };
+  console.log(JSON.stringify(out));
+})();
+"""
+
+
+def test_dashboard_cleans_the_sd_card_only_on_yes():
+    """
+    'clean SD card' shows what the card uses and what would go, and deletes only after a yes.
+
+    Every session but the running one goes, at the card's root and under videos/ (tools/board_clean.py's full clean);
+    sessions.csv, entry.gcl and videos/ itself stay. Positive: a yes removes exactly the old session and its video,
+    and reports the card's use before and after. Negative: not in SETTING it is disabled and a direct call sends
+    nothing; a no reads the card and deletes nothing; a refused rm stops there; a card with the running session alone
+    asks nothing; a card that does not answer ls deletes nothing. Run under node with a stub DOM (skipped without).
+    """
+    import shutil
+    import subprocess
+    import tempfile
+    node = shutil.which('node')
+    if node is None:
+        print('   (node not found -- SD clean check skipped)')
+        return
+    page = _request(b'GET / HTTP/1.1\r\n\r\n').split(b'\r\n\r\n', 1)[1]
+    assert b"['actsdclean', cleanSdCard]" in page, 'the clean SD button must be bound in the actions bar'
+    with tempfile.TemporaryDirectory() as directory:
+        with open(os.path.join(directory, 'index.html'), 'wb') as handle:
+            handle.write(page)
+        with open(os.path.join(directory, 'harness.js'), 'w') as handle:
+            handle.write(_SD_CLEAN_HARNESS)
+        done = subprocess.run([node, os.path.join(directory, 'harness.js'), os.path.join(directory, 'index.html')],
+                              capture_output=True)
+    assert done.returncode == 0, done.stderr.decode('utf-8', 'replace')
+    out = json.loads(done.stdout)
+    assert out['gated']['disabled'] is True, out['gated']
+    assert out['gated']['title'].startswith('only in stage setting (A is done) -- deletes'), out['gated']
+    assert out['refused'] == {'posted': 0, 'shown': 'A clean SD: NOT done -- A is done, the card is cleaned only in '
+                                                     'stage setting'}, out['refused']
+    assert out['open'] is False, 'in SETTING the button is enabled'
+    usage = 'recordings 2614 MB of 14156 MB, videos 1 MB of 14156 MB'
+    assert [body['command'] for body in out['no']['sent']] == ['whoami', 'df', 'ls', 'ls'], out['no']
+    assert [body.get('named') for body in out['no']['sent'][2:]] == [{'path': '/'}, {'path': '/videos'}], out['no']
+    assert out['no']['shown'] == 'A clean SD: cancelled -- nothing deleted; the card uses ' + usage, out['no']
+    question = out['no']['asked'][0]
+    assert 'It uses ' + usage in question and 'Delete 2 entries: 000714 videos/000714' in question, question
+    assert 'Kept: the running session 000722, sessions.csv, entry.gcl' in question, question
+    removals = [body for body in out['yes']['sent'] if body['command'] == 'rm']
+    assert [(body['params'], body['named']) for body in removals] == [
+        (['confirm'], {'path': '000714'}), (['confirm'], {'path': 'videos/000714'})], removals
+    assert [body['command'] for body in out['yes']['sent']][-1] == 'df', 'the card is measured again after'
+    assert out['yes']['shown'] == ('A clean SD: deleted 2 (000714 videos/000714) -- the card used ' + usage
+                                   + ', now recordings 88 MB of 14156 MB, videos 0 MB of 14156 MB'), out['yes']
+    assert out['stopped']['rm'] == 1, 'a refused rm stops the clean'
+    assert out['stopped']['shown'].startswith('A clean SD: stopped at 000714 -- '), out['stopped']
+    assert out['stopped']['shown'].endswith('; 0 of 2 deleted'), out['stopped']
+    assert out['empty'] == {'asked': 0, 'shown': 'A clean SD: nothing to delete -- the card uses recordings 88 MB of '
+                                                 '14156 MB, only the running session 000722 on it'}, out['empty']
+    assert out['silent']['asked'] == 0 and out['silent']['rm'] == 0, out['silent']
+    assert out['silent']['shown'].startswith('A clean SD: NOT done -- the card did not answer (ls)'), out['silent']
+
+
 def test_malformed_request_line_does_not_hang():
     """
     §26.4: `method, path, _ = line.split(' ', 2)` raised ValueError on a garbage line, which no except
@@ -824,6 +960,7 @@ test_routes()
 test_hud_is_served_and_offline_safe()
 test_hud_renders_an_events_frame()
 test_dashboard_actions_follow_the_selection()
+test_dashboard_cleans_the_sd_card_only_on_yes()
 test_dashboard_reports_each_device_on_its_own_line()
 test_dashboard_carries_the_imu_calibration_column()
 test_dashboard_script_is_valid_javascript()
@@ -836,6 +973,6 @@ test_api_cmd_carries_named_params_and_refuses_bad_ones()
 test_preview_fetch_reads_a_chunked_jpeg_and_a_refusal()
 test_post_with_bad_json_is_answered()
 print('ok: web -- routing + 404, IMU calibration column + calibrate action, not-ready row flag, '
-      'per-device verdict lines for probe/verify/arm, '
+      'per-device verdict lines for probe/verify/arm, clean SD card only on a yes, '
       'malformed request line, bad Content-Length, handler fault -> 500, named params carried and '
       'refused, bad JSON POST answered')
