@@ -33,6 +33,7 @@
 //! over-current trips, the channel push, the probe's log lines and the inspect JSON.
 
 use embedded_hal::delay::DelayNs;
+use embedded_hal::digital::InputPin;
 use embedded_hal::i2c::I2c;
 use serde_json::Value;
 
@@ -63,11 +64,21 @@ pub const REGISTER_MASK_ENABLE: u8 = 0x06;
 /// Alert limit register: the trip, in the selected condition's LSBs.
 pub const REGISTER_ALERT_LIMIT: u8 = 0x07;
 
+/// Manufacturer id register.
+pub const REGISTER_MANUFACTURER_ID: u8 = 0xFE;
+
 /// Die id register.
 pub const REGISTER_DIE_ID: u8 = 0xFF;
 
-/// The INA226's die id.
+/// What the manufacturer id reads: "TI" in ASCII.
+pub const MANUFACTURER_ID: u16 = 0x5449;
+
+/// The INA226's die id: its device id bits (15:4) with revision 0.
 pub const DIE_ID: u16 = 0x2260;
+
+/// The die id's device bits. Bits 3:0 are the die revision, which differs by fab: TI's datasheet (SBOS547C, the Die ID
+/// register) lists 0x2260 (USA or Japan) and 0x2261 (USA), so an exact compare would refuse a genuine part.
+pub const DIE_ID_MASK: u16 = 0xFFF0;
 
 /// The configuration plan B writes: continuous shunt and bus, 4-sample average, 1.1 ms conversions (~9 ms an
 /// update).
@@ -76,6 +87,16 @@ pub const CONFIGURATION: u16 = 0x4327;
 /// Mask/Enable SOL: ALERT on Shunt Over-Voltage, which is over-current independent of the rail voltage. Transient
 /// (the latch bit LEN stays clear), so the line drops again with the current.
 pub const MASK_ENABLE_SOL: u16 = 0x8000;
+
+/// Mask/Enable BUL: ALERT while the bus voltage is under the limit. The ALERT test's forcing condition: under
+/// [`ALERT_LIMIT_TOP`] it holds on any supply, VBS wired or not, and no current needs to flow.
+const MASK_ENABLE_BUL: u16 = 0x1000;
+
+/// The alert limit's top for a bus-voltage condition: 0x7FFF, 40.96 V.
+const ALERT_LIMIT_TOP: u16 = 0x7FFF;
+
+/// The ALERT test's wait for the forcing condition to be compared, ms: two of [`CONFIGURATION`]'s ~9 ms updates.
+const ALERT_SETTLE_MS: u32 = 20;
 
 /// The calibration numerator for milli-unit inputs: 0.00512 x 2^15 x 1e6.
 pub const CALIBRATION_NUMERATOR: i128 = 167_772_160;
@@ -115,10 +136,15 @@ pub fn calibration(max_current_ma: i64, shunt_mohms: i64) -> Option<u16> {
 
 /// The ALERT LIMIT register value for an over-current trip: mA x mOhm -> shunt-voltage LSBs of 2.5 uV, that is
 /// `alert_ma x shunt_mohms x 2 // 5` (floored, in i128 for the reason [`calibration`] gives). None when it does
-/// not fit the register, a negative trip included (plan B then fell back to polling only).
+/// not fit the register's positive half, a negative trip included (plan B then fell back to polling only).
+///
+/// THE LIMIT IS SIGNED (a divergence from plan B): the INA226 compares it in the shunt voltage register's format, two's
+/// complement, so a value past 0x7FFF (+81.92 mV) reads negative, every reading exceeds it and the ALERT holds for
+/// good. Plan B wrote any 16-bit value; found on proper, whose 1 A servo trip on its 0.1 Ohm shunt is 45480.
 pub fn alert_limit(alert_ma: i64, shunt_mohms: i64) -> Option<u16> {
     let product = i128::from(alert_ma) * i128::from(shunt_mohms) * 2;
-    u16::try_from(product.div_euclid(5)).ok()
+    let limit = product.div_euclid(5);
+    (0..=i128::from(i16::MAX)).contains(&limit).then_some(limit as u16)
 }
 
 /// One reading, in the integer milli-units the channels and the telemetry row carry.
@@ -130,6 +156,67 @@ pub struct Measurement {
     pub current_ma: i32,
     /// Power, mW; the part reports it unsigned.
     pub power_mw: i32,
+}
+
+/// What the register self-test read ([`Ina226::self_test`]): the ids, and the configuration and calibration back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SelfTest {
+    /// The manufacturer id.
+    pub manufacturer: u16,
+    /// The die id.
+    pub die: u16,
+    /// CONFIGURATION as read back.
+    pub configuration: u16,
+    /// CALIBRATION as read back.
+    pub calibration: u16,
+    /// CALIBRATION as setup wrote it; None before a setup.
+    pub written: Option<u16>,
+}
+
+impl SelfTest {
+    /// What failed, in a few words; empty for a pass.
+    pub fn failures(&self) -> Vec<String> {
+        let mut failures = Vec::new();
+        if self.manufacturer != MANUFACTURER_ID {
+            failures.push(format!("maker {:04x}, not ti", self.manufacturer));
+        }
+        if self.die & DIE_ID_MASK != DIE_ID {
+            failures.push(format!("die {:04x}", self.die));
+        }
+        if self.configuration != CONFIGURATION {
+            failures.push(format!("config reads {:04x}", self.configuration));
+        }
+        if self.written != Some(self.calibration) {
+            failures.push(format!("calibration reads {:04x}", self.calibration));
+        }
+        failures
+    }
+}
+
+/// What the ALERT line showed ([`Ina226::alert_test`]), true for high: with the alert off, forced on, off again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AlertTest {
+    /// The line with the alert off (high: open drain, idle).
+    pub idle: bool,
+    /// With the alert forced on (low).
+    pub forced: bool,
+    /// Off again (high).
+    pub released: bool,
+}
+
+impl AlertTest {
+    /// What failed, in a few words; empty for a pass.
+    pub fn failures(&self) -> Vec<String> {
+        if !self.idle {
+            vec!["alert stuck low".to_string()]
+        } else if self.forced {
+            vec!["alert never low (wired?)".to_string()]
+        } else if !self.released {
+            vec!["alert stays low".to_string()]
+        } else {
+            Vec::new()
+        }
+    }
 }
 
 /// The INA226's settings, from its config block (the keys plan B's setup() reads, with its defaults).
@@ -283,14 +370,89 @@ impl Ina226 {
         Ok(self.convert(bus_voltage, current, power))
     }
 
-    /// Read the die id; [`Fault::Identity`] when it is not the INA226's.
+    /// The current in microamps from the current register alone (one read), at the register's own resolution
+    /// (Current_LSB = max_current / 2^15: 25 uA on proper's 0.82 A scale), which [`Ina226::read`]'s whole mA would
+    /// hide. proper's part current (doc/specs/proper.md); the flight channels keep plan B's mA.
+    pub fn current_ua<Bus: I2c>(&self, bus: &mut Bus) -> Result<i32, Fault<Bus::Error>> {
+        let current = i16::from_be_bytes(self.register(bus, REGISTER_CURRENT).map_err(Fault::Bus)?);
+        Ok(self.convert_current_ua(current))
+    }
+
+    /// The current register's raw value in microamps, floored like [`Ina226::convert`]'s milliamps.
+    pub fn convert_current_ua(&self, current: i16) -> i32 {
+        let microamps = (i128::from(current) * i128::from(self.max_current_ma) * 1000).div_euclid(CURRENT_FULL_SCALE);
+        microamps.clamp(i128::from(i32::MIN), i128::from(i32::MAX)) as i32
+    }
+
+    /// Read the die id; [`Fault::Identity`] when its device bits are not the INA226's (any die revision passes).
     pub fn identify<Bus: I2c>(&self, bus: &mut Bus) -> Result<(), Fault<Bus::Error>> {
         let read = u16::from_be_bytes(self.register(bus, REGISTER_DIE_ID).map_err(Fault::Bus)?);
-        if read == DIE_ID {
+        if read & DIE_ID_MASK == DIE_ID {
             Ok(())
         } else {
             Err(Fault::Identity { expected: DIE_ID, read })
         }
+    }
+
+    /// The register self-test (proper's validate): the manufacturer and die ids, CONFIGURATION and CALIBRATION read
+    /// back against what setup wrote. Read-only.
+    pub fn self_test<Bus: I2c>(&self, bus: &mut Bus) -> Result<SelfTest, Fault<Bus::Error>> {
+        let mut word = |register: u8| self.register(bus, register).map(u16::from_be_bytes).map_err(Fault::Bus);
+        Ok(SelfTest {
+            manufacturer: word(REGISTER_MANUFACTURER_ID)?,
+            die: word(REGISTER_DIE_ID)?,
+            configuration: word(REGISTER_CONFIGURATION)?,
+            calibration: word(REGISTER_CALIBRATION)?,
+            written: self.calibration,
+        })
+    }
+
+    /// The ALERT line test (proper's validate, `alert` the line as the board reads it): the alert off and its flag
+    /// read clear, the line read; the bus-voltage-under condition armed with the limit at its top, so it holds on any
+    /// supply, and after two updates the line read; off again, read. Then, whatever happened, the alert as setup left
+    /// it: the over-current trip armed again, or off.
+    ///
+    /// Errors: a bus failure, or the line could not be read ([`Fault::Pin`]); the alert is restored all the same.
+    pub fn alert_test<Bus: I2c, Line: InputPin>(
+        &mut self,
+        bus: &mut Bus,
+        delay: &mut dyn DelayNs,
+        alert: &mut Line,
+    ) -> Result<AlertTest, Fault<Bus::Error>> {
+        let measured = self.run_alert_test(bus, delay, alert);
+        let restored = match self.alert_limit {
+            Some(limit) => self.arm_alert(bus, limit),
+            None => self
+                .write_register(bus, REGISTER_MASK_ENABLE, 0)
+                .and_then(|()| self.write_register(bus, REGISTER_ALERT_LIMIT, 0)),
+        };
+        let measured = measured?;
+        restored.map_err(Fault::Bus)?;
+        Ok(measured)
+    }
+
+    /// The ALERT line test's writes and reads, the forcing condition left off.
+    fn run_alert_test<Bus: I2c, Line: InputPin>(
+        &self,
+        bus: &mut Bus,
+        delay: &mut dyn DelayNs,
+        alert: &mut Line,
+    ) -> Result<AlertTest, Fault<Bus::Error>> {
+        let off = |bus: &mut Bus| {
+            self.write_register(bus, REGISTER_MASK_ENABLE, 0)?;
+            self.register(bus, REGISTER_MASK_ENABLE).map(|_| ())
+        };
+        off(bus).map_err(Fault::Bus)?;
+        let idle = alert.is_high().map_err(|_| Fault::Pin)?;
+        self.write_register(bus, REGISTER_ALERT_LIMIT, ALERT_LIMIT_TOP)
+            .map_err(Fault::Bus)?;
+        self.write_register(bus, REGISTER_MASK_ENABLE, MASK_ENABLE_BUL)
+            .map_err(Fault::Bus)?;
+        delay.delay_ms(ALERT_SETTLE_MS);
+        let forced = alert.is_high().map_err(|_| Fault::Pin)?;
+        off(bus).map_err(Fault::Bus)?;
+        let released = alert.is_high().map_err(|_| Fault::Pin)?;
+        Ok(AlertTest { idle, forced, released })
     }
 
     /// The on-demand self-test (ina226.probe): the die id reads back, then one live read.
@@ -308,6 +470,33 @@ impl Ina226 {
             .ok()
             .map(|()| high[0]);
         id_classify(read, DIE_ID.to_be_bytes()[0])
+    }
+
+    /// Arms the over-current alert at `alert_ma`, or moves it, while the part runs: proper's `power limit`, which
+    /// changes with the part on the cable. The trip is kept, so a re-arm restores it.
+    ///
+    /// Errors: [`Fault::Configuration`] when the trip does not fit the register (nothing written, the alert as it
+    /// was); [`Fault::Bus`] when a write failed.
+    pub fn arm<Bus: I2c>(&mut self, bus: &mut Bus, alert_ma: i64) -> Result<(), Fault<Bus::Error>> {
+        let limit = alert_limit(alert_ma, self.shunt_mohms).ok_or(Fault::Configuration)?;
+        self.arm_alert(bus, limit).map_err(Fault::Bus)?;
+        self.alert_ma = Some(alert_ma);
+        self.alert_limit = Some(limit);
+        Ok(())
+    }
+
+    /// Disarms the hardware alert: MASK/ENABLE cleared, then the limit; the trip forgotten, so a re-arm leaves it off.
+    /// proper's servo bus, whose start spikes pass a trip the 0.1 Ohm shunt can still express (it trips in software,
+    /// on a sustained over-current, instead).
+    ///
+    /// Errors: [`Fault::Bus`] when a write failed.
+    pub fn disarm<Bus: I2c>(&mut self, bus: &mut Bus) -> Result<(), Fault<Bus::Error>> {
+        self.write_register(bus, REGISTER_MASK_ENABLE, 0)
+            .and_then(|()| self.write_register(bus, REGISTER_ALERT_LIMIT, 0))
+            .map_err(Fault::Bus)?;
+        self.alert_ma = None;
+        self.alert_limit = None;
+        Ok(())
     }
 
     /// Write the over-current trip and the SOL mask, in plan B's order.

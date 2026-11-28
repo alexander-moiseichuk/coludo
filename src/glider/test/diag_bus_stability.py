@@ -49,17 +49,18 @@ and imports normally, so the CHECKER is still shared -- only this length is dupl
 _SDP_FRAME: int = 9  # DP[0,1],CRC · T[3,4],CRC · Scale[6,7],CRC
 
 """
-(name, register, width, expected, addrsize) for the constant-value parts. addrsize None means SPI.
+(name, register, width, accepted, addrsize) for the constant-value parts: accepted is every value the part may
+answer (the INA226 has two dies). addrsize None means SPI.
 Every value here is the part's own identity register, taken from its driver -- a constant by
 construction, which is what makes a mismatch unambiguous.
 """
 _CONSTANT: tuple = (
-    ('imu_bno055', 0x00, 1, 0xA0, 8),
-    ('baro_bmp280', 0xD0, 1, 0x58, 8),
-    ('power_ina226', 0xFF, 2, 0x2260, 8),
-    ('laser_agl', 0x010F, 2, 0xEBAA, 16),
-    ('imu_lsm6dso32', 0x0F, 1, 0x6C, None),
-    ('accel_adxl375', 0x00, 1, 0xE5, None),
+    ('imu_bno055', 0x00, 1, (0xA0,), 8),
+    ('baro_bmp280', 0xD0, 1, (0x58,), 8),
+    ('power_ina226', 0xFF, 2, (0x2260, 0x2261), 8),
+    ('laser_agl', 0x010F, 2, (0xEBAA,), 16),
+    ('imu_lsm6dso32', 0x0F, 1, (0x6C,), None),
+    ('accel_adxl375', 0x00, 1, (0xE5,), None),
 )
 
 _CRC_DEVICES: tuple = ('baro_icp10111', 'airspeed_sdp810')
@@ -85,7 +86,7 @@ def _value(raw: bytes) -> int:
     return raw[0] if len(raw) == 1 else (raw[0] << 8) | raw[1]
 
 
-async def _constant(cfg: dict, name: str, reg: int, width: int, expected: int, addrsize) -> tuple:
+async def _constant(cfg: dict, name: str, reg: int, width: int, accepted: tuple, addrsize) -> tuple:
     """
     Read one part's identity register `_FRAMES` times; return (good, corrupt, bus_error, where).
 
@@ -106,8 +107,8 @@ async def _constant(cfg: dict, name: str, reg: int, width: int, expected: int, a
         for _ in range(_FRAMES):
             try:
                 raw = await window.read(reg, width)
-                good += 1 if _value(raw) == expected else 0
-                corrupt += 0 if _value(raw) == expected else 1
+                good += 1 if _value(raw) in accepted else 0
+                corrupt += 0 if _value(raw) in accepted else 1
             except Exception as error:
                 bus_error += 1
                 _note(name, error)
@@ -119,8 +120,8 @@ async def _constant(cfg: dict, name: str, reg: int, width: int, expected: int, a
         for _ in range(_FRAMES):
             try:
                 raw = await bus.read(addr, reg, width, addrsize=addrsize)
-                good += 1 if _value(raw) == expected else 0
-                corrupt += 0 if _value(raw) == expected else 1
+                good += 1 if _value(raw) in accepted else 0
+                corrupt += 0 if _value(raw) in accepted else 1
             except Exception as error:
                 bus_error += 1
                 _note(name, error)
@@ -188,8 +189,8 @@ async def run():
         result = await _crc(flight, board, name)
         if result:
             rows.append((name,) + result)
-    for name, reg, width, expected, addrsize in _CONSTANT:
-        result = await _constant(board, name, reg, width, expected, addrsize)
+    for name, reg, width, accepted, addrsize in _CONSTANT:
+        result = await _constant(board, name, reg, width, accepted, addrsize)
         if result:
             rows.append((name,) + result)
 

@@ -7,8 +7,8 @@
 //!    built sdkconfig only warns, and plan B's `machine.WDT` reset), subscribes itself, and feeds it every base tick.
 //!    A supervisor that stops looping, wedged or starved, panics the board, a reset the warm start recovers from;
 //!  * the control thread's stall check (controller::Stall), every `period_ms` on the base tick's grid: while the board
-//!    controls a flight (armed, launched, in an airborne stage), a control tick older than `stall_ms` (and two tick
-//!    periods) restarts the board. The line `<watchdog> :: control loop stalled (stage=X) -> reset` is kept in this
+//!    is armed in an airborne stage (a flight, or an operator's bench hold), a control tick older than `stall_ms` (and
+//!    two tick periods) restarts the board. The line `<watchdog> :: control loop stalled (stage=X) -> reset` is kept in this
 //!    session's recorder.log first, and the restart (components/safe_restart) never stops Wi-Fi: through the C6 that
 //!    is a remote call that a parked link makes wait seconds, past the task watchdog. A boot that is a stall restart's
 //!    own warm start never restarts for a stall again (crate::warm::stall_restart_suppressed), so a stall that comes
@@ -28,8 +28,11 @@
 //! The port, against plan B: the task watchdog watches the supervisor alone, and the control thread through the stall
 //! check, where plan B's watched its whole event loop (a hung I2C bus included: here a bus transfer times out in 50
 //! ms, so a hung bus shows as failing reads on a live owner). It is a task entry, so a timeout's backtrace names the
-//! starved task. The stall check runs while the board controls a flight, a passive one included, where plan B's ran
-//! only while its flight task controlled the fins. A refused key fails the entry at bring-up, where plan B's arm
+//! starved task. The stall check runs while the board is armed in an airborne stage, plan B's rule (its flight task
+//! PID-engaged: armed with a control stage's setpoint), so an armed bench hold (`stage gliding`, the walk test) is
+//! watched too: a control thread wedged there pins the fins, and `disarm` and `stage setting` wait on that thread
+//! while `reboot` is refused outside SETTING. A hold saves no crumb, so its stall restart boots cold: SETTING,
+//! disarmed, the fins centred. A refused key fails the entry at bring-up, where plan B's arm
 //! refused the task its run loop crashed on.
 //!
 //! Its neighbours in the record need nothing from it: the ring_writer logs the `'session': '<s>'` status line every
@@ -365,10 +368,10 @@ fn record_gap(last_ms: &mut Option<u64>, longest: &AtomicU32) {
     *last_ms = Some(now_ms);
 }
 
-/// Whether the board controls a flight, the stall check's condition: armed, launched (by its own stage machine or a
-/// warm start: a bench hold is not) and in an airborne stage.
+/// Whether the board controls a flight, the stall check's condition: armed and in an airborne stage, a launched
+/// flight and an operator's bench hold alike (plan B's PID-engaged rule; the module notes).
 fn controlling(flight: Flight) -> bool {
-    flight.armed && flight.launched && flight.stage.airborne()
+    flight.armed && flight.stage.airborne()
 }
 
 /// Reconfigures IDF's task watchdog to panic after `timeout_ms`, watching no idle task, and subscribes the calling
@@ -423,7 +426,7 @@ pub fn stall_refused() -> Option<&'static str> {
         return Some("this boot is a stall restart's warm start: a stall restarts it no more");
     }
     if !(controlling(FLIGHT.load()) && crate::control::ticked()) {
-        return Some("the board controls no flight (armed, launched by its stage machine, airborne)");
+        return Some("the board controls no flight (armed, in an airborne stage)");
     }
     None
 }

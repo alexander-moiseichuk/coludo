@@ -55,7 +55,7 @@ What actually gates a launch, sorted by how badly its loss hurts. "Critical" = *
 | Servos ×≥2 (SG90) | **Critical** | the fin actuators | ✔ |
 | Separation switch (copper pads) | **Critical** | the BOOSTING→GLIDING trigger | ✔ |
 | ICP-10111 baro | Important | primary altimeter (apogee / glide profile) | ✔ |
-| AGL laser (VL53L4CX **or** VL53L1X) | Important | low-altitude AGL for the landing — baro is poor there. Either part fits the socket. On v1.0/v1.1 both entries may stay enabled (the layout drops the shared XSHUT/INT pins; the one not soldered reads *not fitted*, only no answer at all fails `verify`/`arm`); **on v0.1 the two share XSHUT (GPIO5), so enable exactly one** — declaring both refuses arming, by design; the L1X's shorter measured range cannot reach `land_agl_m`, and TMS-7F keeps it at 5.0 on purpose, so the baro fallback fires the landing (see *Two lasers, one socket*) | VL53L4CX out of stock — **1 VL53L1X fitted**, 5 more on order |
+| AGL laser (VL53L4CX **or** VL53L1X) | Important | low-altitude AGL for the landing — baro is poor there. Either part fits the socket. On v1.0/v1.1 both entries may stay enabled (the layout drops the shared XSHUT/INT pins; the one not soldered reads *not fitted*, only no answer at all fails `verify`/`arm`); **on v0.1 the two share XSHUT (GPIO5), so enable exactly one** — declaring both refuses arming, by design; the L1X's shorter measured range cannot reach `land_agl_m`, and TMS-7F keeps it at 5.0 on purpose, so the baro fallback fires the landing (see *Two lasers, one socket*) | a **VL53L4CX** on TMS-7F (since 2026-10-11; 4–6 m, but the Rust driver runs it in the L4CD ULD mode, ~0.6 m measured), a VL53L1X on the taster |
 | SDP810 airspeed | Important | **direct** pitot airspeed → the fin-authority cap (the estimate was the weakest signal). Degrades gracefully to the accel+GNSS estimate — the pre-pitot baseline flown in all HITL to date — if absent | ✔ (5) |
 | ADXL375 (±200 g) | Optional | >32 g high-g backstop; LSM6DSO32 ±32 g already covers the 8–12 g boost. Keep for telemetry / data-quality launches (run both, compare traces) | ✔ |
 | BMP280 baro | Optional | backup baro behind the BMP581 (p2 vs p1); rides on the sen0253, so it is fitted only where that backup module is | ✔ |
@@ -666,6 +666,12 @@ just because it was in shop to fit free delivery. Due to performance restriction
 **Optional, weight 4.5g**
 
 ## Navigation
+**Now (2026-10-15):** TMS-8 flies a **u-blox NEO-M8N** (UBX NAV-PVT at 5 Hz, driver `neom8n`) with the **BT-580**
+antenna: lighter than the module's own and as strong on the bench; the NEO-6M (`neo6mv2`) is the backup and runs
+on the taster. The benches: [`gnss-20261004`](benches/gnss-20261004/README.md) (why 10-03 never fixed: the antenna)
+and [`gnss-20261015`](benches/gnss-20261015/README.md) (the Rust stack's first outdoor fix; an M8N in safe boot; a
+loose u.FL). The history below is the original choice.
+
 As accelerometer might be not enough for landing into proper zone and glissade, the auxillary
 [Teyleten Robot ATGM336H GPS+BDS Dual-Mode Module Flight Control Satellite Positioning Navigator](https://www.amazon.com/dp/B09LQDG1HY)
 will be helpful as has [low weight, sufficient accuracy, <30 mA power consumption and up to 10 Hz update rate](https://docs.cirkitdesigner.com/component/ab5c0c19-2fd9-4121-964e-1009970a950a/gps-atgm336h). Through fast movement the GPS may lose lock with satelites, so its software implementation and its enablment will not be a priority.
@@ -718,7 +724,7 @@ and handling loads and survive many flights unless crashed.
 
 # 3D model data
 
-The detailed numbers are avaliable in the [TMS-7 readme.md file](../models/TMS-7/readme.md).
+The detailed numbers are avaliable in the [TMS-7 readme.md file](../models/TMS-7/README.md).
 
 The F15-4 mass above (98.8 g) is measured. The alternative **E16** motor is lighter — ~82.5 g loaded. Both motors'
 estimated flight envelope (peak accel / speed / apogee / glide range) is in

@@ -4,6 +4,8 @@
 //! from it, positive and negative. No databoard quantities and no device table here: the runs' channel writes and
 //! health are the drivers' and the controller's tests; these cover what R2 moved out of the firmware.
 
+use std::collections::VecDeque;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use controller::Topology;
@@ -14,9 +16,11 @@ use parts::{Lookup, Member, Own, Part, Platform, Run, Shared, own};
 use recorder::Rows;
 use serde_json::json;
 
-/// A platform with no interrupt service, a settable ALERT count and no recorder.
+/// A platform with no interrupt service, a settable ALERT count, a line answering the levels queued (each low counted
+/// as an ALERT edge, as the ISR would) and no recorder.
 struct Bench {
     alerts: AtomicU32,
+    levels: Mutex<VecDeque<bool>>,
 }
 
 impl Platform for Bench {
@@ -40,6 +44,23 @@ impl Platform for Bench {
         self.alerts.load(Ordering::Relaxed)
     }
 
+    fn forget_alert_edges(&self, edges: u32) {
+        self.alerts.fetch_sub(edges, Ordering::Relaxed);
+    }
+
+    fn line(&self, _gpio: u8) -> Result<bool, String> {
+        let level = self
+            .levels
+            .lock()
+            .expect("levels")
+            .pop_front()
+            .ok_or("no level queued")?;
+        if !level {
+            self.alerts.fetch_add(1, Ordering::Relaxed);
+        }
+        Ok(level)
+    }
+
     fn lapses(&self, _name: &str) -> Vec<(String, u32)> {
         vec![("accel".to_string(), 3)]
     }
@@ -54,10 +75,16 @@ fn topology() -> &'static Topology {
     Box::leak(Box::new(Topology::default()))
 }
 
-/// A bench platform for the board's lifetime, its ALERT count `alerts`.
+/// A bench platform for the board's lifetime, its ALERT count `alerts`, no line levels queued.
 fn bench(alerts: u32) -> &'static Bench {
+    lined(alerts, &[])
+}
+
+/// A bench platform for the board's lifetime, its ALERT count `alerts`, its line answering `levels`.
+fn lined(alerts: u32, levels: &[bool]) -> &'static Bench {
     Box::leak(Box::new(Bench {
         alerts: AtomicU32::new(alerts),
+        levels: Mutex::new(levels.iter().copied().collect()),
     }))
 }
 
@@ -259,4 +286,95 @@ fn a_member_without_a_blob_refuses_one() {
         member.apply_calibration(&[1, 2, 3]),
         Some("power_ina226 takes no calibration blob".to_string())
     );
+}
+
+/// The INA226's setup on the mock, its ALERT wired (the defaults: 5 A on 10 mOhm, the 3 A trip), then its deep probe's
+/// register reads and the ALERT line test's writes: off, forced by the bus-under condition, off, the trip armed again.
+fn deep_script(mock: &MockBus) {
+    mock.expect_write_read(0x40, &[0xFF], &[0x22, 0x60])
+        .expect_write(0x40, &[0x00, 0x43, 0x27])
+        .expect_write(0x40, &[0x05, 0x0D, 0x1B])
+        .expect_write(0x40, &[0x07, 0x2E, 0xE0])
+        .expect_write(0x40, &[0x06, 0x80, 0x00]);
+    mock.expect_write_read(0x40, &[0xFE], &[0x54, 0x49])
+        .expect_write_read(0x40, &[0xFF], &[0x22, 0x60])
+        .expect_write_read(0x40, &[0x00], &[0x43, 0x27])
+        .expect_write_read(0x40, &[0x05], &[0x0D, 0x1B]);
+    mock.expect_write(0x40, &[0x06, 0x00, 0x00])
+        .expect_write_read(0x40, &[0x06], &[0x00, 0x00])
+        .expect_write(0x40, &[0x07, 0x7F, 0xFF])
+        .expect_write(0x40, &[0x06, 0x10, 0x00])
+        .expect_delay_ms(20)
+        .expect_write(0x40, &[0x06, 0x00, 0x00])
+        .expect_write_read(0x40, &[0x06], &[0x00, 0x00])
+        .expect_write(0x40, &[0x07, 0x2E, 0xE0])
+        .expect_write(0x40, &[0x06, 0x80, 0x00]);
+}
+
+/// The INA226 with its ALERT wired, set up on `mock`.
+fn wired_monitor(mock: &MockBus) -> Part<MockPin> {
+    let mut part = Part::Ina226(Ina226::new(&ina226::Settings::from_config(&json!({}), true)));
+    part.setup(&mut mock.clone(), &mut mock.delay()).expect("setup");
+    part
+}
+
+#[test]
+fn a_deep_probe_forces_the_alert_line_and_gives_its_edge_back() {
+    // the line high, low while forced, high again: a pass, and the trip count as it was (the test's edge forgotten)
+    let platform = lined(2, &[true, false, true]);
+    let mock = MockBus::new();
+    deep_script(&mock);
+    let mut part = wired_monitor(&mock);
+    let verdict = part.self_test("power_ina226", &mut mock.clone(), &mut mock.delay(), Some(4), platform);
+    mock.done();
+    assert_eq!(verdict, None);
+    assert_eq!(platform.alert_edges(), 2, "the test's own edge is no over-current trip");
+    // no ALERT wired: the registers alone, no line read
+    let platform = lined(0, &[]);
+    let mock = MockBus::new();
+    mock.expect_write_read(0x40, &[0xFF], &[0x22, 0x60])
+        .expect_write(0x40, &[0x00, 0x43, 0x27])
+        .expect_write(0x40, &[0x05, 0x0D, 0x1B])
+        .expect_write(0x40, &[0x07, 0x2E, 0xE0])
+        .expect_write(0x40, &[0x06, 0x80, 0x00])
+        .expect_write_read(0x40, &[0xFE], &[0x54, 0x49])
+        .expect_write_read(0x40, &[0xFF], &[0x22, 0x60])
+        .expect_write_read(0x40, &[0x00], &[0x43, 0x27])
+        .expect_write_read(0x40, &[0x05], &[0x0D, 0x1B]);
+    let mut part = wired_monitor(&mock);
+    let verdict = part.self_test("power_ina226", &mut mock.clone(), &mut mock.delay(), None, platform);
+    mock.done();
+    assert_eq!(verdict, None);
+}
+
+#[test]
+fn a_deep_probe_names_a_dead_alert_line_and_a_wrong_register() {
+    // NEGATIVE: the line never drops (a cold joint): the failure names it, and the alert is armed again all the same
+    let platform = lined(0, &[true, true, true]);
+    let mock = MockBus::new();
+    deep_script(&mock);
+    let mut part = wired_monitor(&mock);
+    let verdict = part.self_test("power_ina226", &mut mock.clone(), &mut mock.delay(), Some(4), platform);
+    mock.done();
+    assert_eq!(
+        verdict.as_deref(),
+        Some("self-test registers + alert line: alert never low (wired?)")
+    );
+    assert_eq!(platform.alert_edges(), 0);
+    // NEGATIVE: CALIBRATION reads back other than setup wrote (a general call cleared it, a second part answers)
+    let platform = lined(0, &[]);
+    let mock = MockBus::new();
+    mock.expect_write_read(0x40, &[0xFF], &[0x22, 0x60])
+        .expect_write(0x40, &[0x00, 0x43, 0x27])
+        .expect_write(0x40, &[0x05, 0x0D, 0x1B])
+        .expect_write(0x40, &[0x07, 0x2E, 0xE0])
+        .expect_write(0x40, &[0x06, 0x80, 0x00])
+        .expect_write_read(0x40, &[0xFE], &[0x54, 0x49])
+        .expect_write_read(0x40, &[0xFF], &[0x22, 0x60])
+        .expect_write_read(0x40, &[0x00], &[0x43, 0x27])
+        .expect_write_read(0x40, &[0x05], &[0x00, 0x00]);
+    let mut part = wired_monitor(&mock);
+    let verdict = part.self_test("power_ina226", &mut mock.clone(), &mut mock.delay(), None, platform);
+    mock.done();
+    assert_eq!(verdict.as_deref(), Some("self-test registers: calibration reads 0000"));
 }

@@ -131,6 +131,35 @@ static WORK_MAX_US: AtomicU32 = AtomicU32::new(0);
 static LATE_WINDOW_US: AtomicU32 = AtomicU32::new(0);
 /// The longest tick's work since the supervisor's last runtime row, microseconds ([`window`]).
 static WORK_WINDOW_US: AtomicU32 = AtomicU32::new(0);
+/// A deliberate pause of the figures (`probe deep`, [`pause_figures`]): MEASURED on 7F, the LSM6DSO32's self-test held
+/// the thread 651 ms, so the next wake counted 64 overruns and that tick 651 ms of work, and the owners' self-tests
+/// starve the watched channels for seconds; those figures run from boot and are never reset, so a pre-flight deep
+/// probe would carry into the flight's report. While set: the ticks held back go to [`PAUSED`], not [`OVERRUNS`]; the
+/// lateness and the work stay out of the maxima (the latest still shown); the watches count no lapses.
+static PAUSING: AtomicBool = AtomicBool::new(false);
+/// The ticks a deliberate pause held back ([`PAUSING`]).
+static PAUSED: AtomicU32 = AtomicU32::new(0);
+
+/// The control figures paused while the guard lives ([`PAUSING`]): the deep probe holds one over its whole sweep,
+/// SETTING only, disarmed.
+pub fn pause_figures() -> FiguresPaused {
+    PAUSING.store(true, Ordering::Relaxed);
+    FiguresPaused
+}
+
+/// The guard [`pause_figures`] hands out: the figures resume as it drops.
+pub struct FiguresPaused;
+
+impl Drop for FiguresPaused {
+    fn drop(&mut self) {
+        PAUSING.store(false, Ordering::Relaxed);
+    }
+}
+
+/// Whether the figures are paused ([`PAUSING`]).
+fn pausing() -> bool {
+    PAUSING.load(Ordering::Relaxed)
+}
 
 /// Set as the thread enters its tick loop, never cleared: until then, and for good when the thread or its timer did
 /// not start, nothing serves the request slot, and nothing commits to the flight word.
@@ -499,16 +528,19 @@ impl Thread {
         );
         let work = (uptime_us() as i64 - now_us).clamp(0, i64::from(u32::MAX)) as u32;
         WORK_LAST_US.store(work, Ordering::Relaxed);
-        WORK_MAX_US.fetch_max(work, Ordering::Relaxed);
-        WORK_WINDOW_US.fetch_max(work, Ordering::Relaxed);
+        if !pausing() {
+            WORK_MAX_US.fetch_max(work, Ordering::Relaxed);
+            WORK_WINDOW_US.fetch_max(work, Ordering::Relaxed);
+        }
     }
 
     /// The clock's figures for a wake at `now_us` that took `pending` notifications: the overruns (any beyond one),
     /// the ticks, the heartbeat (then, once, the word that vouches for it: the supervisor loads them in the other
     /// order), and the lateness against the grid anchored at the first tick.
     fn clock(&mut self, pending: u32, now_us: i64) {
+        let paused = pausing();
         if pending > 1 {
-            OVERRUNS.fetch_add(pending - 1, Ordering::Relaxed);
+            (if paused { &PAUSED } else { &OVERRUNS }).fetch_add(pending - 1, Ordering::Relaxed);
         }
         let first_tick = self.first_us.is_none();
         let first = *self.first_us.get_or_insert(now_us);
@@ -520,6 +552,9 @@ impl Thread {
         }
         let late = (now_us - first - (self.ticks - 1) * self.period_us).clamp(0, i64::from(u32::MAX)) as u32;
         LATE_LAST_US.store(late, Ordering::Relaxed);
+        if paused {
+            return;
+        }
         LATE_MAX_US.fetch_max(late, Ordering::Relaxed);
         LATE_WINDOW_US.fetch_max(late, Ordering::Relaxed);
         if late > LATENESS_BUDGET_US {
@@ -690,7 +725,8 @@ pub fn register_commands() {
         Command {
             owner: "control",
             words: "control",
-            about: "the control tick: its rate, ticks, overruns (ticks the thread missed), lateness (the latest, the \
+            about: "the control tick: its rate, ticks, overruns (ticks the thread missed), the ticks a deep probe's \
+                pause held back (counted apart, as paused), lateness (the latest, the \
                 largest, and how many ticks passed the 200 us budget) and work (the latest and the largest, from the \
                 wake to the end of the tick's work); the Rust allocations made on core 1 since boot (the flight core: \
                 they should stop at the bring-up's); whether the flight word holds the stage machine's launch; the \
@@ -711,6 +747,7 @@ pub fn register_commands() {
                         ("schedule_hz", &SCHEDULE_HZ.load(Ordering::Relaxed).to_string()),
                         ("ticks", &TICKS.load(Ordering::Relaxed).to_string()),
                         ("overruns", &OVERRUNS.load(Ordering::Relaxed).to_string()),
+                        ("paused", &PAUSED.load(Ordering::Relaxed).to_string()),
                         ("late_last_us", &LATE_LAST_US.load(Ordering::Relaxed).to_string()),
                         ("late_max_us", &LATE_MAX_US.load(Ordering::Relaxed).to_string()),
                         (

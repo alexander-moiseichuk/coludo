@@ -1016,7 +1016,7 @@ fn open_spi(document: &Value, entries: &[Entry]) -> Option<SpiBus> {
     if !entries.iter().any(|entry| parts::classify(entry) == Kind::Spi) {
         return None;
     }
-    match board_config::spi_bus(document, 1).map(SpiBus::open) {
+    match board_config::spi_bus(document, 1).map(firmware::buses::spi::open) {
         Some(Ok(bus)) => Some(bus),
         Some(Err(error)) => {
             log::error!("spi:1 :: no bus: {error}");

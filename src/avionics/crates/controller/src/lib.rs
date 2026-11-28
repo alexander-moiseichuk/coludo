@@ -64,7 +64,7 @@ use board_config::python::formatted;
 use serde_json::Value;
 
 pub use control_core::{ControlCore, FilterSetup, FlightSetup, Hooks, SequencerSetup};
-pub use inputs::{FlightQuantities, HitlWriters, StageSources};
+pub use inputs::{FlightQuantities, HitlWriters, Pad, StageSources};
 pub use readiness::readiness;
 pub use ring_gate::ring_gate;
 pub use stale_arm::stale_arm;

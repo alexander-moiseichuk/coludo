@@ -28,6 +28,7 @@ import assemble_capture  # noqa: E402
 import board_clean  # noqa: E402
 import boost_sweep  # noqa: E402
 import cc  # noqa: E402
+import coludo_bench  # noqa: E402
 import flight_campaign  # noqa: E402
 import flight_kpi  # noqa: E402
 import flight_metrics  # noqa: E402
@@ -1952,7 +1953,10 @@ def test_hitl_host_flies_the_boards_loop_with_plan_b_s_test_gains():
                               inject_hz=0)
     saved = {'components': [{'name': 'flight', 'activity': 'flight', 'enabled': False, 'bank_limit': 33,
                              'gains': {'roll': {}, 'pitch': {}, 'yaw': {}}},
-                            {'name': 'watchdog', 'activity': 'watchdog', 'enabled': True}],
+                            {'name': 'watchdog', 'activity': 'watchdog', 'enabled': True},
+                            {'name': 'servo_eleron_left', 'driver': 'sg90'},
+                            {'name': 'servo_eleron_right', 'driver': 'sg90'},
+                            {'name': 'servo_yaw', 'driver': 'sg90'}],
              'sensors': [{'name': 'baro_bmp280', 'driver': 'bmp280'}]}
     hitl = hitl_host.hitl_config(saved, {'baro_bmp280'}, args)
     flight = hitl['components'][0]
@@ -1964,6 +1968,17 @@ def test_hitl_host_flies_the_boards_loop_with_plan_b_s_test_gains():
     assert (flight['glide_ratio'], flight['stall_speed_1g']) == (5.5, 9.0), 'TMS-7 by default'
     eight = hitl_host.hitl_config(saved, set(), argparse.Namespace(**dict(vars(args), airframe='tms8')))
     assert (eight['components'][0]['glide_ratio'], eight['components'][0]['stall_speed_1g']) == (8.0, 9.0)
+    # the printed TMS-8 (a host airframe, its speeds by mass): its stall at 8B's 282 g, lower at 8A's 240 g, the booster
+    # TMS-8's when given (--booster-g), plan B's otherwise
+    printed = dict(vars(args), airframe='tms8v1', glider_g=282, booster_g=222)
+    flight = hitl_host.hitl_config(saved, set(), argparse.Namespace(**printed))
+    assert (flight['components'][0]['glide_ratio'], flight['components'][0]['stall_speed_1g']) == (6.9, 8.3)
+    assert flight['components'][-1]['liftoff_g'] == 222 + 282
+    light = hitl_host.airframe_speeds('tms8v1', 0.240)
+    assert abs(light[0] - 13.6 * (240.0 / 282.0) ** 0.5) < 1e-9 and light[1] < 8.3, light
+    # NEGATIVE: an airframe of plan B's sim_model keeps its speeds at any mass (every earlier study reproduces)
+    assert hitl_host.airframe_speeds('tms8', 0.240) == (12.0, 9.0) == hitl_host.airframe_speeds('tms8', 0.285)
+    assert hitl_host.liftoff_grams(args) == 201 + 285, 'plan B\'s TMS-7 booster with an F15 by default'
     for components in ([], [saved['components'][0], dict(saved['components'][0], name='flight_2')]):
         try:
             hitl_host.hitl_config({'components': components}, set(), args)
@@ -1984,7 +1999,10 @@ def test_hitl_host_sets_boostings_law_over_the_boards_config():
                               wind_dir=0.0, boost_axis='z', gnss_drift=0.0, gnss_drift_dir=0.0, pad_dwell_s=0.0,
                               inject_hz=0)
     saved = {'components': [{'name': 'flight', 'activity': 'flight', 'boost_law': 'lean',
-                             'stages': {'boosting': {}, 'gliding': {'pitch': -6}}}]}
+                             'stages': {'boosting': {}, 'gliding': {'pitch': -6}}},
+                            {'name': 'servo_eleron_left', 'driver': 'sg90'},
+                            {'name': 'servo_eleron_right', 'driver': 'sg90'},
+                            {'name': 'servo_yaw', 'driver': 'sg90'}]}
     def flown(law):
         """The flight entry hitl_config installs under `law` (None: no --boost-law attribute at all)."""
         namespace = args if law is None else argparse.Namespace(**dict(vars(args), boost_law=law))
@@ -1999,18 +2017,24 @@ def test_hitl_host_sets_boostings_law_over_the_boards_config():
                                                                             boost_limit=10)))
     assert ceiled['components'][0]['boost_limit_deg'] == 10, '--boost-limit: the boost ceiling'
     assert 'boost_limit_deg' not in lean, 'no --boost-limit: the config has none and gets none'
-    bare = {'components': [{'name': 'flight', 'activity': 'flight'}]}
+    bare = {'components': [{'name': 'flight', 'activity': 'flight'}] + saved['components'][1:]}
     held = hitl_host.hitl_config(bare, set(), argparse.Namespace(**dict(vars(args), boost_law='hold')))
     assert held['components'][0]['stages'] == {'boosting': {}}, 'a config with no stages gets BOOSTING'
     assert saved['components'][0]['stages'] == {'boosting': {}, 'gliding': {'pitch': -6}}, 'the saved one untouched'
+    # a config whose `boost_active` switch is off (TMS-8C's): an asked law drops the switch, `config` keeps it
+    switched = {'components': [dict(saved['components'][0], boost_active=False)] + saved['components'][1:]}
+    asked = hitl_host.hitl_config(switched, set(), argparse.Namespace(**dict(vars(args), boost_law='lean')))
+    assert 'boost_active' not in asked['components'][0] and asked['components'][0]['boost_law'] == 'lean'
+    kept = hitl_host.hitl_config(switched, set(), args)
+    assert kept['components'][0]['boost_active'] is False, 'no --boost-law: the config flies its own switch'
 
 
 def test_boost_sweep_scores_a_flight_and_keeps_the_matrix_out_of_the_grid():
     """
     boost_sweep scores a flight from hitl_host.py's BOOST and LANDED lines, the SITL's and a board's alike (BC4), and
-    the grid's summary takes the grid's flights only: the matrix's scenarios (the stack's own margin, -1) go to
-    matrix_summary, which counts done flights only. NEGATIVE: an output with no lines scores -1, not looped, outcome
-    none; a TIMEOUT scores timeout.
+    the grid's summary takes the grid's flights only, a negative margin's too (TMS-8's): the matrix's scenarios (the
+    stack's own margin, _NO_MARGIN) go to matrix_summary, which counts done flights only. NEGATIVE: an output with no
+    lines scores -1, not looped, outcome none; a TIMEOUT scores timeout.
     """
     out = ('SESSION 001 F15\nDONE\nLANDED miss=12.5 inside=True aloft=98.0 apogee=171\n'
            'BOOST path_min=74.0 tilt_max=21.5 looped=False burnout=48.2\n')
@@ -2023,12 +2047,43 @@ def test_boost_sweep_scores_a_flight_and_keeps_the_matrix_out_of_the_grid():
     looped = boost_sweep._score(out.replace('looped=False', 'looped=True'))
     grid = [dict(score, law='lean', margin_cal=0.5, wind_ms=3.0, run=run, board='taster', scenario='m0.5_w3_r%d' % run)
             for run in (1, 2)] + [dict(looped, law='lean', margin_cal=0.5, wind_ms=6.0, run=1, board='TMS-7F',
-                                       scenario='m0.5_w6_r1')]
-    matrix = [dict(score, law='lean', margin_cal=-1.0, wind_ms=0.0, run=1, board='taster', scenario='noise05'),
-              dict(empty, law='lean', margin_cal=-1.0, wind_ms=0.0, run=1, board='taster', scenario='noise10')]
+                                       scenario='m0.5_w6_r1'),
+                                  dict(looped, law='lean', margin_cal=-1.5, wind_ms=0.0, run=1, board='sitl',
+                                       scenario='')]
+    matrix = [dict(score, law='lean', margin_cal=boost_sweep._NO_MARGIN, wind_ms=0.0, run=1, board='taster',
+                   scenario='noise05'),
+              dict(empty, law='lean', margin_cal=boost_sweep._NO_MARGIN, wind_ms=0.0, run=1, board='taster',
+                   scenario='noise10')]
     lines = boost_sweep.summary(grid + matrix)
     assert [(line['margin_cal'], line['wind_ms'], line['flights'], line['loops']) for line in lines] == [
-        (0.5, 3.0, 2, 0), (0.5, 6.0, 1, 1)], lines
+        (-1.5, 0.0, 1, 1), (0.5, 3.0, 2, 0), (0.5, 6.0, 1, 1)], lines
+    # NEGATIVE: a grid flight short of DONE (a BOOST line, then the SITL stalled) counts in the flights and not_done,
+    # never in the loops, the medians or the zone, and its cell reads n/a; a cell of none such has no verdict at all
+    stalled = dict(looped, outcome='none', law='lean', margin_cal=0.5, wind_ms=3.0, run=3, board='sitl', scenario='')
+    unfinished = dict(empty, law='lean', margin_cal=-1.0, wind_ms=0.0, run=1, board='sitl', scenario='')
+    # as boost_8c's lean -1.0 cal at 4.5 m/s, a stalled flight whose every figure differs from its cell's done
+    # flight's, here landed inside the zone too
+    lost = boost_sweep._score('SESSION 001 F15\nLANDED miss=3.1 inside=True aloft=4.8 apogee=113\n'
+                              'BOOST path_min=-33.3 tilt_max=177.7 looped=True burnout=18.3\n')
+    mixed = [dict(score, law='lean', margin_cal=1.0, wind_ms=0.0, run=1, board='sitl', scenario=''),
+             dict(lost, law='lean', margin_cal=1.0, wind_ms=0.0, run=2, board='sitl', scenario='')]
+    cells = {(line['margin_cal'], line['wind_ms']): line
+             for line in boost_sweep.summary(grid + [stalled, unfinished] + mixed)}
+    stalled_cell = cells[0.5, 3.0]
+    assert (stalled_cell['flights'], stalled_cell['loops'], stalled_cell['not_done'],
+            stalled_cell['median_path_min_deg']) == (3, 0, 1, 74.0), stalled_cell
+    assert boost_sweep._cell_text(stalled_cell, 'median_path_min_deg') == '74 n/a 1/3'
+    mixed_cell = cells[1.0, 0.0]
+    assert lost['outcome'] == 'none' and (
+        mixed_cell['flights'], mixed_cell['loops'], mixed_cell['not_done'], mixed_cell['in_zone'],
+        mixed_cell['median_path_min_deg'], mixed_cell['median_tilt_max_deg'], mixed_cell['median_apogee_m'],
+        mixed_cell['median_aloft_s']) == (2, 0, 1, 1, 74.0, 21.5, 171, 98.0), mixed_cell
+    assert boost_sweep._cell_text(mixed_cell, 'median_path_min_deg') == '74 n/a 1/2'
+    assert boost_sweep._cell_text(cells[-1.0, 0.0], 'median_path_min_deg') == 'n/a 1/1', cells[-1.0, 0.0]
+    assert boost_sweep._cell_text(cells[0.5, 6.0], 'median_path_min_deg') == 'LOOP 1/1'
+    # the envelope's title: the wind toward east meets a dorsal side facing east (the default) on the ventral side
+    assert boost_sweep._wind_side([]).startswith('the crosswind on its ventral side')
+    assert boost_sweep._wind_side(['--stack-azimuth', '270']).startswith('the crosswind on its dorsal side')
     assert boost_sweep.matrix_summary(grid + matrix) == [
         {'law': 'lean', 'flights': 1, 'loops': 0, 'median_path_min_deg': 74.0, 'median_miss_m': 12.5, 'in_zone': 1,
          'median_apogee_m': 171}]
@@ -2254,15 +2309,35 @@ def test_board_clean_keeps_the_running_session_videos_and_the_index():
     """
     root = [['000374/', None], ['sessions.csv', 79468], ['videos/', None], ['COLUDO/', None], ['000693/', None],
             ['Videos/', None], ['flight-a/', None]]
-    assert board_clean.doomed(root, '000693') == ['000374', 'COLUDO', 'flight-a'], board_clean.doomed(root, '000693')
+    doomed = board_clean.doomed(root, {'000693'})
+    assert doomed == ['000374', 'COLUDO', 'flight-a'], doomed
     videos = [['000408/', None], ['000693/', None]]
-    assert board_clean.doomed(videos, '000693', 'videos') == ['videos/000408']
+    assert board_clean.doomed(videos, {'000693'}, 'videos') == ['videos/000408']
     # negative: an empty card and a card holding only the running session leave nothing to remove
-    assert board_clean.doomed([], '000693') == []
-    assert board_clean.doomed([['000693/', None], ['sessions.csv', 1], ['videos/', None]], '000693') == []
+    assert board_clean.doomed([], {'000693'}) == []
+    assert board_clean.doomed([['000693/', None], ['sessions.csv', 1], ['videos/', None]], {'000693'}) == []
 
 
 test_board_clean_keeps_the_running_session_videos_and_the_index()
+
+
+def test_board_clean_keep_leaves_the_newest_sessions_and_every_named_entry():
+    """
+    A pruned card (tools/session_rotate.py) loses only the old sessions: the newest `keep` by number stay, and what is
+    not named as a session is never touched; a session listed after a newer one sorts by its number.
+    """
+    root = [['000010/', None], ['000009/', None], ['sessions.csv', 5], ['videos/', None], ['flight-a/', None],
+            ['000012/', None], ['000011/', None]]
+    kept = board_clean.kept_sessions(root, '000012', 2)
+    assert kept == {'000012', '000011', '000010', 'sessions.csv', 'videos', 'flight-a'}, kept
+    assert board_clean.doomed(root, kept) == ['000009'], board_clean.doomed(root, kept)
+    assert board_clean.doomed([['000009/', None], ['000011/', None]], kept, 'videos') == ['videos/000009']
+    # negative: more kept than the card holds removes nothing; no keep is the full clean, named entries included
+    assert board_clean.doomed(root, board_clean.kept_sessions(root, '000012', 20)) == []
+    assert board_clean.kept_sessions(root, '000012', 0) == {'000012'}
+
+
+test_board_clean_keep_leaves_the_newest_sessions_and_every_named_entry()
 
 
 def test_partition_ab_reads_a_run_and_its_backlog_over_the_flight_only():
@@ -2416,3 +2491,224 @@ mod tests {
 
 
 test_gen_avionics_docs_reads_the_public_surface_and_never_counts_braces_in_text()
+
+
+def test_coludo_bench_files_a_checked_run_and_scores_by_direction():
+    """tools/coludo_bench: only a dump whose count and CRC check out is filed; the cross-check scores ns down and MB/s
+    up against the reference board, leaves a p99 out of the scores, a board's missing group out of its overall, and
+    keeps the README's hand-written part when it regenerates."""
+    import binascii  # noqa: PLC0415
+
+    def console(lines):
+        text = ''.join(line + '\n' for line in lines)
+        crc = f'{binascii.crc32(text.encode()):08x}'
+        return ['boot noise', f'coludo_bench;begin;{len(lines)}', *lines, f'coludo_bench;end;{len(lines)};{crc}']
+
+    reference = ['coludo_bench;meta;commit;aaaa;', 'coludo_bench;cpu;f32_add;20.000;ns',
+                 'coludo_bench;memory;psram_read_4m;100.000;MB/s', 'coludo_bench;flight;tick_gliding_p99;50.000;us',
+                 'coludo_bench;probe;misa;0x40901125;acfimux', 'coludo_bench;probe;rv_zba_sh1add;fail;trapped',
+                 'coludo_bench;probe;rv_f_fadd_s;pass;supported', 'coludo_bench;probe;rv_m_mul;pass;supported']
+    faster = ['coludo_bench;meta;commit;bbbb;', 'coludo_bench;cpu;f32_add;10.000;ns',
+              'coludo_bench;flight;tick_gliding_p99;500.000;us', 'coludo_bench;probe;rv_zba_sh1add;pass;supported',
+              'coludo_bench;probe;rv_f_fadd_s;fail;trapped', 'coludo_bench;probe;rv_m_mul;pass;supported',
+              'coludo_bench;guard;storage_erase;skipped;did not finish on an earlier boot']
+    assert coludo_bench.dump_of(console(reference)) == reference
+    # NEGATIVE: a changed byte or a wrong count files nothing
+    damaged = console(reference)
+    damaged[3] = damaged[3].replace('20.000', '21.000')
+    assert coludo_bench.dump_of(damaged) is None
+    short = console(reference)
+    short[1] = 'coludo_bench;begin;4'
+    assert coludo_bench.dump_of(short) is None
+    # NEGATIVE: a damaged count drops only its own dump: a merged begin line before a good dump, a mangled end count
+    # after one, an empty count -- none raises, and the good dump is the one found
+    merged = ['coludo_bench;begin;2coludo_bench;meta;commit;aaaa;', 'coludo_bench;cpu;f32_add;20.000;ns',
+              'coludo_bench;end;2;00000000']
+    assert coludo_bench.dump_of([*merged, *console(reference)]) == reference
+    assert coludo_bench.dump_of([*console(reference), 'coludo_bench;begin;1', 'x', 'coludo_bench;end;�;00']) \
+        == reference
+    assert coludo_bench.dump_of(['coludo_bench;begin;', 'coludo_bench;end;0;00000000']) is None
+    # a _native case times the platform's C library: shown, never scored
+    assert not coludo_bench.scored('f32_sin_native', 'ns') and coludo_bench.scored('f32_sin_libm', 'ns')
+    # nor the copy (the platform's memcpy) and the 1 kHz lateness (a few cycles of jitter); the read and write are
+    assert not coludo_bench.scored('internal_copy_4k', 'MB/s')
+    assert not coludo_bench.scored('timer_1khz_lateness_p50', 'us')
+    assert coludo_bench.scored('internal_read_4k', 'MB/s') and coludo_bench.scored('internal_latency_16k', 'ns')
+    with tempfile.TemporaryDirectory() as root:
+        when = coludo_bench.datetime.datetime(2026, 11, 8, 19, 5)
+        coludo_bench.file_run(console(reference), os.path.join(root, 'esp32p4v1.3_WaveShare'), 'taster', when)
+        coludo_bench.file_run(console(faster), os.path.join(root, 'rp2350b_WeAct'), 'weact', when)
+        # a later run of the same day is the newest, whatever its commit
+        later = [line.replace('bbbb', '0000') for line in faster]
+        coludo_bench.file_run(console(later), os.path.join(root, 'rp2350b_WeAct'), 'weact', when.replace(hour=20))
+        assert coludo_bench.latest(os.path.join(root, 'rp2350b_WeAct')).endswith('2026-11-08T200500_0000_unknown.csv')
+        rows = coludo_bench.read_run(coludo_bench.latest(os.path.join(root, 'rp2350b_WeAct')))
+        assert rows[0] == ('meta', 'board', 'weact', ''), rows[0]
+        known = coludo_bench.read_run(coludo_bench.latest(os.path.join(root, 'esp32p4v1.3_WaveShare')))
+        assert coludo_bench.score(rows, known, 'cpu') == (200.0, 1), 'half the ns is twice the speed'
+        # NEGATIVE: a p99 is reported, never scored; a group the board lacks has no score
+        assert coludo_bench.score(rows, known, 'flight') is None
+        assert coludo_bench.score(rows, known, 'memory') is None
+        # the memory group's PSRAM lines are scored apart: the reference's psram_read_4m is its psram score
+        assert coludo_bench.score(known, known, 'psram') == (100.0, 1)
+        assert coludo_bench.score(known, known, 'memory') is None, 'no internal RAM line in the reference'
+        assert coludo_bench.scoring_group('memory', 'internal_read_64k') == 'memory'
+        assert coludo_bench.scoring_group('memory', 'psram_latency_4m') == 'psram'
+        assert coludo_bench.scoring_group('cpu', 'psram_like_name') == 'cpu', 'only the memory group splits'
+        readme = coludo_bench.compare(root)
+        with open(readme) as handle:
+            text = handle.read()
+        assert '| cpu | 100 (1) | 200 (1) |' in text, text
+        # NEGATIVE: a board ranks only on every portable group; these two have cpu alone, so neither is ranked
+        assert 'Not ranked, a portable group missing from the run: `esp32p4v1.3_WaveShare` (memory, codec), ' \
+            '`rp2350b_WeAct` (memory, codec)' in text, text
+        assert '| `rv_zba_sh1add` | fail | pass |' in text, text
+        # the instruction sets against the reference: what it gains (+) and lacks (-), and the same left unmarked
+        assert '| Zba (`rv_zba_sh1add`) | no | **yes +** |' in text, text
+        assert '| F (`rv_f_fadd_s`) | yes | **no -** |' in text, text
+        assert '| M (`rv_m_mul`) | yes | yes |' in text, text
+        assert '| against `esp32p4v1.3_WaveShare` | the baseline | +Zba -F |' in text, text
+        assert '| `misa` letters | acfimux | -- |' in text, text
+        # NEGATIVE: no board that probed RISC-V, no table; a baseline that did not gives way to the first that did
+        assert coludo_bench.instruction_sets({'host_x': [('cpu', 'f32_add', '1.000', 'ns')]}, 'host_x') == []
+        boards = {'host_x': [], 'b': [('probe', 'rv_m_mul', 'pass', 'supported')]}
+        sets = coludo_bench.instruction_sets(boards, 'host_x')
+        assert sets[2] == '| extension | `b` |' and sets[-3] == '| against `b` | the baseline |', sets
+        # the control table: a rate held, one over half its period, one missed, a board without the flight group
+        held = [('meta', 'cpu_clock_measured', '160.000', 'MHz'), ('timing', 'gptimer_isr_to_task_p99', '4.330', 'us'),
+                ('flight', 'tick_gliding_p99', '700.000', 'us'), ('flight', 'tick_landing_p99', '740.000', 'us'),
+                ('timing', 'control_100hz_total_p99', '900.000', 'us'), ('timing', 'control_100hz_missed', '0.000', ''),
+                ('timing', 'control_400hz_total_p99', '1300.000', 'us'), ('timing', 'control_400hz_missed', '0.0', '')]
+        missed = [('flight', 'tick_gliding_p99', '700.000', 'us'), ('timing', 'control_100hz_total_p99', '900.0', 'us'),
+                  ('timing', 'control_100hz_missed', '2.000', 'wakes')]
+        bare = [('timing', 'timer_isr_to_loop_p99', '0.310', 'us')]
+        table = coludo_bench.control_table({'a': held, 'b': missed, 'c': bare, 'host_x': held})
+        assert table[4] == ('| `a` | 160 MHz | 4.33 us | 740 us | 900 us (9%), 0 | 1300 us (52%), 0 | -- | 385 Hz | '
+                            '**pass**: 1.9x margin, the p99 26% of 5 ms |'), table
+        assert table[5] == '| `b` | -- | -- | 700 us | 900 us (9%), 2 | -- | -- | 556 Hz | **fail**: 2 missed |', table
+        unmeasured = 'not measured: no flight group'
+        assert table[6] == f'| `c` | -- | 0.31 us | -- | -- | -- | -- | -- | {unmeasured} |', table
+        # NEGATIVE: a host is not a board to fly
+        assert len(table) == 7, table
+        with open(readme, 'a') as handle:
+            handle.write('hand notes\n')
+        coludo_bench.compare(root)
+        with open(readme) as handle:
+            text = handle.read()
+        assert text.count('hand notes') == 1 and text.count(coludo_bench.GENERATED_BEGIN) == 1, text
+        board_readme = coludo_bench.report(os.path.join(root, 'rp2350b_WeAct'))
+        with open(board_readme) as handle:
+            board_text = handle.read()
+        # a case the guard skipped is in the board's README, not silently absent
+        assert '**guard**' in board_text, board_text
+        assert '| `storage_erase` | skipped | did not finish on an earlier boot |' in board_text, board_text
+    # suites: the cross-check takes the reference's newest suite, and leaves out a board not yet run on it (a changed
+    # case is not the same metric)
+    with tempfile.TemporaryDirectory() as root:
+        old = ['coludo_bench;meta;suite;1;', 'coludo_bench;meta;commit;aaaa;', 'coludo_bench;cpu;f32_add;20.000;ns']
+        new = ['coludo_bench;meta;suite;2;', 'coludo_bench;meta;commit;bbbb;', 'coludo_bench;cpu;f32_add;10.000;ns']
+        when = coludo_bench.datetime.datetime(2026, 11, 8, 19, 5)
+        taster = os.path.join(root, 'esp32p4v1.3_WaveShare')
+        coludo_bench.file_run(console(old), taster, 'taster', when)
+        coludo_bench.file_run(console(new), taster, 'taster', when.replace(hour=20))
+        coludo_bench.file_run(console(old), os.path.join(root, 'esp32c6_WaveShare_4MB'), 'c6', when)
+        coludo_bench.file_run(console(new), os.path.join(root, 'esp32c5_Seeed_XIAO'), 'c5', when)
+        with open(coludo_bench.compare(root)) as handle:
+            text = handle.read()
+        assert 'newest run of suite 2' in text and 'Not yet run on suite 2' in text, text
+        assert '`esp32c6_WaveShare_4MB`.' in text and '| `esp32c6_WaveShare_4MB`' not in text, text
+        # the reference is scored on its suite-2 run: the C5's 10 ns against its 10 ns is 100, not 200
+        assert '| cpu | 100 (1) | 100 (1) |' in text, text
+        # NEGATIVE: the older suite's run is still there to pick by suite
+        assert coludo_bench.latest(taster, '1').endswith('T190500_aaaa_unknown.csv')
+        assert coludo_bench.latest(taster, '3') is None
+        # NEGATIVE: a reproduced suite-1 run, the newest by time, does not turn the cross-check back
+        coludo_bench.file_run(console(old), taster, 'taster', when.replace(hour=21))
+        assert coludo_bench.newest_suite(taster) == '2'
+        with open(coludo_bench.compare(root)) as handle:
+            assert 'newest run of suite 2' in handle.read()
+    # suite 2's control names: the frame steps' total and the frame ticks, ahead of suite 1's when a run has both
+    framed = [('timing', 'control_100hz_frame_total_p99', '800.0', 'us'), ('timing', 'control_100hz_missed', '0.0', ''),
+              ('timing', 'control_100hz_total_p99', '9000.0', 'us'),
+              ('flight', 'tick_gliding_frame_p99', '600.0', 'us'), ('flight', 'tick_gliding_between_p99', '90.0', 'us')]
+    row = coludo_bench.control_table({'d': framed})[4]
+    assert row == ('| `d` | -- | -- | 600 us | 800 us (8%), 0 | -- | -- | 625 Hz | '
+                   '**pass**: 3.1x margin, the p99 16% of 5 ms |'), row
+    # NEGATIVE: coludo's 200 Hz floor fails on a p99 over half its 5 ms, and on one step longer than the 5 ms
+    slow = [('timing', 'control_100hz_frame_total_p99', '3000.0', 'us'), ('timing', 'control_100hz_missed', '0.0', '')]
+    spike = [*framed, ('timing', 'control_100hz_frame_total_max', '6000.0', 'us')]
+    rows = coludo_bench.control_table({'e': slow, 'f': spike})[4:]
+    assert rows[0].endswith('| 167 Hz | **fail**: p99 60% of 5 ms |'), rows
+    assert rows[1].endswith('| 6000 us | 625 Hz | **fail**: a step of 6.0 ms |'), rows
+    # the ranking's positive side: complete boards rank, an incomplete one is named apart, a host is in neither;
+    # and a cross-check row no board has is left out while one a single board has stays
+    with tempfile.TemporaryDirectory() as root:
+        full = ['coludo_bench;meta;commit;cccc;', 'coludo_bench;cpu;f32_add;20.000;ns',
+                'coludo_bench;memory;internal_read_64k;100.000;MB/s', 'coludo_bench;codec;row_13_cells;50.000;ns']
+        when = coludo_bench.datetime.datetime(2026, 11, 8, 19, 5)
+        for name, lines in (('esp32p4v1.3_WaveShare', full), ('esp32c6_x', full), ('host_z', full),
+                            ('rp2350b_y', full[:2] + ['coludo_bench;timing;mutex_lock_unlock;10.000;ns'])):
+            coludo_bench.file_run(console(lines), os.path.join(root, name), name, when)
+        with open(coludo_bench.compare(root)) as handle:
+            text = handle.read()
+        ranking = next(line for line in text.splitlines() if line.startswith('Ranking of the boards'))
+        assert '1. `esp32c6_x` 100' in ranking and '2. `esp32p4v1.3_WaveShare` 100' in ranking, ranking
+        assert 'Not ranked, a portable group missing from the run: `rp2350b_y` (memory, codec)' in ranking, ranking
+        assert 'host_z' not in ranking, ranking
+        assert '| timing `mutex_lock_unlock` |' in text and '| flight `tick_setting_mean` |' not in text, text
+
+
+test_coludo_bench_files_a_checked_run_and_scores_by_direction()
+
+
+def test_coludo_bench_keeps_a_host_run_out_of_the_repository():
+    """tools/coludo_bench: a host's run (platform host-<arch>) is a build machine's log -- filed outside the repository,
+    refused inside it (through a link too) before a file or folder is made, and `parse` says so with exit code 1."""
+    import binascii  # noqa: PLC0415
+    import subprocess  # noqa: PLC0415
+
+    lines = ['coludo_bench;meta;platform;host-x86_64;', 'coludo_bench;meta;commit;aaaa;',
+             'coludo_bench;cpu;f32_add;2.000;ns']
+    text = ''.join(line + '\n' for line in lines)
+    console = [f'coludo_bench;begin;{len(lines)}', *lines,
+               f'coludo_bench;end;{len(lines)};{binascii.crc32(text.encode()):08x}']
+    when = coludo_bench.datetime.datetime(2026, 11, 14, 1, 39)
+    host_folder = os.path.join(coludo_bench.ROOT, 'host_possu')
+    # inside() resolves links and compares whole path components
+    assert coludo_bench.inside(host_folder, coludo_bench.REPOSITORY)
+    assert coludo_bench.inside(coludo_bench.REPOSITORY, coludo_bench.REPOSITORY)
+    # NEGATIVE: a sibling whose name only starts like the repository's is outside it
+    assert not coludo_bench.inside(coludo_bench.REPOSITORY + '_other', coludo_bench.REPOSITORY)
+    with tempfile.TemporaryDirectory() as root:
+        assert not coludo_bench.inside(root, coludo_bench.REPOSITORY)
+        path = coludo_bench.file_run(console, os.path.join(root, 'hosts'), 'possu', when)
+        assert path.endswith('2026-11-14T013900_aaaa_host-x86_64.csv'), path
+        # NEGATIVE: inside the repository it is refused wherever it points -- a new host folder, a board's folder, the
+        # top, and a link from outside into the bench's folder -- and nothing is made there
+        into = os.path.join(root, 'into')
+        os.symlink(coludo_bench.ROOT, into)
+        refused = (host_folder, os.path.join(coludo_bench.ROOT, 'esp32p4v1.3_WaveShare'), coludo_bench.REPOSITORY,
+                   os.path.join(into, 'host_possu'))
+        for folder in refused:
+            before = sorted(os.listdir(folder)) if os.path.isdir(folder) else None
+            try:
+                coludo_bench.file_run(console, folder, 'possu', when)
+            except ValueError as error:
+                assert "build machine's log" in str(error), error
+            else:
+                raise AssertionError(f'a host run was filed in {folder}')
+            assert (sorted(os.listdir(folder)) if os.path.isdir(folder) else None) == before, folder
+        assert not os.path.exists(host_folder)
+        # NEGATIVE: the command line refuses it too, with exit code 1 and the reason on stderr
+        log = os.path.join(root, 'possu.log')
+        with open(log, 'w') as handle:
+            handle.writelines(line + '\n' for line in console)
+        tool = os.path.join(coludo_bench.REPOSITORY, 'tools', 'coludo_bench.py')
+        result = subprocess.run([sys.executable, tool, 'parse', log, host_folder, '--board', 'possu'],
+                                capture_output=True, text=True, check=False)
+        assert result.returncode == 1 and "not filed: a host-x86_64 run is a build machine's log" in result.stderr, \
+            result
+        assert not os.path.exists(host_folder)
+
+
+test_coludo_bench_keeps_a_host_run_out_of_the_repository()

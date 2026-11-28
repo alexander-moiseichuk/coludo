@@ -17,17 +17,18 @@ use crate::status::FLIGHT;
 /// The parts with a self-test, the one named or every one (plan B's `Inspector.probe_all` over its objects): the SPI
 /// IMU, the separation switch, the I2C parts on both ports' owners in port order, the bluetooth stubs and the
 /// recorder's flash ring (the ring gate); and why a thread did not answer, under its name. `table` is the device table
-/// the stubs are found in.
+/// the stubs are found in; `deep` adds the IMU's and the I2C parts' datasheet self-tests (`probe deep`).
 fn probe_parts(
     table: &'static controller::Table<'static>,
     name: Option<&str>,
+    deep: bool,
 ) -> (Vec<crate::owner::Verdict>, Vec<(&'static str, String)>) {
     let mut verdicts = Vec::new();
     let mut errors = Vec::new();
     // the SPI IMU, on the control thread (SPI2's owner): asked only when it is the one named, or for all
     let imu = crate::control::imu().map(|(imu, ..)| imu);
     if imu.is_some_and(|imu| name.is_none_or(|name| name == imu)) {
-        match crate::control::probe_imu() {
+        match crate::control::probe_imu(deep) {
             Some(Ok(verdict)) => verdicts.push(verdict),
             Some(Err(error)) => {
                 log::warn!("probe :: {error}");
@@ -67,7 +68,7 @@ fn probe_parts(
         None => {}
     }
     for (port, label) in [(0, "i2c0"), (1, "i2c1")] {
-        match crate::owner::probe_port(port, name) {
+        match crate::owner::probe_port(port, name, deep) {
             Ok(probed) => verdicts.extend(probed),
             Err(error) => {
                 log::warn!("probe :: {error}");
@@ -124,14 +125,25 @@ fn log_sweep(fin: &crate::fins::Swept) {
 /// (cc_client.py:729-780). `probe all` lists every device that came up (null, or its crash), every one that never
 /// did (its failure line) and the recorder (its ring gate), and, when there are alternatives, their not-fitted lines in
 /// a second map; `probe <alternative>` answers null for it, then that map.
+///
+/// `probe deep [name|all]`, Rust-only: the same answer, each passing part's datasheet self-test and line tests run
+/// after its probe (parts::Part::self_test; the SPI IMU's on the control thread). On an assembled board its point is
+/// the joints (an INA226's ALERT, a laser's XSHUT and GPIO1), the silicon having passed proper before it was soldered.
+/// The parts' runs lapse for seconds, so only in SETTING while disarmed, like the bus diagnostics.
 pub fn probe(message: &Message, context: &mut Context) -> Reply {
     let table = context.devices;
-    let target = message.args.first().map_or("all", String::as_str);
+    let deep = message.args.first().is_some_and(|word| word == "deep");
+    if deep && let Some(refusal) = super::diagnostic_refused() {
+        return Err(Fault::new(Code::Unsafe, refusal));
+    }
+    // the self-tests hold the control thread and starve the watched channels on purpose: kept out of the flight figures
+    let _paused = deep.then(crate::control::pause_figures);
+    let target = message.args.get(usize::from(deep)).map_or("all", String::as_str);
     let json = |value: serde_json::Value| value.to_string();
     if target == "all" {
         let mut results: BTreeMap<&str, Option<String>> = BTreeMap::new();
         results.insert("mission", probe_mission(context));
-        let (verdicts, errors) = probe_parts(table, None);
+        let (verdicts, errors) = probe_parts(table, None, deep);
         for (name, verdict) in verdicts {
             results.insert(name, table.probed(name, verdict.as_deref()));
         }
@@ -162,7 +174,7 @@ pub fn probe(message: &Message, context: &mut Context) -> Reply {
     let is_object = entry.is_some_and(|entry| entry.active())
         || (target == crate::recorder::NAME && crate::recorder::get().is_some());
     let (verdicts, errors) = if is_object {
-        probe_parts(table, Some(target))
+        probe_parts(table, Some(target), deep)
     } else {
         (Vec::new(), Vec::new())
     };
@@ -192,12 +204,21 @@ pub fn probe(message: &Message, context: &mut Context) -> Reply {
 /// The failing probes of every part with a self-test and of the recorder's ring, named as plan B's verify and arm name
 /// them (`_named`), and a thread that did not answer, under its name.
 pub fn probe_problems(context: &Context) -> Vec<(&'static str, String)> {
-    let (verdicts, errors) = probe_parts(context.devices, None);
+    let (verdicts, errors) = probe_parts(context.devices, None, false);
     verdicts
         .into_iter()
         .filter_map(|(name, verdict)| Some((name, context.devices.probed(name, Some(&verdict?))?)))
         .chain(errors)
         .collect()
+}
+
+/// The buses a bustune left off their configured clock, joined; None when every bus runs at its own. `verify` and
+/// `arm` refuse on it: a rung is never saved, but it stays until a bustune back or a reboot, so a slow clock tried on
+/// the bench would otherwise fly.
+pub fn off_clock() -> Option<String> {
+    let mut off = crate::owner::off_clock();
+    off.extend(crate::control::spi_off_clock());
+    (!off.is_empty()).then(|| off.join("; "))
 }
 
 /// `verify`: the pre-flight check (plan B cc_client.py:782-845) -- every device's line; the problems: the failures (an
@@ -214,6 +235,9 @@ pub fn verify(_message: &Message, context: &mut Context) -> Reply {
     // a bench mode never rides into a flight (M21)
     if let Some(problem) = crate::entry::problem() {
         problems.insert("entry-file", problem);
+    }
+    if let Some(problem) = off_clock() {
+        problems.insert("bus", problem);
     }
     match flight.stage.change_refused(false) {
         Some(airborne) => {

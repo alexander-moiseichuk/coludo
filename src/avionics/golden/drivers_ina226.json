@@ -855,12 +855,12 @@
   "note": "diagnose(): one byte of the die id; the verdict text"
  },
  "meta": {
-  "commit": "f5e46558d4a1cf4166cf212935d6f98885345340",
+  "commit": "79be970662348a407a70a2b4e691f5af8f25eb69",
   "generator": "drivers_ina226",
-  "glider_tree": "6e4c83223975b8448637a16ae975ebc37ce9cf38",
+  "glider_tree": "e6169f5770d4fd23fcfa798bb6aa4562539609a7",
   "python": "3.12",
   "source": "src/glider/drivers/ina226.py, src/glider/i2cbus.py, src/glider/test/test_ina226.py",
-  "tag": "micropython_plan_B_3"
+  "tag": "micropython_plan_B_4"
  },
  "probe": {
   "cases": [
@@ -894,6 +894,40 @@
      ]
     },
     "name": "passes",
+    "output": {
+     "failed": null
+    }
+   },
+   {
+    "input": {
+     "script": [
+      {
+       "address": 64,
+       "op": "write_read",
+       "read": "2261",
+       "write": "ff"
+      },
+      {
+       "address": 64,
+       "op": "write_read",
+       "read": "0b54",
+       "write": "02"
+      },
+      {
+       "address": 64,
+       "op": "write_read",
+       "read": "012c",
+       "write": "04"
+      },
+      {
+       "address": 64,
+       "op": "write_read",
+       "read": "0078",
+       "write": "03"
+      }
+     ]
+    },
+    "name": "the_second_fab",
     "output": {
      "failed": null
     }
@@ -2936,6 +2970,39 @@
      ]
     },
     "name": "another_address",
+    "output": {
+     "alert_ma": 0,
+     "calibration": 3355,
+     "ok": true
+    }
+   },
+   {
+    "input": {
+     "alert_wired": false,
+     "config": {
+      "max_current_ma": 5000,
+      "shunt_mohms": 10
+     },
+     "script": [
+      {
+       "address": 64,
+       "op": "write_read",
+       "read": "2261",
+       "write": "ff"
+      },
+      {
+       "address": 64,
+       "bytes": "004327",
+       "op": "write"
+      },
+      {
+       "address": 64,
+       "bytes": "050d1b",
+       "op": "write"
+      }
+     ]
+    },
+    "name": "the_second_fab",
     "output": {
      "alert_ma": 0,
      "calibration": 3355,

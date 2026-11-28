@@ -68,6 +68,15 @@
 //! [`Lsm6dso32::wake`] keeps plan B's verdict as the operator's view: [`INTERRUPT_SILENT_LIMIT`] reads in a row
 //! without an edge mean the line is dead, and one edge means it is back.
 //!
+//! THE SELF-TEST ([`Lsm6dso32::self_test`], for proper's validate and the firmware's probe) is ST's own procedure
+//! (STMems_Standard_C_drivers lsm6dso32_self_test.c): the accel at 52 Hz and FS 00, five samples averaged after a
+//! discarded one, again with the positive self-test force on, |on - off| per axis inside 50..1700 mg; the gyro at
+//! 208 Hz and +/-2000 dps the same way, inside 150..700 dps. The accel's resting samples carry a second check: FS 00 is
+//! +/-4 g on the DSO32 (0.122 mg a count, 1 g about 8200 counts) but +/-2 g on an LSM6DSO or DSOX, which answer the
+//! same WHO_AM_I 0x6C and read gravity twice as large, and which the flight scale (+/-32 g here, +/-16 g there) would
+//! read at half the true acceleration. The part must lie still. The flight configuration is written again after,
+//! whatever happened.
+//!
 //! Units (decision D18): accel in f32 g and gyro in f32 degrees per second for the channels. The telemetry row
 //! keeps plan B's integers: the gyro columns are the RAW centidegree-per-second integer `raw x 70 x 100 // 1000`
 //! (never a formatted decimal; the host tools divide by 100 when they render) next to the accel in g and
@@ -100,6 +109,48 @@ pub const CTRL2_G: u8 = 0x11;
 
 /// CTRL3_C: BDU (block data update), IF_INC (register auto-increment) and SIM (3- or 4-wire SPI).
 pub const CTRL3_C: u8 = 0x12;
+
+/// CTRL5_C: the self-tests, ST_G (bits 3:2) and ST_XL (bits 1:0); 0 is normal mode.
+pub const CTRL5_C: u8 = 0x14;
+
+/// OUTX_L_A: the accel's six output bytes, x..z, signed little-endian.
+pub const OUTX_L_A: u8 = 0x28;
+
+/// The accel during its self-test: 52 Hz, FS 00 (+/-4 g on the DSO32).
+const SELF_TEST_ACCEL: u8 = 0x30;
+
+/// The gyro during its self-test: 208 Hz, +/-2000 dps.
+const SELF_TEST_GYRO: u8 = 0x5C;
+
+/// CTRL5_C's positive accel self-test.
+const ACCEL_SELF_TEST_POSITIVE: u8 = 0x01;
+
+/// CTRL5_C's positive gyro self-test.
+const GYRO_SELF_TEST_POSITIVE: u8 = 0x04;
+
+/// The wait after each self-test configuration change, ms (ST's 100).
+const SELF_TEST_SETTLE_MS: u32 = 100;
+
+/// The samples a self-test phase averages, after one discarded (ST's 5).
+const SELF_TEST_SAMPLES: i32 = 5;
+
+/// Polls of a data-ready flag before the self-test gives up ([`Fault::Timeout`]), [`READY_POLL_MS`] apart.
+const READY_POLLS: u32 = 40;
+
+/// The wait between two data-ready polls, ms.
+const READY_POLL_MS: u32 = 5;
+
+/// The accel at FS 00 on the DSO32 (+/-4 g), mg a count.
+pub const SELF_TEST_MG_PER_COUNT: f32 = 0.122;
+
+/// ST's accel self-test window, |on - off| per axis, mg.
+pub const ACCEL_SELF_TEST_MG: core::ops::RangeInclusive<f32> = 50.0..=1700.0;
+
+/// ST's gyro self-test window, |on - off| per axis, dps.
+pub const GYRO_SELF_TEST_DPS: core::ops::RangeInclusive<f32> = 150.0..=700.0;
+
+/// The resting accel's magnitude at the DSO32's FS 00 scale a still DSO32 reads, g (an LSM6DSO or DSOX reads ~2).
+pub const GRAVITY_G: core::ops::RangeInclusive<f32> = 0.8..=1.2;
 
 /// INT1_CTRL: what drives the INT1 pin (accel data-ready is bit 0).
 pub const INT1_CTRL: u8 = 0x0D;
@@ -343,6 +394,39 @@ fn half(output: &[u8; FRAME_LENGTH], start: usize) -> [u8; HALF_LENGTH] {
     bytes
 }
 
+/// What the self-test measured ([`Lsm6dso32::self_test`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SelfTest {
+    /// The accel's |on - off| per axis, mg.
+    pub accel_mg: [f32; 3],
+    /// The gyro's |on - off| per axis, dps.
+    pub gyro_dps: [f32; 3],
+    /// The resting accel's magnitude at the DSO32's FS 00 scale, g.
+    pub gravity_g: f32,
+}
+
+impl SelfTest {
+    /// What failed, in a few words each: an axis outside ST's window, a gravity off the DSO32's scale; empty for a
+    /// pass.
+    pub fn failures(&self) -> Vec<String> {
+        let mut failures = Vec::new();
+        for (axis, value) in ["x", "y", "z"].iter().zip(self.accel_mg) {
+            if !ACCEL_SELF_TEST_MG.contains(&value) {
+                failures.push(format!("accel {axis} {value:.0} mg"));
+            }
+        }
+        for (axis, value) in ["x", "y", "z"].iter().zip(self.gyro_dps) {
+            if !GYRO_SELF_TEST_DPS.contains(&value) {
+                failures.push(format!("gyro {axis} {value:.0} dps"));
+            }
+        }
+        if !GRAVITY_G.contains(&self.gravity_g) {
+            failures.push(format!("gravity {:.2} g: not a dso32?", self.gravity_g));
+        }
+        failures
+    }
+}
+
 /// The part's own output data rate at the configured 104 Hz setting, in Hz, from its INTERNAL_FREQ_FINE byte: the
 /// datasheet's (6667 + 0.0015 x fine x 6667) / ODR_Coeff with ODR_Coeff 64, that is 104.17 Hz x (1 + 0.15 % per
 /// LSB). 0 is the nominal 104.17 Hz; -33 is about 99.0 Hz, and the extremes are about 84.2 Hz (-128) and 124.0 Hz
@@ -505,6 +589,116 @@ impl<F> Lsm6dso32<F> {
         F: Interface<Bus>,
     {
         id_classify(self.identity(bus).ok(), IDENTITY)
+    }
+
+    /// ST's self-test and the gravity-scale check (see the module notes), then the flight configuration again (the
+    /// self-test bit off, the stored bytes forgotten, the whole bring-up), whatever the test met. About a second.
+    ///
+    /// Errors: a bus failure, a data-ready flag that never came ([`Fault::Timeout`]), or the bring-up after.
+    pub fn self_test<Bus>(&mut self, bus: &mut Bus, delay: &mut dyn DelayNs) -> Result<SelfTest, Fault<F::BusError>>
+    where
+        F: Interface<Bus>,
+    {
+        let measured = self.measure_self_test(bus, delay);
+        let restored = self
+            .interface
+            .write(bus, CTRL5_C, 0)
+            .map_err(Fault::Bus)
+            .and_then(|()| {
+                self.forget();
+                self.bring_up(bus)
+            });
+        let measured = measured?;
+        restored?;
+        Ok(measured)
+    }
+
+    /// The self-test's measurements, the part left in its last self-test configuration.
+    fn measure_self_test<Bus>(&self, bus: &mut Bus, delay: &mut dyn DelayNs) -> Result<SelfTest, Fault<F::BusError>>
+    where
+        F: Interface<Bus>,
+    {
+        let write =
+            |bus: &mut Bus, register: u8, value: u8| self.interface.write(bus, register, value).map_err(Fault::Bus);
+        let (register, value) = PIN_INTERFACE;
+        write(bus, register, value)?;
+        write(bus, CTRL2_G, 0)?;
+        write(bus, CTRL5_C, 0)?;
+        write(bus, CTRL1_XL, SELF_TEST_ACCEL)?;
+        delay.delay_ms(SELF_TEST_SETTLE_MS);
+        let accel_off = self.average(bus, delay, ACCEL_DATA_AVAILABLE, OUTX_L_A)?;
+        write(bus, CTRL5_C, ACCEL_SELF_TEST_POSITIVE)?;
+        delay.delay_ms(SELF_TEST_SETTLE_MS);
+        let accel_on = self.average(bus, delay, ACCEL_DATA_AVAILABLE, OUTX_L_A)?;
+        write(bus, CTRL5_C, 0)?;
+        write(bus, CTRL1_XL, 0)?;
+        write(bus, CTRL2_G, SELF_TEST_GYRO)?;
+        delay.delay_ms(SELF_TEST_SETTLE_MS);
+        let gyro_off = self.average(bus, delay, GYRO_DATA_AVAILABLE, OUTX_L_G)?;
+        write(bus, CTRL5_C, GYRO_SELF_TEST_POSITIVE)?;
+        delay.delay_ms(SELF_TEST_SETTLE_MS);
+        let gyro_on = self.average(bus, delay, GYRO_DATA_AVAILABLE, OUTX_L_G)?;
+        write(bus, CTRL5_C, 0)?;
+        write(bus, CTRL2_G, 0)?;
+        let difference =
+            |on: [i32; 3], off: [i32; 3], scale: f32| [0, 1, 2].map(|axis| (on[axis] - off[axis]).abs() as f32 * scale);
+        let gravity_mg = accel_off
+            .iter()
+            .map(|count| (*count as f32 * SELF_TEST_MG_PER_COUNT).powi(2))
+            .sum::<f32>()
+            .sqrt();
+        Ok(SelfTest {
+            accel_mg: difference(accel_on, accel_off, SELF_TEST_MG_PER_COUNT),
+            gyro_dps: difference(
+                gyro_on,
+                gyro_off,
+                GYRO_MILLIDEGREES_PER_SECOND_PER_COUNT as f32 / THOUSANDTHS as f32,
+            ),
+            gravity_g: gravity_mg / THOUSANDTHS as f32,
+        })
+    }
+
+    /// One self-test phase's samples: the flag `ready` awaited and one sample discarded, then
+    /// [`SELF_TEST_SAMPLES`] three-axis samples from `output`, each after its flag, averaged (counts).
+    fn average<Bus>(
+        &self,
+        bus: &mut Bus,
+        delay: &mut dyn DelayNs,
+        ready: u8,
+        output: u8,
+    ) -> Result<[i32; 3], Fault<F::BusError>>
+    where
+        F: Interface<Bus>,
+    {
+        let mut total = [0i32; 3];
+        for sample in 0..=SELF_TEST_SAMPLES {
+            self.await_ready(bus, delay, ready)?;
+            let mut bytes = [0u8; HALF_LENGTH];
+            self.interface.read(bus, output, &mut bytes).map_err(Fault::Bus)?;
+            if sample == 0 {
+                continue;
+            }
+            for (axis, sum) in total.iter_mut().enumerate() {
+                *sum += i32::from(i16::from_le_bytes([bytes[2 * axis], bytes[2 * axis + 1]]));
+            }
+        }
+        Ok(total.map(|sum| sum / SELF_TEST_SAMPLES))
+    }
+
+    /// The data-ready flag `ready` of STATUS_REG, polled up to [`READY_POLLS`] times.
+    fn await_ready<Bus>(&self, bus: &mut Bus, delay: &mut dyn DelayNs, ready: u8) -> Result<(), Fault<F::BusError>>
+    where
+        F: Interface<Bus>,
+    {
+        for _ in 0..READY_POLLS {
+            let mut status = [0u8; 1];
+            self.interface.read(bus, STATUS_REG, &mut status).map_err(Fault::Bus)?;
+            if status[0] & ready != 0 {
+                return Ok(());
+            }
+            delay.delay_ms(READY_POLL_MS);
+        }
+        Err(Fault::Timeout)
     }
 
     /// The write-then-verify bring-up (setup's bus half, and the re-arm): pin the interface and read WHO_AM_I, up

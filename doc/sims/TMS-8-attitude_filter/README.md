@@ -137,6 +137,125 @@ The boards, `7452e2c`, the measured IMU, a 40 s pad, an unknown pad heading:
 Every board run reached DONE. The warm start recovered GLIDING with the pad's bias as the filter's seed (`gyro 0 bias
 (-0.505, 0.174, 0.212) deg/s kept as the filter's seed`) and landed in the zone.
 
+## The re-check after the port review (2026-10-17, `2675b39`)
+
+The port review's fixes (the pad's launch point, the stall rule over an armed hold, the card commands' gates, the
+refusal of an off-clock bus, the probe's stage look, the re-zero window at DONE, the refused fins frame) flown again
+on the closing's ground.
+
+**SITL (`sitl_review_ab.csv`):** the closing matrix's 48 cells, flown by `7452e2c` and by `2675b39` built with the
+new `--profile sitl` (overflow traps on) under one harness: **48 of 48 identical**, no failure, no overflow trap. The
+medians moved from `sitl_closing.csv` for both builds alike (the harness's pad heading has had its own seed since):
+unknown vertical 55.1 m (8 of 15 in the zone), unknown 6-DoF 57.4 m (5 of 15), known vertical 49.1 m (5 of 9),
+known 6-DoF 74.8 m (4 of 9).
+
+**The boards (`hitl_runs_review.csv`)**, the closing's figures in brackets:
+
+| board | run | miss | aloft | burn: path min / most lean | control |
+|---|---|---|---|---|---|
+| taster | the filter, vertical | 90.3 m (33.5, in) | 95.6 s (88.6) | | 0 overruns, late at most 40 us (39) |
+| taster | the filter, 6-DoF | 68.1 m (84.4) | 65.0 s (64.7) | 89.6 / 0.6 deg (89.6 / 0.6) | 0 overruns, 54 us (50) |
+| taster | the filter, a panic mid-glide | 169.3 m (14.5, in) | 48.8 s (55.9) | | 0 overruns, 4 us (4); warm gate: recover gliding |
+| TMS-7F | the filter, vertical | 91.2 m (95.1) | 96.0 s (94.7) | | 0 overruns, 37 us (41) |
+| TMS-7F | the filter, 6-DoF | 69.9 m (83.7) | 65.6 s (65.5) | 89.8 / 0.3 deg (89.7 / 0.4) | 0 overruns, 31 us (33) |
+
+- No deviation that comes from the firmware: every run reached DONE, the boost repeats to a tenth of a degree, the
+  lateness within 5 us. The landings are one seed each (the taster's vertical went 33.5 -> 90 m, 7F's 95 -> 91 m).
+  The one flight-path change, the pad's launch point, acts only when the mission holds none, and every HITL run sets
+  one (a warm start restores it from the crumb). The panic run's miss sits in the reboot runs' spread (14.5 m at the
+  closing, 201 m on `bd01987`): the panic lands 1-6 s into the glide at random, and the rebuilt filter's first
+  seconds are a phase 7 item.
+- One harness fault: `--clean` ran before the sim's frames started, so the `hitl` channel sat unfed on the pad
+  through every `rm`, the board counted lapses and its attitude rows paused (7F, 357 old sessions: 384 s and 38,389
+  lapses; the taster 290 and 213, against 62 and 124 at the closing). Fixed in `49d07dc`: the re-flown taster
+  vertical counts 28 (87.8 m, 75.4 s, 47 us). No run has a row gap over 30 ms between BOOSTING and DONE.
+
+## The cycle after the driver day (2026-10-19/20, `2acf913`; the pause fix `24a1cc9`)
+
+A day of driver work for proper (the bench prober) changed what runs on the boards: every driver gained an on-demand
+datasheet self-test (`probe deep`), the BMP280's freshness verdict, the INA226's signed ALERT limit, the BNO055 re-armed
+after a port scan, the I2C/SPI layer moved into its own crate. The flight law did not change: no diff in sequencer,
+control, controller, databoard, warmstart, mission, sim_link, recorder or flash_ring since `2675b39`. Three legs, each
+against the review's `2675b39`.
+
+**Host:** 104 suites, 1880 tests, clippy clean; the golden fixtures in sync, 42 of 42.
+
+**SITL (`sitl_cycle_ab.csv`):** the closing matrix's 48 cells, `2675b39` and `2acf913` both with the overflow traps,
+under one harness: **48 of 48 identical**, no failure, no trap. The `2675b39` binary reproduces the review's recorded
+`sitl_review_ab.csv` 48 of 48: the harness is deterministic.
+
+**The boards (`hitl_runs_cycle.csv`)**, the review's figures in brackets:
+
+| board | run | miss | aloft | burn: path min / most lean | control | lapses |
+|---|---|---|---|---|---|---|
+| taster | the filter, vertical | 93.0 m (90.3) | 95.3 s (95.6) | | 0 overruns, late at most 51 us (40), work 1151 us | 5883 (290): all on the pad, a 35-session clean |
+| taster | the filter, 6-DoF | 78.0 m, in (68.1) | 57.2 s (65.0) | 89.9 / 0.1 deg (89.6 / 0.6) | 0 overruns, 36 us (54), work 1510 us | 187 (213) |
+| taster | the filter, a panic mid-glide | 163.1 m (169.3) | 45.0 s (48.8) | | 0 overruns, 7 us (4); warm gate: recover gliding | 31 (32) |
+| TMS-7F | the filter, vertical | 84.1 m (91.2) | 72.1 s (96.0) | | 0 overruns, 35 us (37) | 32 (38389) |
+| TMS-7F | the filter, 6-DoF | 49.6 m, in (69.9) | 63.7 s (65.6) | 89.5 / 0.7 deg (89.8 / 0.3) | 0 overruns, 38 us (31) | 39 (75) |
+
+- No deviation that comes from the firmware: every run reached DONE, every fins frame answered (the panic run 3818 of
+  3819, the panic's own), no attitude row gap over 30 ms between BOOSTING and DONE, the lateness and the work in the
+  review's band. The landings are one seed each.
+- The taster's vertical lapses are the harness: since `49d07dc` the pad's frames flow before `--clean`, and while the
+  card's `rm` of 35 old sessions ran the board took no frames for 59 s in 43 stalls (1794 frames unanswered; the same
+  run's saver card errors, skipped UART lines and extra flight-core allocations go with it). The review's long clean
+  (7F, 357 sessions) ran with no frames at all, so the lapse figures do not compare across the two harnesses.
+
+**Real sensors (`soak_cycle_rates.csv`), new in this cycle.** HITL masks every part whose driver changed (the sim
+replaces the IMUs, the barometers, the magnetometer, the GNSS, the pitot and the laser), so each board also ran
+unmasked on its own config in SETTING: 60 s to settle, then 600 s, once on `2acf913` and once on `2675b39`, each part's
+stream off the card, its `inspect` before and after, the console throughout.
+
+- **Every part is the same on both firmwares**: rows and rate within 0.01 Hz, no gap over three periods, every line's
+  CRC good, the values plausible and equal (the barometers moved 20 Pa together between the sessions: the room).
+- **The BMP280's 518 "no new conversion -- stale" warnings in ten minutes are gone, and they were false**: an offline
+  replay of the old rule predicts 528 episodes on `2675b39` (516 of the 518 lines matched) and 561 on `2acf913`, so the
+  part behaves the same; `2acf913` reads CTRL_MEAS, finds the part converting, and keeps it healthy (on `2675b39` it
+  went unhealthy for ~9.6 s in all, 1.6 % of the soak). The stream is the same (~54 Hz of fresh rows of ~83 Hz of
+  conversions: the IIR filter repeats still bytes). Left uncovered: a part frozen while CTRL_MEAS still reads normal.
+- **The taster's i2c0 background**: single NACKs on the SEN0697 parts, 12 in ten minutes on `2acf913` against 8 on
+  `2675b39` (8.9e-5 and 5.9e-5 per read; not significant), none on the SEN0253's parts on the same bus and none on
+  7F at all. Some are the bus's 50 ms transfer timeout, stalling the whole owner once (the BMI323's lapses, 12 against
+  4, are exactly those stalls).
+- The image grew 37.7 KB (the self-tests): one more 64 KB page of code in PSRAM, `mem_free` ~40 KB lower; the internal
+  and DMA RAM unchanged.
+
+**Found and fixed: a pre-flight `probe deep` read as overruns in the flight.** On 7F one `probe deep all` took the
+control figures from 0 overruns, a 432 us worst tick and 13 us lateness to **64 overruns, a 651 ms tick, 1.4 ms and
+one over budget**: the LSM6DSO32's self-test holds the control thread ~0.6 s, and those figures run from boot, never
+reset. Since `24a1cc9` the deep probe pauses them: the held-back ticks count as `control`'s `paused` (62 on 7F), the
+worst tick stays 484 us, the lateness 12 us, the lapses unchanged.
+
+- Harness notes: the soak's first pull of 7F's `2675b39` attitude stream got the board's own `503 busy` (the saver held
+  the file); pulled again with retries it is 50 Hz with no gap, as on `2acf913`. Its last ~2 s appear twice: the A/B's
+  reflash cut the session and the next boot's saver re-filed the unsaved tail (identical rows; dedupe by uptime).
+- Not covered (the cycle's critic): a `probe deep` followed by a flight; the TMS-8 laser's XSHUT test (neither bench
+  config wires it, only proper ran it); real sensors armed beside the camera and video writes; the I2C wedge cure,
+  general call and bustune on the moved bus layer; real u-blox frames through the GNSS decoder's new fields.
+
+## The cycle after the dependency refresh (2026-10-31, `3077449`)
+
+What changed: 29 Cargo crates and `esp_h264` 1.5.0, on the same ESP-IDF v5.5.5 (v5.5.6 was tried and reverted: it, 6.0.3
+and 6.1 refuse the CSI colour conversion below P4 v3.0, so the camera dies on our v1.x boards). No flight code changed.
+Both boards on the final image, configs unchanged (taster `8d6d8c7a2a17`, 7F `ce1ae8e6a156`).
+
+- **Host**: 104 suites, 1880 tests, clippy clean, golden 42/42.
+- **SITL A/B** against `2acf913` (`sitl_1031_ab.csv`): 48 of 48 cells identical, 96 rows, no failures.
+- **Five board HITL runs** (`hitl_runs_1031.csv`, same flags as the 10-19 cycle but without `--clean`): 0 overruns, late
+  at most 71 us, work at most 1.31 ms, nothing lost on the ring or the logs, video 0 dropped and 0 errors. Flight-core
+  allocations 142..251 against 142..923. The boards' own runs were not repeated on the old image, so this is a
+  comparison with the 10-19 table, not an A/B; the misses move as far as single scenarios always do (see the preflight
+  note: one scenario is good to ~30 m at best). The taster's 6-DoF landed 119.5 m off on this run, and 58.9 m on the
+  v5.5.6 image earlier the same night, with the same seed. The 7F's vertical took the apogee path this time (2.8 m), against the
+  burnout timeout on 10-19.
+- **Real-sensor soak**, ten minutes on both boards (`soak_1031_rates.csv`): every stream's rate within 0.04 Hz of the
+  10-20 table, apart from the taster's BMP280 (54.4 against 53.8, its usual uneven grid). Worst gaps unchanged in kind,
+  no stream ran backwards.
+- **The taster's i2c0 background**: 10 NACKs in ten minutes, against 12 and 8 before. The one
+  `baro_bmp581 :: no new conversion -- stale` line came 11 ms after an `imu_bmi323` NACK on that bus, so it is that
+  same background and not a new fault.
+
 ## Caveats
 
 - The sim's separation jumps the attitude (sim_model begin_glide); `--no-attitude` hands the filter the truth for
@@ -161,3 +280,10 @@ Every board run reached DONE. The warm start recovered GLIDING with the pad's bi
 - `hitl_runs.csv`, `hitl_runs_final.csv`: the board flights, with the filter's free-running rows.
 - `sitl_closing.csv`: the closing matrix, `course_shift` 5 against 7.5, the pad heading unknown and known.
 - `hitl_runs_closing.csv`: the closing board runs on `7452e2c` beside the earlier ones, with the control timing.
+- `sitl_review_ab.csv`: the closing matrix flown by `7452e2c` and by `2675b39` with the overflow traps on.
+- `hitl_runs_review.csv`: the board runs on `2675b39`, and the taster's vertical again on the pad-fed harness.
+- `sitl_cycle_ab.csv`: the closing matrix flown by `2675b39` and `2acf913`, both with the overflow traps (10-19).
+- `hitl_runs_cycle.csv`: the board runs on `2acf913` (10-19).
+- `sitl_1031_ab.csv`, `hitl_runs_1031.csv`, `soak_1031_rates.csv`: the cycle after the dependency refresh (10-31).
+- `soak_cycle_rates.csv`: the real-sensor soak, each part's stream on both boards and both firmwares: rows, span,
+  rate, median and longest gap, gaps over three periods, backward steps (10-19).

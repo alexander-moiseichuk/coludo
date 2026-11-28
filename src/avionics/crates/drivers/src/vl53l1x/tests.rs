@@ -136,3 +136,64 @@ fn settings_keep_the_period_at_least_a_millisecond() {
     assert_eq!(Settings::from_config(&json!({"period_ms": 0})).period_ms, 1);
     assert_eq!(Settings::from_config(&json!({"period_ms": -5})).period_ms, 1);
 }
+
+#[test]
+fn xshut_low_silences_the_part_and_the_bring_up_runs_again() {
+    let mock = MockBus::new();
+    // low: the id read goes unanswered; then the whole bring-up, its pulse first
+    mock.expect_pin(false)
+        .expect_delay_ms(2)
+        .expect_write_read(ADDRESS, &[0x01, 0x0F], &[0xEA, 0xCC])
+        .then_fail()
+        .expect_pin(false)
+        .expect_delay_ms(2)
+        .expect_pin(true);
+    bring_up(&mock);
+    let mut wired = Vl53::new(&VL53L1X, &Settings::from_config(&json!({})), Some(mock.pin()));
+    let tested = wired.xshut_test(&mut mock.clone(), &mut mock.delay()).unwrap();
+    mock.done();
+    assert!(tested.failures().is_empty(), "{:?}", tested.failures());
+    // NEGATIVE: the part still answers with XSHUT low (the wire not on it); no XSHUT at all
+    assert_eq!(
+        super::XshutTest { silent: false }.failures(),
+        ["xshut ignored (wired?)"]
+    );
+    let mock = MockBus::new();
+    assert_eq!(
+        ranger().xshut_test(&mut mock.clone(), &mut mock.delay()),
+        Err(Fault::Pin)
+    );
+    mock.done();
+}
+
+#[test]
+fn the_data_ready_line_follows_a_measurement_and_its_release() {
+    let mock = MockBus::new();
+    // not ready, then ready; the line high (polarity 1) while it waits, low once released
+    mock.expect_write_read(ADDRESS, &[0x00, 0x31], &[0x00])
+        .expect_delay_ms(1)
+        .expect_write_read(ADDRESS, &[0x00, 0x31], &[0x01])
+        .expect_level(true)
+        .expect_write(ADDRESS, &[0x00, 0x86, 0x01])
+        .expect_level(false);
+    let tested = ranger()
+        .interrupt_test(&mut mock.clone(), &mut mock.delay(), &mut mock.pin())
+        .unwrap();
+    mock.done();
+    assert!(tested.failures().is_empty(), "{:?}", tested.failures());
+    // NEGATIVE: the line never at the data-ready level, stuck there, no measurement at all
+    let line = |waiting, released, polarity| super::InterruptTest {
+        ready: true,
+        waiting,
+        released,
+        polarity,
+    };
+    assert_eq!(line(true, true, 0).failures(), ["gpio1 never low (wired?)"]);
+    assert_eq!(line(false, false, 0).failures(), ["gpio1 never back high"]);
+    assert_eq!(line(false, true, 0).failures(), Vec::<String>::new());
+    let silent = super::InterruptTest {
+        ready: false,
+        ..line(true, false, 1)
+    };
+    assert_eq!(silent.failures(), ["no measurement"]);
+}

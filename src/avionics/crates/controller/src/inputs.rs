@@ -114,6 +114,38 @@ fn fresh<T: Sample>(parameter: Option<&Parameter<T>>, now_us: u64) -> Option<T> 
         .map(|reading| reading.value)
 }
 
+/// The pad: the last fresh fix seen in SETTING, the launch point guidance falls back to off the ground when the
+/// mission holds none. The arm pins the fix to the mission when it commits, but that fix is read a sweep (seconds)
+/// after the arm's probe found one; stale at that instant, nothing is pinned, and a GNSS lost from the boost on would
+/// leave guidance no launch point at all (tier 4, the held heading, instead of tier 3, back toward the pad). Plan B
+/// froze the mission at BOOSTING entry instead (warmstart.py:359); the pad needs no single instant to be fresh.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Pad {
+    /// The latched point.
+    position: Option<Position>,
+}
+
+impl Pad {
+    /// The launch point guidance takes in `stage`: the `set` one; off the ground, else the pad (None: the live fix,
+    /// as before).
+    pub fn launch(&self, stage: Stage, set: Option<Position>) -> Option<Position> {
+        if stage == Stage::Setting {
+            set
+        } else {
+            set.or(self.position)
+        }
+    }
+
+    /// Latch `fix` when `stage` is SETTING (a fresh fix only: a missing one keeps the last).
+    pub fn latch(&mut self, stage: Stage, fix: Option<&Fix>) {
+        if stage == Stage::Setting
+            && let Some(fix) = fix
+        {
+            self.position = Some(fix.position);
+        }
+    }
+}
+
 /// The stage machine's sources: each class's bound to its slots (crates/sequencer [`Binding`]), and the quantities
 /// they push into.
 pub struct StageSources<'t> {
@@ -270,9 +302,78 @@ impl<'t> HitlWriters<'t> {
 mod tests {
     use serde_json::{Value, json};
 
-    use super::FlightQuantities;
+    use control::navigation::Position;
+
+    use super::{FlightQuantities, Pad};
     use crate::{Table, candidate, topology};
     use sequencer::Stage;
+
+    /// The quantities of a board with one GNSS publishing `position` (a 400 ms window, TMS-8's).
+    fn with_gnss() -> FlightQuantities<'static> {
+        let document: &'static Value = Box::leak(Box::new(json!({
+            "sensors": [{"name": "gnss", "driver": "neom8n", "enabled": true,
+                         "provides": {"position": {"priority": 0, "timeout_ms": 400}}}],
+            "components": [],
+        })));
+        let entries = board_config::directory(document);
+        let table = Table::new(
+            entries
+                .iter()
+                .map(|entry| (candidate(document, entry), Ok(())))
+                .collect(),
+        );
+        let (topology, _) = topology(&entries, &table);
+        FlightQuantities::new(Box::leak(Box::new(topology)))
+    }
+
+    #[test]
+    fn a_launch_point_the_arm_missed_comes_from_the_pad() {
+        let quantities = with_gnss();
+        let mut writer = quantities.position.unwrap().writer("gnss").unwrap();
+        let pad_point = Position {
+            latitude_e7: 481_234_567,
+            longitude_e7: 115_678_901,
+        };
+        let mut pad = Pad::default();
+        // SETTING with a fresh fix: the pad latches it (the mission set none)
+        writer.push([pad_point.latitude_e7, pad_point.longitude_e7], 1_000_000);
+        let step = quantities.step(
+            1_100_000,
+            Stage::Setting,
+            true,
+            None,
+            pad.launch(Stage::Setting, None),
+            [0.0; 2],
+        );
+        pad.latch(Stage::Setting, step.guidance.position.as_ref());
+        // gliding with the GNSS lost: guidance still has the pad (tier 3), not None (tier 4)
+        let gliding = pad.launch(Stage::Gliding, None);
+        let lost = quantities.step(60_000_000, Stage::Gliding, true, None, gliding, [0.0; 2]);
+        assert_eq!(lost.guidance.position, None, "the fix is stale");
+        assert_eq!(lost.guidance.launch, Some(pad_point));
+        // NEGATIVE: a stale reading in SETTING keeps the last latched point
+        pad.latch(Stage::Setting, None);
+        assert_eq!(pad.launch(Stage::Boosting, None), Some(pad_point));
+        // NEGATIVE: off the ground, a fix never re-latches the pad (it is the glider's, not the pad's)
+        let elsewhere = Position {
+            latitude_e7: 1,
+            longitude_e7: 2,
+        };
+        pad.latch(
+            Stage::Gliding,
+            Some(&control::guidance::Fix {
+                position: elsewhere,
+                age_ms: 0,
+            }),
+        );
+        assert_eq!(pad.launch(Stage::Gliding, None), Some(pad_point));
+        // NEGATIVE: the operator's (or the arm's) point wins over the pad
+        assert_eq!(pad.launch(Stage::Gliding, Some(elsewhere)), Some(elsewhere));
+        // NEGATIVE: no fix ever seen in SETTING: no pad, and guidance takes the live fix as before
+        assert_eq!(Pad::default().launch(Stage::Gliding, None), None);
+        // in SETTING the pad never stands in: guidance takes the set point, else the live fix
+        assert_eq!(pad.launch(Stage::Setting, None), None);
+    }
 
     #[test]
     fn the_law_gets_the_marks_frame_rate_as_roll_pitch_and_yaw() {
@@ -284,14 +385,23 @@ mod tests {
             "components": [],
         })));
         let entries = board_config::directory(document);
-        let table = Table::new(entries.iter().map(|entry| (candidate(document, entry), Ok(()))).collect());
+        let table = Table::new(
+            entries
+                .iter()
+                .map(|entry| (candidate(document, entry), Ok(())))
+                .collect(),
+        );
         let (topology, _) = topology(&entries, &table);
         let topology: &'static _ = Box::leak(Box::new(topology));
         let mut writer = topology.vector("rate").unwrap().writer("imu").unwrap();
         writer.push([10.0, -20.0, -30.0], 1_000);
         let quantities = FlightQuantities::new(topology);
         let step = quantities.step(1_500, Stage::Gliding, true, None, None, [0.0; 2]);
-        assert_eq!(step.rate, Some([10.0, 20.0, 30.0]), "roll right, pitch up, yaw right: all positive");
+        assert_eq!(
+            step.rate,
+            Some([10.0, 20.0, 30.0]),
+            "roll right, pitch up, yaw right: all positive"
+        );
         // NEGATIVE: a stale rate is none at all, never a mapped zero (the PIDs then differentiate the error)
         let late = quantities.step(1_000_000, Stage::Gliding, true, None, None, [0.0; 2]);
         assert_eq!(late.rate, None);

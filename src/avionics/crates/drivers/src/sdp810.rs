@@ -92,6 +92,25 @@ pub const DEFAULT_PERIOD_MS: u32 = 20;
 /// The NVS key (namespace `coludo`) of the stored tare: an i32 of Pa x 100, shared with plan B.
 pub const NVS_ZERO_KEY: &str = "sdp810_zero";
 
+/// The product-id read's two commands, written one after the other (datasheet 5.3.6), the stream stopped first.
+pub const COMMAND_PRODUCT: [[u8; 2]; 2] = [[0x36, 0x7C], [0xE1, 0x02]];
+
+/// The product id's answer: the product number in two words, the serial in four, each word with its CRC.
+pub const PRODUCT_LENGTH: usize = 18;
+
+/// The SDP8xx product numbers (datasheet 5.3.6) with the scale each streams: 60 for the -500 Pa parts, 240 for the
+/// -125 Pa. The operator's SDP810 reads 0x03020A01 and streams 60.
+pub const PRODUCTS: [(u32, &str, u16); 8] = [
+    (0x0302_0101, "sdp800-500pa", 60),
+    (0x0302_0A01, "sdp810-500pa", 60),
+    (0x0302_0401, "sdp801-500pa", 60),
+    (0x0302_0D01, "sdp811-500pa", 60),
+    (0x0302_0201, "sdp800-125pa", 240),
+    (0x0302_0B01, "sdp810-125pa", 240),
+    (0x0302_0501, "sdp801-125pa", 240),
+    (0x0302_0E01, "sdp811-125pa", 240),
+];
+
 /// The raw temperature word per degree C (temperature = raw / 200).
 const TEMPERATURE_LSB: f32 = 200.0;
 
@@ -253,6 +272,42 @@ pub struct Update {
     pub changed: Vec<&'static str>,
     /// Some(tare) when the update captured a tare: the Pa x 100 the caller writes to NVS ([`NVS_ZERO_KEY`]).
     pub persist: Option<i32>,
+}
+
+/// What [`Sdp810::self_test`] read: the product id and the scale the restarted stream reports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SelfTest {
+    /// The product number.
+    pub product: u32,
+    /// The part's serial number.
+    pub serial: u64,
+    /// Every word of the product id carried its CRC.
+    pub crcs_ok: bool,
+    /// The scale the stream reports after the restart (latched).
+    pub scale: u16,
+}
+
+impl SelfTest {
+    /// The product's name and the scale its range streams ([`PRODUCTS`]); None for a number that is no SDP8xx.
+    pub fn known(&self) -> Option<(&'static str, u16)> {
+        PRODUCTS
+            .iter()
+            .find(|(number, ..)| *number == self.product)
+            .map(|(_, name, scale)| (*name, *scale))
+    }
+
+    /// What failed, in a few words: a word's CRC, a product number no SDP8xx has, a stream scaled for the other range
+    /// (every pressure would be off 4x); empty for a pass.
+    pub fn failures(&self) -> Vec<String> {
+        if !self.crcs_ok {
+            return vec!["product id crc".to_string()];
+        }
+        match self.known() {
+            None => vec![format!("product {:08x}: no sdp8xx", self.product)],
+            Some((name, scale)) if scale != self.scale => vec![format!("scale {} for an {name}", self.scale)],
+            Some(_) => Vec::new(),
+        }
+    }
 }
 
 /// One SDP810 on a bus.
@@ -432,6 +487,46 @@ impl Sdp810 {
         let mut frame = [0u8; FRAME_LENGTH];
         bus.read(self.address, &mut frame)?;
         Ok(frame)
+    }
+
+    /// The self-test (proper's validate; the firmware's `probe deep`): the stream stopped, the product id read
+    /// ([`COMMAND_PRODUCT`], [`PRODUCT_LENGTH`] bytes), then, whatever that found, the stream started again through
+    /// setup (stop, start, a CRC-checked frame, the scale latched again). [`SelfTest::failures`] judges it. The
+    /// channel misses a read or two meanwhile; the tare is kept.
+    ///
+    /// Errors: a bus failure, or the restart's own fault.
+    pub fn self_test<Bus: I2c>(
+        &mut self,
+        bus: &mut Bus,
+        delay: &mut dyn DelayNs,
+    ) -> Result<SelfTest, Fault<Bus::Error>> {
+        let answer = self.product(bus, delay).map_err(Fault::Bus);
+        let restarted = Device::<Bus>::setup(self, bus, delay);
+        let answer = answer?;
+        restarted?;
+        let word = |index: usize| u16::from_be_bytes([answer[index * 3], answer[index * 3 + 1]]);
+        Ok(SelfTest {
+            product: u32::from(word(0)) << 16 | u32::from(word(1)),
+            serial: (2..6).fold(0u64, |serial, index| serial << 16 | u64::from(word(index))),
+            crcs_ok: answer
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .all(|[high, low, crc]| sensirion_crc8(*high, *low) == *crc),
+            scale: self.scale,
+        })
+    }
+
+    /// The product id's answer, the stream stopped.
+    fn product<Bus: I2c>(&self, bus: &mut Bus, delay: &mut dyn DelayNs) -> Result<[u8; PRODUCT_LENGTH], Bus::Error> {
+        bus.write(self.address, &COMMAND_STOP)?;
+        delay.delay_ms(STOP_SETTLE_MS);
+        for command in &COMMAND_PRODUCT {
+            bus.write(self.address, command)?;
+        }
+        let mut answer = [0u8; PRODUCT_LENGTH];
+        bus.read(self.address, &mut answer)?;
+        Ok(answer)
     }
 
     /// Best-effort stop of continuous mode (the setup-failure and teardown path); a dead bus is swallowed.

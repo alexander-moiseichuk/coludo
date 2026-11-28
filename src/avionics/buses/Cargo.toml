@@ -1,0 +1,14 @@
+[package]
+name = "buses"
+description = "The bus layer the flight firmware and proper share (IDF's i2c_master with the wedge rule and the error mapping, spi_master with the first-use discard): built only as their dependency, on their target"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+layout.workspace = true  # Addresses: a scan's answer
+embedded-hal.workspace = true
+esp-idf-svc.workspace = true
+anyhow.workspace = true
+log.workspace = true

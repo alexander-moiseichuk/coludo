@@ -1,0 +1,10 @@
+# Coludo project, copyright under MIT license, Alexander Moiseichuk
+#
+# coludo_bench on a 4 MB ESP32-C6: the flight recorder's table (recorder/partitions.csv) with its unused tail as the
+# scratch region the flash cases erase and program, so a recorder reflashed afterwards finds its nvs where it was.
+#
+# Name,   Type, SubType,   Offset,   Size
+nvs,      data, nvs,       0x9000,   0x6000
+phy_init, data, phy,       0xf000,   0x1000
+factory,  app,  factory,   0x10000,  0x300000
+bench,    data, undefined, 0x310000, 0xf0000

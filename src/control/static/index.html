@@ -73,6 +73,8 @@ altering one.</p>
   <button id="actsynctime" disabled
           title="sets the board RTC from THIS BROWSER's clock and timezone, not CC's -- only in stage setting">sync time</button>
   <button id="actassist" title="push the CC GNSS fix to the board launch config">sync GNSS</button>
+  <button id="actsdclean" disabled
+          title="deletes every session on the card but the running one, after showing what the card uses and asking -- only in stage setting">clean SD card</button>
 </p>
 <div id="actmsg" class="actmsg"></div>
 <p><button id="actpreview" title="the selected board's camera once a second; turns the camera on (video preview) when it is off, and off again on close">camera preview</button>
@@ -178,11 +180,12 @@ altering one.</p>
 const tbody = document.querySelector('#boards tbody');
 
 // POST one command to a board via the hub; returns {board, status, args} (or {error}).
-async function cmd(board, command, params = []) {
+// `named` carries a GCL command's key=value params (`ls path=/`, `rm confirm path=...`); the hub puts them last.
+async function cmd(board, command, params = [], named = null) {
   const res = await fetch('/api/cmd', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ board, command, params }),
+    body: JSON.stringify(named ? { board, command, params, named } : { board, command, params }),
   });
   // A body that is not JSON (a hub fault, a proxy page) becomes an {error} like the hub's own: every
   // caller reads fields off the reply, and a throw here left their 'probing…' on screen for good.
@@ -409,6 +412,7 @@ function selectBoard(id) {
   if (changed) { document.getElementById('inspresult').innerHTML = ''; }
   markChosen();
   syncTimeGate();
+  sdCleanGate();
 }
 
 function markChosen() {
@@ -511,6 +515,7 @@ new EventSource('/events').onmessage = (event) => {
   renderAbsent();
   boardStages = new Map(boards.map((b) => [b.id, b.stage]));
   syncTimeGate();
+  sdCleanGate();
   if (!boards.length) {
     tbody.innerHTML = '<tr><td colspan="12" class="muted">no boards connected</td></tr>';
     return;
@@ -715,6 +720,84 @@ async function gpsAssist(id) {
   actMsg(`${id} gps: ${r.assisted ? 'pushed ' + JSON.stringify(r.position) : JSON.stringify(r)}`);
 }
 
+/*
+ * 'clean SD card': every session but the running one goes, at the card's root and under videos/, with whatever
+ * else lies at the root -- tools/board_clean.py's full clean. Kept: the running session (the board refuses it
+ * anyway), the global index sessions.csv, the entry file entry.gcl and videos/ itself (on a two-partition card
+ * the videos partition's mount point). It first shows what the card uses (df) and what would go, and asks; the
+ * card's commands answer in SETTING only, so the button follows sync time's gate. A refused rm stops it there.
+ */
+const SD_KEPT = ['sessions.csv', 'entry.gcl', 'videos'];
+function sdCleanGate() {
+  const button = document.getElementById('actsdclean');
+  button.disabled = !syncTimeAllowed(selected);
+  const reason = selected ? `${selected} is ${syncTimeStage(selected)}` : 'no board selected';
+  const what = 'deletes every session on the card but the running one, after showing what the card uses and asking';
+  button.title = button.disabled ? `only in stage setting (${reason}) -- ${what}` : what;
+}
+// df's volumes, `name=free/total` in MB, as [{name, used, total}]
+function sdVolumes(named) {
+  return Object.entries(named || {}).filter(([, value]) => /^\d+\/\d+$/.test(String(value))).map(([name, value]) => {
+    const [free, total] = String(value).split('/').map(Number);
+    return { name, used: total - free, total };
+  });
+}
+const sdUsage = (volumes) => volumes.map((v) => `${v.name} ${v.used} MB of ${v.total} MB`).join(', ');
+// a directory's entries, [name, bytes] per file and [name/, null] per directory; null when ls did not answer
+async function sdEntries(id, path) {
+  const r = await cmd(id, 'ls', [], { path });
+  const listing = r.status === 'ok' && Array.isArray(r.args) ? safeParse(r.args[0]) : null;
+  return listing && Array.isArray(listing.entries) ? listing.entries : null;
+}
+async function cleanSdCard(id) {
+  if (!syncTimeAllowed(id)) {
+    actMsg(`${id} clean SD: NOT done -- ${id} is ${syncTimeStage(id)}, the card is cleaned only in stage setting`);
+    return;
+  }
+  actMsg(`${id} clean SD: reading the card…`);
+  const who = await cmd(id, 'whoami');
+  const session = who.status === 'iam' && Array.isArray(who.args) ? safeParse(who.args[1])?.session : null;
+  const df = await cmd(id, 'df');
+  const before = df.status === 'ok' ? sdVolumes(df.named) : [];
+  const root = await sdEntries(id, '/');
+  if (!session || !before.length || root === null) {
+    actMsg(`${id} clean SD: NOT done -- the card did not answer ` +
+           `(${!session ? 'whoami' : !before.length ? 'df' : 'ls'}); on a card too full for ls: tools/board_clean.py`);
+    return;
+  }
+  const bare = (name) => String(name).replace(/\/$/, '');
+  const videos = root.some(([name]) => bare(name) === 'videos') ? (await sdEntries(id, '/videos')) || [] : [];
+  const doomed = [
+    ...root.map(([name]) => bare(name)).filter((name) => name !== session && !SD_KEPT.includes(name)),
+    ...videos.map(([name]) => 'videos/' + bare(name)).filter((path) => path !== 'videos/' + session),
+  ];
+  const usage = sdUsage(before);
+  if (!doomed.length) {
+    actMsg(`${id} clean SD: nothing to delete -- the card uses ${usage}, only the running session ${session} on it`);
+    return;
+  }
+  const question = `Clean ${id}'s SD card?\n\nIt uses ${usage}.\n\n` +
+    `Delete ${doomed.length} entr${doomed.length > 1 ? 'ies' : 'y'}: ${doomed.join(' ')}\n\n` +
+    `Kept: the running session ${session}, sessions.csv, entry.gcl. This cannot be undone.`;
+  if (!confirm(question)) {
+    actMsg(`${id} clean SD: cancelled -- nothing deleted; the card uses ${usage}`);
+    return;
+  }
+  let removed = 0;
+  for (const path of doomed) {
+    actMsg(`${id} clean SD: deleting ${path} (${removed + 1} of ${doomed.length})…`);
+    const r = await cmd(id, 'rm', ['confirm'], { path });
+    if (r.status !== 'ok') {
+      actMsg(`${id} clean SD: stopped at ${path} -- ${JSON.stringify(r)}; ${removed} of ${doomed.length} deleted`);
+      return;
+    }
+    removed += 1;
+  }
+  const after = await cmd(id, 'df');
+  const now = after.status === 'ok' ? sdUsage(sdVolumes(after.named)) : 'unknown (df did not answer)';
+  actMsg(`${id} clean SD: deleted ${removed} (${doomed.join(' ')}) -- the card used ${usage}, now ${now}`);
+}
+
 // --- ad-hoc command box: pick a command, type its params (space-separated) ---
 async function send() {
   const board = boardId();
@@ -737,7 +820,8 @@ for (const [buttonId, handler] of [['actcalib', calibrateBoard],
                                    ['actprobe', probeBoard],
                                    ['actdetect', detectLayout],
                                    ['actsynctime', syncTime],
-                                   ['actassist', gpsAssist]]) {
+                                   ['actassist', gpsAssist],
+                                   ['actsdclean', cleanSdCard]]) {
   document.getElementById(buttonId).addEventListener('click', () => {
     const id = actionBoard();
     if (id) { handler(id); }

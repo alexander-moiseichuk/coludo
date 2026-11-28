@@ -39,8 +39,9 @@ _REG_BUS_V = const(0x02)    # u16, 1.25 mV/LSB
 _REG_POWER = const(0x03)    # u16, Power_LSB = 25 * Current_LSB
 _REG_CURRENT = const(0x04)  # s16, Current_LSB per bit
 _REG_CALIB = const(0x05)
-_REG_DIE_ID = const(0xFF)   # = 0x2260 on the INA226
+_REG_DIE_ID = const(0xFF)   # = 0x2260 or 0x2261 on the INA226
 _DIE_ID = const(0x2260)
+_DIE_MASK = const(0xFFF0)   # the device bits: 3:0 are the die revision (TI SBOS547C: 0x2260 USA/Japan, 0x2261 USA)
 _DIE_HI = const(0x22)       # die-id high byte -- the 8-bit value the bus diagnose() reads back
 _CONFIG_DEFAULT = const(0x4327)  # continuous shunt+bus, 4-sample average, 1.1 ms conv (~9 ms/update)
 """
@@ -79,7 +80,7 @@ class Ina226(task.Task):
         shunt_mohms: int = self.config.get('shunt_mohms', 10)  # shunt resistance in milli-ohms (was shunt_ohms)
         self._max_current_ma: int = self.config.get('max_current_ma', 5000)  # full-scale current, mA
         try:
-            if struct.unpack('>H', await self._bus.read(self._addr, _REG_DIE_ID, 2))[0] != _DIE_ID:
+            if struct.unpack('>H', await self._bus.read(self._addr, _REG_DIE_ID, 2))[0] & _DIE_MASK != _DIE_ID:
                 return False  # not an INA226 at this address
             await self._bus.write(self._addr, _REG_CONFIG, struct.pack('>H', _CONFIG_DEFAULT))
             cal = _CAL_NUM // (self._max_current_ma * shunt_mohms)  # integer, milli-unit inputs
@@ -199,7 +200,7 @@ class Ina226(task.Task):
         try:
             recorder.Recorder.log(self.name, 'probe: die id ...')
             die = struct.unpack('>H', await self._bus.read(self._addr, _REG_DIE_ID, 2))[0]
-            if die != _DIE_ID:
+            if die & _DIE_MASK != _DIE_ID:
                 raise ValueError('INA226 die 0x%04x != 0x%04x at i2c:%s 0x%02x' % (
                     die, _DIE_ID, self.config.get('id'), self._addr))
             recorder.Recorder.log(self.name, 'probe: die id ok 0x%04x' % die)

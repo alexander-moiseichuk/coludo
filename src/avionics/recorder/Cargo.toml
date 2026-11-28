@@ -15,9 +15,9 @@ harness = false
 recorder_wire.workspace = true
 beacon = { workspace = true, features = ["esp"] }
 base64.workspace = true
-esp-idf-svc = "0.53"
-anyhow = "1"
-log = "0.4"
+esp-idf-svc.workspace = true
+anyhow.workspace = true
+log.workspace = true
 
 [build-dependencies]
-embuild = "0.33"
+embuild.workspace = true

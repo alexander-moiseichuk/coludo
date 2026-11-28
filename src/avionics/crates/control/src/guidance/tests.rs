@@ -303,6 +303,32 @@ fn a_reset_reseeds_and_a_huge_shift_never_panics() {
 }
 
 #[test]
+fn a_false_boost_active_keeps_boosting_passive_whatever_the_stages_hold() {
+    let stages = json!({"boosting": {}, "gliding": {"pitch": -6}});
+    let config = |active: Option<Value>| {
+        let mut config = json!({"stages": stages, "boost_law": "lean"});
+        if let Some(active) = active {
+            config["boost_active"] = active;
+        }
+        law(config)
+    };
+    assert!(
+        config(Some(json!(false))).setpoint(Stage::Boosting).is_none(),
+        "the field day's switch"
+    );
+    assert!(
+        config(Some(json!(false))).setpoint(Stage::Gliding).is_some(),
+        "the glide stays a control stage"
+    );
+    // absent or true: the stages decide, as before the switch existed
+    assert!(config(None).setpoint(Stage::Boosting).is_some());
+    assert!(config(Some(json!(true))).setpoint(Stage::Boosting).is_some());
+    // NEGATIVE: true makes no BOOSTING stage of its own
+    let unstaged = law(json!({"stages": {"gliding": {}}, "boost_active": true}));
+    assert!(unstaged.setpoint(Stage::Boosting).is_none());
+}
+
+#[test]
 fn boost_engages_only_past_the_rod_and_holds_the_captured_attitude() {
     let config = json!({"stages": {"boosting": {}, "gliding": {}}, "boost_engage_speed": 15.0});
     let slots = |guidance: &Guidance| {

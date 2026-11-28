@@ -122,6 +122,9 @@ fn standing_problems(context: &Context) -> BTreeMap<&'static str, String> {
     if let Some(problem) = FLIGHT.load().stage_problem() {
         problems.insert("stage", problem.to_string());
     }
+    if let Some(problem) = super::diagnostics::off_clock() {
+        problems.insert("bus", problem);
+    }
     problems
 }
 

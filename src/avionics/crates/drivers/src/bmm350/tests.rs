@@ -778,3 +778,168 @@ fn a_part_stuck_at_no_data_goes_stale() {
     assert_eq!(outcomes[..6], [Change::Unchanged; 6]);
     assert_eq!(outcomes[6], Change::Stale);
 }
+
+/// Script one PMU_CMD_STATUS_0 read answering `status`.
+fn script_status(mock: &MockBus, status: u8) {
+    mock.expect_write_read(ADDRESS, &[super::PMU_CMD_STATUS_0], &[0, 0, status]);
+}
+
+/// Script the self-test: the flight mode's busy tail waited out, suspend and the entry answering `statuses`' first
+/// four, the four conversions reading `fields`, then the self-test current off and the flight table.
+fn script_self_test(mock: &MockBus, statuses: [u8; 8], fields: [Field; 4]) {
+    use super::{PMU_CMD, PMU_CMD_AXIS_EN, SELF_TEST_SETTINGS, TMR_SELFTEST_USER};
+    // normal mode still being entered (busy), then settled
+    script_status(mock, 0x29);
+    mock.expect_delay_ms(1);
+    script_status(mock, 0x28);
+    mock.expect_write(ADDRESS, &[PMU_CMD, 0x00]).expect_delay_ms(30);
+    script_status(mock, statuses[0]);
+    mock.expect_write(ADDRESS, &[PMU_CMD_AGGR_SET, 0x14])
+        .expect_write(ADDRESS, &[PMU_CMD, 0x02])
+        .expect_delay_ms(1);
+    // MEASURED: UPD_OAE in suspend reads cmd_is_illegal, unchecked (Bosch sends it too)
+    script_status(mock, 0x10);
+    mock.expect_write(ADDRESS, &[PMU_CMD_AXIS_EN, 0x07]);
+    for (index, (command, milliseconds)) in [(0x05, 30), (0x08, 4), (0x04, 16)].into_iter().enumerate() {
+        mock.expect_write(ADDRESS, &[PMU_CMD, command])
+            .expect_delay_ms(milliseconds);
+        script_status(mock, statuses[1 + index]);
+    }
+    for (index, setting) in SELF_TEST_SETTINGS.into_iter().enumerate() {
+        let field = fields[index];
+        mock.expect_write(ADDRESS, &[TMR_SELFTEST_USER, setting])
+            .expect_delay_ms(1)
+            .expect_write(ADDRESS, &[PMU_CMD, 0x04])
+            .expect_delay_ms(6);
+        script_status(mock, statuses[4 + index]);
+        mock.expect_write_read(ADDRESS, &[MAG_X_XLSB], &frame(field.x, field.y, field.z));
+    }
+    script_switched_off(mock);
+}
+
+/// The self-test's exit, whatever happened: TMR_SELFTEST_USER = 0, then the flight table.
+fn script_switched_off(mock: &MockBus) {
+    mock.expect_write(ADDRESS, &[super::TMR_SELFTEST_USER, 0])
+        .expect_delay_ms(1);
+    for step in CONFIGURATION {
+        match step {
+            Step::Write { register, value } => mock.expect_write(ADDRESS, &[register, value]),
+            Step::Wait(milliseconds) => mock.expect_delay_ms(milliseconds),
+        };
+    }
+}
+
+/// What a sound part takes (MEASURED on the SEN0697): each command's value in bits 7:5, cmd_is_illegal and normal
+/// mode clear.
+const TAKEN: [u8; 8] = [0x00, 0xA0, 0xE0, 0x80, 0x80, 0x80, 0x80, 0x80];
+
+/// The self-test samples of a sound part in an ambient field (3000, -2000, 9000): +/-18 000 counts (~127 uT) a
+/// polarity on the tested axis.
+fn sound_fields() -> [Field; 4] {
+    let ambient = Field {
+        x: 3000,
+        y: -2000,
+        z: 9000,
+    };
+    [
+        Field {
+            x: ambient.x + 18_000,
+            ..ambient
+        },
+        Field {
+            x: ambient.x - 18_000,
+            ..ambient
+        },
+        Field {
+            y: ambient.y + 18_000,
+            ..ambient
+        },
+        Field {
+            y: ambient.y - 18_000,
+            ..ambient
+        },
+    ]
+}
+
+#[test]
+fn the_self_test_flips_polarity_in_whole_bytes_and_restores_the_flight_table() {
+    // the damage rule: no setting ever has st_p and st_n together, one axis at a time, the generator on
+    for setting in super::SELF_TEST_SETTINGS {
+        assert_ne!(setting & 0x06, 0x06, "{setting:#04x}");
+        assert_ne!(setting & 0x18, 0x18, "{setting:#04x}");
+        assert_eq!(setting & 0x01, 0x01, "{setting:#04x}");
+    }
+    let mock = MockBus::new();
+    // the low bits (busy clear, the rate and averaging overwrite flags) are not judged
+    script_self_test(&mock, TAKEN.map(|status| status | 0x06), sound_fields());
+    let tested = Bmm350::new(ADDRESS)
+        .self_test(&mut mock.clone(), &mut mock.delay())
+        .unwrap();
+    mock.done();
+    assert_eq!((tested.x_counts(), tested.y_counts()), (36_000, 36_000));
+    assert_eq!(super::SelfTest::microtesla(36_000), 254);
+    assert!(tested.failures().is_empty(), "{:?}", tested.failures());
+}
+
+#[test]
+fn a_weak_axis_a_dead_part_and_a_refused_command_fail_the_self_test() {
+    // NEGATIVE: a weak y; a part answering NO_DATA; an FGR the part refused (cmd_is_illegal)
+    let mut weak = sound_fields();
+    weak[2].y -= 13_000;
+    weak[3].y += 13_000;
+    let tested = super::SelfTest {
+        statuses: TAKEN,
+        fields: weak,
+    };
+    assert_eq!(tested.failures(), ["y 70 uT < 100"]);
+    let dead = super::SelfTest {
+        statuses: TAKEN,
+        fields: [Field {
+            x: NO_DATA,
+            y: NO_DATA,
+            z: NO_DATA,
+        }; 4],
+    };
+    assert_eq!(dead.failures(), ["not measuring"]);
+    let mut statuses = TAKEN;
+    statuses[1] = 0x10;
+    let refused = super::SelfTest {
+        statuses,
+        fields: sound_fields(),
+    };
+    assert_eq!(refused.failures(), ["pmu refused fgr"]);
+    // the board's first failure: a suspend dropped, the part left in normal mode (bit 3)
+    let mut statuses = TAKEN;
+    statuses[0] = 0x08;
+    let normal = super::SelfTest {
+        statuses,
+        fields: sound_fields(),
+    };
+    assert_eq!(normal.failures(), ["pmu refused sus"]);
+}
+
+#[test]
+fn a_self_test_cut_short_still_switches_the_current_off_and_restores_the_flight_table() {
+    // NEGATIVE: a bus failure at the suspend
+    let mock = MockBus::new();
+    script_status(&mock, 0x28);
+    mock.expect_write(ADDRESS, &[super::PMU_CMD, 0x00]).then_fail();
+    script_switched_off(&mock);
+    assert!(matches!(
+        Bmm350::new(ADDRESS).self_test(&mut mock.clone(), &mut mock.delay()),
+        Err(Fault::Bus(_))
+    ));
+    mock.done();
+    // a part busy for good: a timeout, and the exit all the same
+    let mock = MockBus::new();
+    for _ in 0..50 {
+        script_status(&mock, 0x29);
+        mock.expect_delay_ms(1);
+    }
+    script_switched_off(&mock);
+    assert!(matches!(
+        Bmm350::new(ADDRESS).self_test(&mut mock.clone(), &mut mock.delay()),
+        Err(Fault::Timeout)
+    ));
+    mock.done();
+}

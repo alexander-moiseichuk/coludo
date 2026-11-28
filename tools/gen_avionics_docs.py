@@ -6,7 +6,7 @@ Generate doc/avionics_api.md, the Rust avionics' API reference (src/avionics), a
 doc/glider_api.md for plan B and the hub: from the sources' own doc comments, by parsing them -- never building,
 so it needs no cargo, no toolchain and no third-party tools.
 
-One chapter per crate (crates/*, firmware, recorder, sitl), in dependency order: the crate's `//!` text and the
+One chapter per crate (crates/*, buses, firmware, recorder, sitl), in dependency order: the crate's `//!` text and the
 crates it uses. Per module, its `//!` text (the shared copyright line stripped), the test that covers it, then each
 public item: a type with its full `///` text and its public methods' summaries, a public function with its text, the
 public constants as one list. `pub(crate)` and test code are not public API.
@@ -247,7 +247,7 @@ def crates() -> list:
     """
     manifests = {}
     directories = sorted(glob.glob(os.path.join(AVIONICS, 'crates', '*'))) + [
-        os.path.join(AVIONICS, name) for name in ('firmware', 'recorder', 'sitl')]
+        os.path.join(AVIONICS, name) for name in ('buses', 'firmware', 'recorder', 'sitl')]
     for directory in directories:
         manifest = os.path.join(directory, 'Cargo.toml')
         if not os.path.exists(manifest):

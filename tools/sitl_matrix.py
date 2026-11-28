@@ -7,7 +7,7 @@ airframe x glider mass x scenario x seeded run, scored by the physics (tools/hit
 from the zone's centre, inside the zone, the time from ignition to DONE).
 
   tools/sitl_matrix.py --config <board config JSON> -o <outdir> [--airframes tms7 tms8] [--masses 235 285]
-                       [--runs 5] [--motor F15] [--boost-cdas 0.0015 0.0020 0.0030]
+                       [--runs 5] [--motor F15] [--boost-cdas 0.0015 0.0020 0.0030] [--booster-g 234]
 
 Writes <outdir>/runs.csv (';', one row per flight) and <outdir>/summary.csv, and prints the summary: per airframe and
 mass, the median miss, the flights in the zone, the median time aloft, the flights that never reached DONE. The
@@ -22,7 +22,9 @@ import subprocess
 import sys
 
 _ROOT: str = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-_SITL: str = os.path.join(_ROOT, 'src', 'avionics', 'target', 'release', 'sitl')
+# the release build; `cargo build --profile sitl -p sitl` gives the same code with the overflow traps on (its binary
+# under <target>/sitl/sitl, picked with SITL=...)
+_SITL: str = os.environ.get('SITL', os.path.join(_ROOT, 'src', 'avionics', 'target', 'release', 'sitl'))
 # name, noise, wind m/s, wind from deg, spike: hitl_matrix_host.sh's table without noise50/noise100
 SCENARIOS: tuple = (
     ('noise05', 0.05, 0.0, 210.0, False), ('noise10', 0.10, 0.0, 210.0, False), ('noise25', 0.25, 0.0, 210.0, False),
@@ -36,16 +38,19 @@ _COLUMNS: tuple = ('airframe', 'mass_g', 'boost_cda', 'scenario', 'run', 'outcom
                    'apogee_m')
 
 
-def fly(config: str, airframe: str, mass: int, scenario: tuple, run: int, motor: str, boost_cda=None) -> dict:
+def fly(config: str, airframe: str, mass: int, scenario: tuple, run: int, motor: str, boost_cda=None,
+        booster_g=None) -> dict:
     """
     One SITL flight; its row (`_COLUMNS`). A flight with no LANDED line reads outcome `none`, its figures -1.
-    `boost_cda` overrides the airframe's (None: its own, `-` in the row).
+    `boost_cda` overrides the airframe's (None: its own, `-` in the row); `booster_g` the booster with its motor
+    (None: hitl_host's default, TMS-7's).
     """
     name, noise, wind, direction, spike = scenario
     command = [sys.executable, os.path.join(_ROOT, 'tools', 'hitl_host.py'), '--sitl', _SITL, '--config', config,
                '--airframe', airframe, '--motor', motor, '--glider-g', str(mass), '--noise', str(noise),
                '--wind', str(wind), '--wind-dir', str(direction), '--seed', str(run)] + (['--spike'] if spike else []) \
-        + (['--boost-cda', str(boost_cda)] if boost_cda is not None else [])
+        + (['--boost-cda', str(boost_cda)] if boost_cda is not None else []) \
+        + (['--booster-g', str(booster_g)] if booster_g is not None else [])
     out = subprocess.run(command, capture_output=True, text=True, timeout=600).stdout
     outcome = 'done' if '\nDONE' in '\n' + out else ('timeout' if 'TIMEOUT' in out else 'none')
     landed = _LANDED.search(out)
@@ -94,6 +99,8 @@ def main() -> int:
     parser.add_argument('--runs', type=int, default=5)
     parser.add_argument('--motor', default='F15')
     parser.add_argument('--boost-cdas', nargs='+', type=float, help="sweep the boost CdA (m^2); default the airframe's")
+    parser.add_argument('--booster-g', type=int, help='the booster with its motor, grams, for every flight (default '
+                        'hitl_host\'s, TMS-7\'s)')
     args = parser.parse_args()
     os.makedirs(args.out, exist_ok=True)
     rows = []
@@ -102,7 +109,7 @@ def main() -> int:
             for cda in args.boost_cdas or [None]:
                 for run in range(1, args.runs + 1):
                     for scenario in SCENARIOS:
-                        rows.append(fly(args.config, airframe, mass, scenario, run, args.motor, cda))
+                        rows.append(fly(args.config, airframe, mass, scenario, run, args.motor, cda, args.booster_g))
                 print('flown %s %d g cda %s: %d flights' % (airframe, mass, cda or 'own', args.runs * len(SCENARIOS)),
                       flush=True)
     _write(os.path.join(args.out, 'runs.csv'), rows, _COLUMNS)

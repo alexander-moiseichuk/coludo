@@ -18,7 +18,9 @@ outside SETTING/DONE. `arm` and `verify` skip their fin-sweeping probes there: `
   setting` (from the console, once the link is gone) ends the rule.
 - **Changes run only in SETTING:** the active commands answer `err unsafe` at DONE too, except the barometers'
   re-zero (`calibrate <barometer>`, `update <barometer> {"rezero"|"ground"}`), which also runs at DONE: the recovery
-  from a false launch is `stage done`, the re-zero, then `stage setting`.
+  from a false launch is `stage done`, the re-zero, then `stage setting`. On a Rust board the parts run once a second at
+  DONE, so `update {"rezero"}` there reads the altitude over the last 6 s (in SETTING, three of the part's own
+  periods).
 - **Probes only in SETTING:** `arm` and `verify` sweep their probes only in SETTING, so at DONE too `verify` reports
   `problems.probe: not run`.
 
@@ -164,10 +166,10 @@ here decoded). `whoami` is the connection-level exception that returns the id.
 | `inspect` | `<object>` | `ok {props}` | `Inspectable.inspect()` of a named object |
 | `update` | `<object> <json>` | `ok {changed:[...]}` / `err refused <why>` | `Inspectable.update()` — names of properties actually changed; `refused` when the driver rejects the change (e.g. an SDP810 tare before its first frame) |
 | `stats` | `<object>` | `ok {stats}` | `Inspectable.stats()` of a named object |
-| `probe` | `[name\|all]` | `ok {name: null\|'<driver> -- <why>'} [{name: '<driver> not fitted -- …'}]` | on-demand device self-tests; `all` also lists devices that never set up (`<driver> -- not connected: <reason>`) and a crashed run loop, and carries the unfitted alternatives, when there are any, in a SECOND map (*Device verdicts* below); `probe <alternative>` answers `{name: null}` then `{name: '<driver> not fitted -- …'}`, the same two maps. Active: each servo sweeps min → max → neutral over its full `min_deg`..`max_deg` travel (0/180° by default), one fin at a time, checking the INA226 rail draw when one is fitted |
+| `probe` | `[deep] [name\|all]` | `ok {name: null\|'<driver> -- <why>'} [{name: '<driver> not fitted -- …'}]` | on-demand device self-tests; `all` also lists devices that never set up (`<driver> -- not connected: <reason>`) and a crashed run loop, and carries the unfitted alternatives, when there are any, in a SECOND map (*Device verdicts* below); `probe <alternative>` answers `{name: null}` then `{name: '<driver> not fitted -- …'}`, the same two maps. Active: each servo sweeps min → max → neutral over its full `min_deg`..`max_deg` travel (0/180° by default), one fin at a time, checking the INA226 rail draw when one is fitted. **Rust board:** `probe deep` answers the same maps, each passing part's datasheet self-test run after its probe (the drivers proper validates with: BMI323 feature engine, BMM350 TMR, BMP581 NVM integrity, BMP280 calibration, BNO055 power-on + built-in test, ICP-10111 OTP CRCs, LSM6DSO32 ST + gravity, SDP810 product id + scale) and its lines (the INA226's ALERT forced and released, its own edges taken back off the trip count; a laser's XSHUT and GPIO1); a failure reads `<driver> -- self-test <step>: <why>`. On a soldered board the lines are the point. The parts' channels lapse for seconds and the LSM6DSO32's test holds the control thread ~0.6 s, so `deep` runs only in SETTING while disarmed (`err unsafe` otherwise), and the control figures pause meanwhile: the held-back ticks count as `control`'s `paused`, not overruns, and the lateness, the work and the watches' lapses stay out of the flight figures (MEASURED on 7F before: +64 overruns, a 651 ms tick) |
 | `calibrate` | `[name]` | `ok {name: instruction}` / `ok {name: null\|error}` | no arg: the devices with OUTSTANDING calibration, each an instruction string for the OPERATOR (the BNO055 wants the airframe moved -- NDOF never converges standing still; the pitot wants still air); `{}` = nothing outstanding, and devices with no requirement never appear. With a name (ground-only): run that device's calibration where the board can do it alone -- pitot still-air tare, baro ground zero, saving the BNO055's converged profile to NVS -- `null` = done, else what is still owed. Sibling of `probe`, which asks whether the hardware WORKS -- an uncalibrated IMU passes that and is still unfit to fly |
 | `verify` | — | `ok {pass, devices, problems, alternatives, ready, readiness}` | verify board setup: every configured device (`<driver> -- up` / `<driver> -- down: <reason>` / not fitted) + probe, with an overall hardware PASS, plus the flight-readiness CONFIG gate as a separate `ready` verdict (`readiness` names each field-dangerous setting: watchdog off, flight loop off / zero gains, fin derating applied, no zone source) — the launch-pad re-check. `problems.stage` when the stage is held or not SETTING; airborne the probes are skipped and reported as `problems.probe: not run`. **Rust board:** the probe sweep runs in SETTING only (at DONE too `problems.probe: not run`); the ring gate refuses as in `arm` (`problems.recorder`); `readiness` is plan B's, with a missing `enabled` read as enabled |
-| `detect` | — | `ok {detected, applied, detail}` | re-scan both I²C buses and report the revision they look like (`detected`: `v0.1` or `v1.1`, or null when undecided: `v1.0` is never detected, a v1.0 board scans as v1.1) beside what this boot applied (`applied` = `health.layout`). Applies nothing: a verdict only takes effect at the next boot, and only where `board.layout` is `auto` ([`board-config.md`](board-config.md)). Ground-only |
+| `detect` | — | `ok {detected, applied, detail}` | re-scan both I²C buses and report the revision they look like (`detected`: `v0.1` or `v1.1`, or null when undecided: `v1.0` is never detected, a v1.0 board scans as v1.1) beside what this boot applied (`applied` = `health.layout`). Applies nothing: a verdict only takes effect at the next boot, and only where `board.layout` is `auto` ([`board-config.md`](board-config.md)). Ground-only. **Rust board:** a BNO055 on a scanned port is re-armed after the scan: the scan's address-only probe knocks it into CONFIG mode, its fusion off (measured on the taster) |
 | `get-config` | `[name]` | `ok {config}` | fetch a named config: `board` / `running` (the running config, the default), `saved` (what the NEXT boot loads: `board.config` through the boot's own `load()`, or the default it would fall back to -- start any read-modify-write here, since the running config predates an unrebooted save), `default` (built-in board default), `launch` (the mission) |
 | `set-config` | `<name> <json>` | `ok {config_id}` / `err invalid <msg>` | save a named config: `board` validates + replaces the full snapshot (running config unchanged until reboot); `launch` merge-applies the fields into the mission + persists `launch.config` |
 | `reset-config` | — | `ok` | delete `board.config`; next boot uses `config_default.py` |
@@ -295,7 +297,7 @@ previous config.
 ### The Glider Command Language (the Rust board)
 
 The Rust firmware (`src/avionics`) keeps every command above and adds the operator's own: the **Glider Command
-Language** (GCL, `src/avionics/firmware/src/gcl.rs`). It is not a second protocol. A GCL line is a CC line,
+Language** (GCL, `src/avionics/crates/gcl`, shared with proper). It is not a second protocol. A GCL line is a CC line,
 `command [sub] [word ...] name=value ...`: positional words, `name=value` named parameters, `base64:` for a value
 with a space, parsed by the same parser.
 
@@ -312,7 +314,10 @@ with a space, parsed by the same parser.
       in MB, measured now;
     - `rm path=<path> confirm` (SETTING only): a file, or a directory with all it holds. It refuses the root,
       `..`, this boot's session directories and any directory holding one (`videos` too): the ring_saver and the
-      camera write there now. How the HITL runs clear a card before a test (the operator, 2026-10-11);
+      camera write there now. How the HITL runs clear a card before a test (the operator, 2026-10-11), and the
+      dashboard's 'clean SD card' (2026-11-27): in SETTING, every session but the running one, at the root and
+      under `videos/`, after `df`'s use and the list are shown and the operator says yes (`tools/board_clean.py`'s
+      full clean; `sessions.csv`, `entry.gcl` and `videos/` stay);
   - the diagnostics: `load`, `pace`;
   - the credential store: `wifi`;
   - the C6 link: `c6reset`;
@@ -432,9 +437,10 @@ CC exposes the same capabilities to the browser without the browser ever speakin
 
 - **`GET /`** — the UI page (static assets).
 - **`GET /api/boards`** — JSON list (same data as `list`).
-- **`POST /api/cmd`** — body `{board, command, params}`; CC runs the command against the board
+- **`POST /api/cmd`** — body `{board, command, params[, named]}`; CC runs the command against the board
   (respecting per-board lockstep) and returns the response as JSON. Used for one-off actions
-  (`set-config`, `reboot`, `get-config`, …).
+  (`set-config`, `reboot`, `get-config`, …). `named` carries a GCL command's `key=value` params (`ls path=/`,
+  `rm confirm path=...`), which the line puts after the positional ones.
 - **`GET /events`** — a **Server-Sent Events** stream, one `data: {"cc": {time, gps}, "boards":
   [rows]}` frame every heartbeat: the hub's own clock and host-GPS status, and the same rows as
   `list` (the live table). SSE is chosen over WebSocket because the live need is server→browser

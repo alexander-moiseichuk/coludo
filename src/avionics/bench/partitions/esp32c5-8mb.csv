@@ -1,0 +1,10 @@
+# Coludo project, copyright under MIT license, Alexander Moiseichuk
+#
+# coludo_bench on an 8 MB ESP32-C5: the C6 tables' first 3 MB unchanged, then 1 MB of scratch region (all the flash
+# cases use).
+#
+# Name,   Type, SubType,   Offset,   Size
+nvs,      data, nvs,       0x9000,   0x6000
+phy_init, data, phy,       0xf000,   0x1000
+factory,  app,  factory,   0x10000,  0x300000
+bench,    data, undefined, 0x310000, 0x100000

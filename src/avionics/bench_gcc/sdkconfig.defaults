@@ -1,0 +1,10 @@
+# coludo_bench in C (bench_gcc) on ESP-IDF v5.5.5: what every chip's run shares, as ../bench/sdkconfig.defaults; the
+# target's own lines in sdkconfig.defaults.<target>, mirroring its Rust variant (../bench/variants).
+CONFIG_FREERTOS_HZ=1000
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384
+# the cases and CoreMark (10 s and more) hold a core on purpose
+CONFIG_ESP_TASK_WDT_INIT=n
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+CONFIG_LOG_DEFAULT_LEVEL_WARN=y
+CONFIG_BOOTLOADER_LOG_LEVEL_WARN=y
+CONFIG_PARTITION_TABLE_CUSTOM=y

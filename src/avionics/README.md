@@ -1,7 +1,7 @@
 # Coludo avionics
 
 The Rust flight firmware (Phase 6). It ports plan B, the MicroPython firmware in `src/glider`, frozen at tag
-`micropython_plan_B_3`. One cargo workspace (`Cargo.toml`):
+`micropython_plan_B_4`. One cargo workspace (`Cargo.toml`):
 
 - `firmware/` -- the ESP32-P4 flight firmware (ESP-IDF, Rust std): the binary `avionics`, bench binaries in `src/bin/`.
 - `crates/` -- portable crates, most named after the plan B module they port. Tested on the host; ESP-IDF only
@@ -33,7 +33,10 @@ On panda, where the boards sit on USB, in `src/avionics`:
     PORT=/dev/ttyACMn recorder/flash.sh target/cheeta/riscv32imac-esp-espidf/release/flight_recorder
 
 `firmware/flash.sh` writes the bootloader, the partition table, otadata and `ota_0`, and blanks `ota_1`'s header.
-The settings and the ring survive. The C6 goes on a direct USB port, its port found by its USB serial (see
+The settings and the ring survive. It reads the board first and refuses anything but an **ESP32-P4 of revision v1.x
+with 32 MB of flash**: this build is for v1.x only (`ESP32P4_SELECTS_REV_LESS_V3`; IDF builds for v1.x and v3.x are
+mutually exclusive, and five v3.2 boards were bought in October 2026), and the partition table needs the WaveShare
+P4-WIFI6's 32 MB (some P4 boards carry 16 MB). The C6 goes on a direct USB port, its port found by its USB serial (see
 `recorder/flash.sh`). OTA instead, from the repo root: `tools/ota.py --console /dev/ttyACM0 <ELF>` (USB console)
 or `tools/ota.py <board> <ip> <ELF>` (Wi-Fi), with the board in SETTING and disarmed.
 

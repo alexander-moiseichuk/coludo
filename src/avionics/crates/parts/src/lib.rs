@@ -6,7 +6,7 @@
 //! - what runs each board-config implementation ([`Kind`], [`classify`]);
 //! - [`Part`]: one I2C part's driver, built afresh from its entry for every setup attempt, as plan B creates a task
 //!   per attempt; its owner sets it up, re-arms it after a general call and asks its diagnose when the last attempt
-//!   failed;
+//!   failed; its probe, and the deep probe's datasheet self-test;
 //! - [`Member`]: a part that came up, with its [`Run`] (its channels, its stream, its health; plan B's run loop) and
 //!   its [`Shared`] state, which the owner publishes ([`published::Published`]) and the executor reads (plan B's
 //!   `inspect`, [`own`]);
@@ -41,7 +41,7 @@ pub use inertial::InertialState;
 pub use inspect::{Lookup, Own, own};
 pub use magnetometer::MagnetometerState;
 pub use member::{Member, Shared};
-pub use part::{Calibrated, Event, Part, Run};
+pub use part::{Calibrated, Event, Part, Run, lsm6_judged};
 pub use pitot::{PitotShared, PitotState};
 pub use power::PowerState;
 pub use restore::{Store, restore_profiles, restore_saved};
@@ -178,6 +178,14 @@ pub trait Platform: Sync {
     fn arm_alert_interrupt(&self, gpio: u8) -> Result<(), String>;
     /// The power monitor's ALERT edges since boot.
     fn alert_edges(&self) -> u32;
+    /// `edges` taken back off [`Platform::alert_edges`]: the ones a deep probe's ALERT line test made, so the trip
+    /// count stays the over-currents'.
+    fn forget_alert_edges(&self, edges: u32);
+    /// The level of the input line on `gpio` (a deep probe's line tests: an INA226's ALERT, a laser's GPIO1), its
+    /// input and pull-up enabled first, its interrupt left as it was.
+    ///
+    /// Errors: the pin would not read, as one line.
+    fn line(&self, gpio: u8) -> Result<bool, String>;
     /// The lapses of source `name`'s channels the control thread watched, by quantity.
     fn lapses(&self, name: &str) -> Vec<(String, u32)>;
     /// The rows of the stream registered under `name` (a refused row logged once a run).

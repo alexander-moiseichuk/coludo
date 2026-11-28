@@ -111,6 +111,61 @@ pub const CMD: u8 = 0x7E;
 /// What CHIP_ID reads on a BMM350 (past the dummy bytes).
 pub const IDENTITY: u8 = 0x33;
 
+/// PMU_CMD_AXIS_EN: which axes convert (0x07, all three, is its reset value).
+pub const PMU_CMD_AXIS_EN: u8 = 0x05;
+
+/// PMU_CMD_STATUS_0: bits 7:5 the last PMU command taken (Bosch's API; the datasheet calls them reserved, the
+/// SEN0697 reads Bosch's values), bit 4 cmd_is_illegal, bit 3 pwr_mode_is_normal, bit 0 pmu_cmd_busy.
+pub const PMU_CMD_STATUS_0: u8 = 0x07;
+
+/// PMU_CMD_STATUS_0's pmu_cmd_busy: a command is still running, and the next one would be dropped.
+const PMU_BUSY: u8 = 0x01;
+
+/// Looks at pmu_cmd_busy, 1 ms apart, before a command counts as never finished.
+const BUSY_POLLS: u32 = 50;
+
+/// TMR_SELFTEST_USER: the self-test field's current generator (bit 0), polarity (st_n bit 1, st_p bit 2) and axis
+/// (x bit 3, y bit 4). Written as whole bytes only, [`SELF_TEST_SETTINGS`] or 0.
+pub const TMR_SELFTEST_USER: u8 = 0x60;
+
+/// The self-test's four TMR_SELFTEST_USER settings, Bosch's values and order: +x, -x, +y, -y. st_p and st_n are
+/// NEVER set together (the datasheet's internal short, which can damage the part), so the polarity flips in one
+/// write, never bit by bit, and one axis at a time.
+pub const SELF_TEST_SETTINGS: [u8; 4] = [0x0D, 0x0B, 0x15, 0x13];
+
+/// The self-test's rate (Bosch's): averaging 2, 100 Hz.
+const SELF_TEST_RATE: u8 = 0x14;
+
+/// PMU_CMD: suspend, the one mode the self-test's commands are taken in (normal mode takes only suspend and UPD_OAE).
+const SUSPEND: u8 = 0x00;
+
+/// PMU_CMD: UPD_OAE, apply a new rate.
+const UPDATE: u8 = 0x02;
+
+/// PMU_CMD: one forced conversion with the fast recharge (FM_FAST).
+const FORCED_FAST: u8 = 0x04;
+
+/// The self-test's entry, Bosch's self_test_entry_config: the flux-guide reset (FGR), the fast bit reset (BR_FAST),
+/// one forced conversion; each PMU_CMD with its wait, ms.
+const SELF_TEST_ENTRY: [(u8, u32); 3] = [(0x05, 30), (0x08, 4), (FORCED_FAST, 16)];
+
+/// PMU_CMD_STATUS_0's bits 7:3 after each command the self-test checks (suspend, the three entry commands, then the
+/// four self-test conversions): the command's value (SUS 0, FGR 5, BR_FAST 7, FM_FAST 4), cmd_is_illegal clear and
+/// out of normal mode. MEASURED on the SEN0697: 00, a0, e0, 80.
+const SELF_TEST_TAKEN: [u8; 8] = [0x00, 0xA0, 0xE0, 0x80, 0x80, 0x80, 0x80, 0x80];
+
+/// The checked commands' names, [`SELF_TEST_TAKEN`]'s order.
+const SELF_TEST_STEPS: [&str; 8] = ["sus", "fgr", "br", "fm", "+x", "-x", "+y", "-y"];
+
+/// The +/- difference an axis must reach, uT at Bosch's default scale. The datasheet's field is "in the
+/// order of 130 uT" a polarity; MEASURED on the operator's SEN0697: ~184 uT a polarity, 367 and 369 uT +/- on x and
+/// y. A dead current generator shows ~0. Bosch's API sets no limit at all, so this is a floor that catches a dead
+/// self-test, not a calibrated gate.
+pub const SELF_TEST_MINIMUM_MICROTESLA: i64 = 100;
+
+/// Bosch's default x/y scale with no OTP compensation, pT per count (0.007069979 uT).
+const PICOTESLA_PER_COUNT: i64 = 7_070;
+
 /// One step of the bring-up table: a register write, or a wait the part needs before the next one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
@@ -263,6 +318,54 @@ pub fn not_measuring(raw: &Field, published: [i32; 3]) -> Option<&'static str> {
         return Some("axes read 0x7F7F7F -- the part is not measuring (OTP still powered?)");
     }
     None
+}
+
+/// What the self-test read ([`Bmm350::self_test`]): PMU_CMD_STATUS_0 after each checked command and the four
+/// self-test samples, raw, in the part's own axes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SelfTest {
+    /// PMU_CMD_STATUS_0 after suspend, the flux-guide reset, the bit reset, the first forced conversion and each
+    /// self-test conversion.
+    pub statuses: [u8; 8],
+    /// The self-test samples: +x, -x, +y, -y.
+    pub fields: [Field; 4],
+}
+
+impl SelfTest {
+    /// The x self-test's +/- difference, counts (the ambient field cancels).
+    pub fn x_counts(&self) -> i32 {
+        self.fields[0].x - self.fields[1].x
+    }
+
+    /// The y self-test's +/- difference, counts.
+    pub fn y_counts(&self) -> i32 {
+        self.fields[2].y - self.fields[3].y
+    }
+
+    /// `counts` in uT at Bosch's default scale.
+    pub fn microtesla(counts: i32) -> i64 {
+        i64::from(counts) * PICOTESLA_PER_COUNT / 1_000_000
+    }
+
+    /// What failed, in a few words; empty for a pass.
+    pub fn failures(&self) -> Vec<String> {
+        let mut failures = Vec::new();
+        let refused = (0..SELF_TEST_TAKEN.len()).find(|&index| self.statuses[index] & 0xF8 != SELF_TEST_TAKEN[index]);
+        if let Some(index) = refused {
+            failures.push(format!("pmu refused {}", SELF_TEST_STEPS[index]));
+        }
+        if self.fields.iter().any(|field| !field.measured()) {
+            failures.push("not measuring".to_string());
+            return failures;
+        }
+        for (axis, counts) in [("x", self.x_counts()), ("y", self.y_counts())] {
+            let microtesla = SelfTest::microtesla(counts);
+            if microtesla < SELF_TEST_MINIMUM_MICROTESLA {
+                failures.push(format!("{axis} {microtesla} uT < {SELF_TEST_MINIMUM_MICROTESLA}"));
+            }
+        }
+        failures
+    }
 }
 
 /// Why the probe failed.
@@ -621,10 +724,90 @@ impl Bmm350 {
 
     /// Read CHIP_ID PAST the two dummy bytes (a 3-byte read; the third byte is the identity).
     pub fn identity<Bus: I2c>(&self, bus: &mut Bus) -> Result<u8, Fault<Bus::Error>> {
+        self.register(bus, CHIP_ID)
+    }
+
+    /// One register past the two dummy bytes.
+    fn register<Bus: I2c>(&self, bus: &mut Bus, register: u8) -> Result<u8, Fault<Bus::Error>> {
         let mut answer = [0u8; DUMMY_BYTES + 1];
-        bus.write_read(self.address, &[CHIP_ID], &mut answer)
+        bus.write_read(self.address, &[register], &mut answer)
             .map_err(Fault::Bus)?;
         Ok(answer[DUMMY_BYTES])
+    }
+
+    /// The TMR self-test (proper's validate; Bosch's bmm350_perform_self_test, x and y only: z has none): suspend,
+    /// Bosch's rate, the flux-guide and bit resets, then one forced conversion per [`SELF_TEST_SETTINGS`]. Every PMU
+    /// command waits out pmu_cmd_busy first: MEASURED, a suspend sent right after the [`CONFIGURATION`] table's
+    /// normal mode (10 ms, Bosch's own wait is 38) is dropped, the part stays in normal mode, and every command after
+    /// it is illegal there. Then,
+    /// whatever happened, TMR_SELFTEST_USER = 0 and the [`CONFIGURATION`] table, whose soft reset clears the setting
+    /// again and drops the last self-test sample (~130 uT off) from the data registers. The samples are never
+    /// observed, so the calibration evidence never sees the self-test field.
+    ///
+    /// Errors: a bus failure (the self-test current switched off and the table run all the same).
+    pub fn self_test<Bus: I2c>(
+        &mut self,
+        bus: &mut Bus,
+        delay: &mut dyn DelayNs,
+    ) -> Result<SelfTest, Fault<Bus::Error>> {
+        let measured = self.run_self_test(bus, delay);
+        let off = bus.write(self.address, &[TMR_SELFTEST_USER, 0]).map_err(Fault::Bus);
+        delay.delay_ms(1);
+        let restored = self.configure(bus, delay);
+        let measured = measured?;
+        off?;
+        restored?;
+        Ok(measured)
+    }
+
+    /// The self-test's commands and reads, the part left in suspend with the last setting on.
+    fn run_self_test<Bus: I2c>(&self, bus: &mut Bus, delay: &mut dyn DelayNs) -> Result<SelfTest, Fault<Bus::Error>> {
+        let mut statuses = [0u8; 8];
+        self.settled(bus, delay)?;
+        statuses[0] = self.command(bus, delay, SUSPEND, 30)?;
+        bus.write(self.address, &[PMU_CMD_AGGR_SET, SELF_TEST_RATE])
+            .map_err(Fault::Bus)?;
+        self.command(bus, delay, UPDATE, 1)?;
+        bus.write(self.address, &[PMU_CMD_AXIS_EN, 0x07]).map_err(Fault::Bus)?;
+        for (index, (command, milliseconds)) in SELF_TEST_ENTRY.into_iter().enumerate() {
+            statuses[1 + index] = self.command(bus, delay, command, milliseconds)?;
+        }
+        let mut fields = [Field::default(); 4];
+        for (index, setting) in SELF_TEST_SETTINGS.into_iter().enumerate() {
+            bus.write(self.address, &[TMR_SELFTEST_USER, setting])
+                .map_err(Fault::Bus)?;
+            delay.delay_ms(1);
+            statuses[1 + SELF_TEST_ENTRY.len() + index] = self.command(bus, delay, FORCED_FAST, 6)?;
+            fields[index] = self.read(bus)?;
+        }
+        Ok(SelfTest { statuses, fields })
+    }
+
+    /// One PMU command, its wait, then pmu_cmd_busy waited out: the status it left.
+    fn command<Bus: I2c>(
+        &self,
+        bus: &mut Bus,
+        delay: &mut dyn DelayNs,
+        command: u8,
+        milliseconds: u32,
+    ) -> Result<u8, Fault<Bus::Error>> {
+        bus.write(self.address, &[PMU_CMD, command]).map_err(Fault::Bus)?;
+        delay.delay_ms(milliseconds);
+        self.settled(bus, delay)
+    }
+
+    /// PMU_CMD_STATUS_0 once pmu_cmd_busy is clear, looked at [`BUSY_POLLS`] times 1 ms apart.
+    ///
+    /// Errors: still busy ([`Fault::Timeout`]), or a bus failure.
+    fn settled<Bus: I2c>(&self, bus: &mut Bus, delay: &mut dyn DelayNs) -> Result<u8, Fault<Bus::Error>> {
+        for _ in 0..BUSY_POLLS {
+            let status = self.register(bus, PMU_CMD_STATUS_0)?;
+            if status & PMU_BUSY == 0 {
+                return Ok(status);
+            }
+            delay.delay_ms(1);
+        }
+        Err(Fault::Timeout)
     }
 
     /// Read one burst's raw axes (the evidence is accounted by [`Bmm350::observe`]).

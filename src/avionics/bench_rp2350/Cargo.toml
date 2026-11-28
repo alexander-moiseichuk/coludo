@@ -1,0 +1,29 @@
+[package]
+name = "coludo_bench_rp2350"
+description = "coludo_bench on the RP2350 (doc/benches/coludo): the hardware probe, then the portable suite (no std: the flight code needs std), the SRAM, the flash and the interrupt and cross-core timings, over USB serial"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "coludo_bench"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+coludo_bench.workspace = true
+cortex-m = "0.7"
+cortex-m-rt = "0.7"
+critical-section = "1.2"
+embedded-alloc = "0.7"
+fugit = "0.3"
+rp235x-hal = { version = "0.4", features = ["binary-info", "critical-section-impl", "rt"] }
+usb-device = "0.3"
+usbd-serial = "0.2"
+
+[features]
+# stage 2's tuned build: f64 add and multiply through the RP2350's double-precision coprocessor (rp235x-hal replaces
+# __aeabi_dadd and __aeabi_dmul), so the probe's DCP is used by the code
+dcp-fast-f64 = ["rp235x-hal/dcp-fast-f64"]

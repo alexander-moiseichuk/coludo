@@ -2,7 +2,7 @@
 
 Main board **v1.1**: the SEN0697 replaces the SEN0253, so this is the first airframe where the board
 fuses its own attitude and carries a magnetometer. Built 2026-09-20 with the last LSM6DSO32 in stock
-and the VL53L1X laser moved across from the taster.
+and the VL53L1X laser moved across from the taster; since 2026-10-11 it carries a VL53L4CX instead.
 
 It did not fly on 2026-10-03: it was not assembled in time. It now runs the Rust avionics
 ([`doc/specs/avionics-port.md`](../../../doc/specs/avionics-port.md)), so the plan B bring-up below is history.
@@ -13,7 +13,7 @@ It did not fly on 2026-10-03: it was not assembled in time. It now runs the Rust
 | board | **main board v1.1** — detected at boot, no config edit |
 | attitude | **SEN0697** = BMI323 `0x69` + BMP581 `0x47` + **BMM350 `0x15`** |
 | 6-DoF | LSM6DSO32 on `spi:1` — still the primary `accel`; the BMI323 is the SECOND gyro source |
-| laser | **VL53L1X** (`0x29`) — the L4CX was out of stock; Adafruit parts due in 1–2 weeks |
+| laser | **VL53L4CX** (`0x29`) since 2026-10-11 (4 spots, 4–6 m); the `tms7f.config` here still enables the VL53L1X entry it flew the bench with. The Rust driver runs it in the L4CD ULD mode: ~0.6 m measured on 7F; the full range needs ST's VL53LX driver |
 | config | [`tms7f.config`](tms7f.config) — passive (`flight` off), `fins.concurrency` **1** |
 | status | **did not fly 2026-10-03** (not assembled in time); **booted on the bench 2026-09-20** — clean boot, `degraded` shows `needs-calibration` alone; the BMM350 calibration and a servo check on a known supply are outstanding (below) |
 

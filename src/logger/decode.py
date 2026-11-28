@@ -19,10 +19,11 @@ _G: float = 2048.0            # BMI323 LSB per g at +/-16 g
 _DPS: float = 16.384          # BMI323 LSB per deg/s at +/-2000 dps
 _R_AIR: float = 287.05        # J/(kg K), dry air
 _GRAVITY: float = 9.80665     # m/s^2
-_DECIMATE: int = 50           # mirrors main.py: one frame in 50 is kept while the airframe is still.
-                              # Cannot be imported -- that is firmware for another chip -- so a change
-                              # there must be mirrored here, and the continuity check below is what
-                              # would notice: idle joins would start reading as lost samples.
+_HEARTBEAT_MS: int = 1000     # both loggers keep one frame a second while the airframe is still (main.py one
+                              # in 50 at 20 ms, the Rust logger one in 800 at 1.25 ms). Cannot be imported --
+                              # that is firmware for another chip -- so a change there must be mirrored here, and
+                              # the continuity check below is what would notice: idle joins would start reading
+                              # as lost samples.
 _INVALID: int = -32768        # BMI323's "no sample yet" marker (0x8000) -- never a reading
 _ACCEL_DUMMY: int = 0x7F01    # BMI323 FIFO: this frame carries no new accel sample (marker in the x word)
 _GYRO_DUMMY: int = 0x7F02     # ... no new gyro sample
@@ -181,22 +182,23 @@ def _continuity(summaries: list) -> None:
     if not joins:
         return
     """
-    Any whole number of periods from one to _DECIMATE is legal at a join, not just the two ends.
+    Any whole number of periods from one to the heartbeat is legal at a join, not just the two ends.
 
-    While the airframe is still the firmware keeps only every _DECIMATE-th frame, so a save inside a
-    quiet stretch joins one decimation interval later -- the most common case of all, a rocket on the
-    pad. And when it starts MOVING it records every frame from that one on, which is any frame of the
-    interval: a save on that transition joins after 2, 17 or 49 periods. Only the two ends used to be
-    accepted, so such a join read as 'samples lost' when nothing was.
+    While the airframe is still the firmware keeps one frame a second, so a save inside a quiet stretch joins
+    one heartbeat later -- the most common case of all, a rocket on the pad. And when it starts MOVING it
+    records every frame from that one on, which is any frame of the interval: a save on that transition joins
+    after 2, 17 or 49 periods. Only the two ends used to be accepted, so such a join read as 'samples lost'
+    when nothing was. The Rust logger's files carry a period of 1 ms (its 1.25 ms frames, timestamped to the
+    millisecond), so for them any join up to the heartbeat is legal.
     """
     period = joins[0][0]['period']
     gaps = [(b['first'] - a['last']) % _TICKS for a, b in joins]
-    lost = [gap for gap in gaps if not (period <= gap <= period * _DECIMATE and gap % period == 0)]
+    lost = [gap for gap in gaps if not (period <= gap <= _HEARTBEAT_MS and gap % period == 0)]
     print('continuity over %d saves: %s' % (
         len(gaps),
         'LOSSLESS (joins at %s ms)' % sorted(set(gaps)) if not lost
         else 'SAMPLES LOST -- joins of %s ms, legal are multiples of %d ms up to %d ms'
-        % (sorted(set(lost)), period, period * _DECIMATE)))
+        % (sorted(set(lost)), period, _HEARTBEAT_MS)))
 
 
 if __name__ == '__main__':

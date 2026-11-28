@@ -1,0 +1,11 @@
+[package]
+name = "gcl"
+description = "The Glider Command Language: the console commands' registry, parser and help, shared by the flight firmware and proper"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+cc_protocol.workspace = true
+serde_json.workspace = true

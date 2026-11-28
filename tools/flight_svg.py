@@ -108,9 +108,11 @@ def _plan(streams_list, labels, pad, zone, box):
 def _timeseries(streams, box):
     """Altitude (blue, left axis) + roll (orange, right axis) vs time, fitted into `box`."""
     x0, y0, w, h = box
-    baro = _find(streams, 'altitude')
+    # a SITL's --record carries the height above the pad alone (elevation): drawn when no altitude was recorded
+    height_field = 'altitude' if _find(streams, 'altitude') else 'elevation'
+    baro = _find(streams, height_field)
     imu = _find(streams, 'roll')
-    at, av = baro.column('altitude') if baro else ([], [])
+    at, av = baro.column(height_field) if baro else ([], [])
     rt, rv = imu.column('roll') if imu else ([], [])
     rv = [v / _FIXED_SCALE for v in rv]  # bno055 roll is a centidegree fixnum; scale at render time
     out = ['<rect x="%d" y="%d" width="%d" height="%d" fill="#fbfbfb" stroke="#ddd"/>' % (x0, y0, w, h)]

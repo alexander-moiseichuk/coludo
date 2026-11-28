@@ -57,9 +57,11 @@ impl Watch {
         watches
     }
 
-    /// One look at `read_us`: a lapse when the part is healthy and the channel, pushed before, is not fresh.
+    /// One look at `read_us`: a lapse when the part is healthy and the channel, pushed before, is not fresh; none
+    /// while the figures are paused (a deep probe's self-tests starve the channels on purpose).
     pub(super) fn look(&self, read_us: u64) {
-        if self.entry.healthy()
+        if !super::pausing()
+            && self.entry.healthy()
             && self.channel.pushed_at().is_some()
             && self.channel.recent(self.window_us, read_us).is_none()
         {

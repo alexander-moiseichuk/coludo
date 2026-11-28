@@ -4369,11 +4369,11 @@
   "kind": "exact"
  },
  "meta": {
-  "commit": "f5e46558d4a1cf4166cf212935d6f98885345340",
+  "commit": "79be970662348a407a70a2b4e691f5af8f25eb69",
   "generator": "on_backup",
-  "glider_tree": "6e4c83223975b8448637a16ae975ebc37ce9cf38",
+  "glider_tree": "e6169f5770d4fd23fcfa798bb6aa4562539609a7",
   "python": "3.12",
   "source": "src/glider/cc_client.py (_on_backup), src/glider/config_default.py, src/glider/config_hitl.py, launches/20261003/*/*.config",
-  "tag": "micropython_plan_B_3"
+  "tag": "micropython_plan_B_4"
  }
 }

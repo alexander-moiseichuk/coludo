@@ -118,8 +118,8 @@ pub const IDENTITY_MASK: u16 = 0x3F;
 /// The product id's significant bits on an ICP-101xx.
 pub const IDENTITY: u16 = 0x08;
 
-/// The answer to the id and OTP reads: one word and its CRC (unchecked, as plan B: the id mask and the OTP's later
-/// use are the checks).
+/// The answer to the id and OTP reads: one word and its CRC (unchecked by setup, as plan B: the id mask and the OTP's
+/// later use are the checks; [`Icp10111::self_test`] checks every one).
 pub const WORD_LENGTH: usize = 3;
 
 /// How many OTP calibration constants the part carries.
@@ -295,6 +295,38 @@ enum Phase {
     },
 }
 
+/// What [`Icp10111::self_test`] read: the id and the OTP words, each with whether its CRC held.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SelfTest {
+    /// The id word.
+    pub identity: u16,
+    /// Its CRC held.
+    pub identity_ok: bool,
+    /// The OTP calibration words.
+    pub otp: Otp,
+    /// Each one's CRC held.
+    pub otp_ok: [bool; OTP_WORDS],
+}
+
+impl SelfTest {
+    /// What failed, in a few words: a word's CRC, or an id that is no ICP-101xx's; empty for a pass.
+    pub fn failures(&self) -> Vec<String> {
+        let mut failures = Vec::new();
+        if !self.identity_ok {
+            failures.push("id crc".to_string());
+        }
+        if self.identity & IDENTITY_MASK != IDENTITY {
+            failures.push(format!("id {:04x}", self.identity));
+        }
+        for (index, ok) in self.otp_ok.iter().enumerate() {
+            if !ok {
+                failures.push(format!("otp {index} crc"));
+            }
+        }
+        failures
+    }
+}
+
 /// Why an operator `update` was refused; nothing has changed when it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
@@ -392,6 +424,38 @@ impl Icp10111 {
     /// One period in microseconds.
     fn period_us(&self) -> u64 {
         u64::from(self.period_ms) * MICROSECONDS_PER_MILLISECOND
+    }
+
+    /// The product id word (its significant bits: [`IDENTITY_MASK`], [`IDENTITY`]), as setup reads it.
+    pub fn identity<Bus: I2c>(&self, bus: &mut Bus) -> Result<u16, Fault<Bus::Error>> {
+        self.identity_word(bus).map_err(Fault::Bus)
+    }
+
+    /// The self-test (proper's validate; the firmware's probe can call it): the id word and the four OTP words read
+    /// again, each with its CRC checked, read-only. A word whose CRC fails is a part (or a bus) that corrupts what it
+    /// says: setup takes the OTP on trust, and every pressure after is compensated with it.
+    pub fn self_test<Bus: I2c>(&self, bus: &mut Bus) -> Result<SelfTest, Fault<Bus::Error>> {
+        let checked = |word: [u8; WORD_LENGTH]| sensirion_crc8(word[0], word[1]) == word[2];
+        bus.write(self.address, &READ_ID).map_err(Fault::Bus)?;
+        let mut word = [0u8; WORD_LENGTH];
+        bus.read(self.address, &mut word).map_err(Fault::Bus)?;
+        let identity = u16::from_be_bytes([word[0], word[1]]);
+        let identity_ok = checked(word);
+        bus.write(self.address, &OTP_UNLOCK).map_err(Fault::Bus)?;
+        let mut otp_ok = [false; OTP_WORDS];
+        let mut otp: Otp = [0; OTP_WORDS];
+        for (constant, ok) in otp.iter_mut().zip(otp_ok.iter_mut()) {
+            bus.write(self.address, &OTP_READ).map_err(Fault::Bus)?;
+            bus.read(self.address, &mut word).map_err(Fault::Bus)?;
+            *constant = i16::from_be_bytes([word[0], word[1]]);
+            *ok = checked(word);
+        }
+        Ok(SelfTest {
+            identity,
+            identity_ok,
+            otp,
+            otp_ok,
+        })
     }
 
     /// The product id word, through the command and a 3-byte read (plan B's two separate transactions).

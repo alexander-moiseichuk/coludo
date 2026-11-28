@@ -65,15 +65,18 @@ its own card. The box only listens.
 - Flash only with its own script, from a direct USB port. Through the hub, long transfers corrupt. The image is
   ~1.5 MB; IDF's default 1 MB slot boot-loops.
   `PORT=/dev/ttyACMn src/avionics/recorder/flash.sh src/avionics/target/riscv32imac-esp-espidf/release/flight_recorder`
-- Find its port by the sysfs USB serial (14:C1:9F:E5:31:90 on the soldered unit, 10:BD:A3:AC:E1:F4 on the old bench
-  one). Never esptool-probe every port: its
+- A board with a vendor image: erase it first (`esptool --chip esp32c6 --port <port> erase-flash`), then flash. A
+  board put in the loader by hand (BOOT held at power-up) stays there after the script's reset: press RESET once.
+- Find its port by the sysfs USB serial (14:C1:9F:E5:31:90 and 14:C1:9F:E4:FE:E4 on the soldered units,
+  14:C1:9F:E4:99:58 unsoldered, 10:BD:A3:AC:E1:F4 on the old bench one). Never esptool-probe every port: its
   connect resets any ESP32 it reaches. Open the console with DTR and RTS both held (pyserial `dtr=True, rts=True`);
   releasing them one at a time resets the board.
 - The console: `tools/recorder_console.py ls|df|rm|get|pull` lists, measures, removes and pulls the card's files.
   Each pull is checked by size and CRC-32.
 - A status line every 5 s on the console: bytes and lines in, good and damaged, card errors, the beacon's state.
 - While the P4 streams (~14 KB/s) the console answers only small requests (`session.csv`, `df` at times): it runs
-  below the link's loop on purpose, so filing never waits. Pull whole sessions when the P4 is quiet or off.
+  below the link's loop on purpose, so filing never waits. Pull whole sessions when the P4 is quiet or off. A P4
+  draining a full ring sends ~50 KB/s, and then even the status lines wait: the LED (below) is the box's sign of life.
 
 ## What it does
 
@@ -86,6 +89,19 @@ its own card. The box only listens.
   own: the last fix, a map link, every elevation source, the battery. The last report is kept on the card and
   replayed at boot, so a box that resets after an impact beacons again 0.6 s later. It never beacons in a HITL
   flight.
+
+- **Status LED** (the SuperMini's WS2812 on GPIO8; its plain LED is on GPIO15, the card's MISO, and stays
+  untouched): one pattern a second, from its own thread above the link's loop, so it shows when the console cannot.
+
+  | the LED | means |
+  |---|---|
+  | green, once a second | the card mounted, the link quiet |
+  | green, twice | the card mounted and lines arriving: filing |
+  | red, twice | no card (the mount is tried again every 10 s) |
+  | yellow, long | card errors in that second |
+  | blue, once more | the beacon on the air |
+
+  Dim on purpose (16 of 255): a glance, not a torch, and the battery's.
 
 ## Design (M20, the operator 2026-10-06)
 
@@ -162,6 +178,11 @@ Stages 1-3 done 2026-10-11 on the taster and the C6 SuperMini; the card module s
   image): the card mounts, 0 errors; the battery carries it through a USB pull and charges after. Damaged lines 0.6 %
   in steady state, doubling (1.3 %) while the taster's wires were handled; its side of the link is still breadboard and
   Dupont wire.
+- 2026-10-15, more SuperMinis: 14:C1:9F:E4:FE:E4 (soldered, its card a 14.6 GiB SDABC) filed the taster's backlog
+  and stream with 1 damaged line in 12,600; 14:C1:9F:E4:99:58 (unsoldered) boots clean and shows the red LED with no
+  card. Two are faulty: 14:C1:9F:E6:A1:F8 (its vendor image boot-looped; once flashed, its USB drops at boot and its
+  console and loader stop answering) and one whose USB serial reads 00:00:00:00:00:00 (its eFuse MAC blank: no write
+  reaches it).
 - Open: the battery time on a LiPo; the field range of the two beacons; the photos; the damaged lines measured again
   with the P4's side soldered too, before any firmware change.
 

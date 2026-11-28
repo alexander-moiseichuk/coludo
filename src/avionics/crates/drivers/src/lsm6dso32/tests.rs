@@ -13,9 +13,9 @@ use embedded_hal::spi::{self, ErrorType, Operation, SpiDevice};
 use serde_json::json;
 
 use super::{
-    CONFIGURATION, FRAME_LENGTH, Fresh, IDENTITY, IDENTITY_ROUNDS, INTERNAL_FREQ_FINE, INTERRUPT_SILENT_LIMIT,
-    Lsm6dso32, OUTX_L_G, OverI2c, OverSpi, PIN_INTERFACE, ROUTE_INTERRUPT, STATUS_FRAME_LENGTH, STATUS_HEADER_LENGTH,
-    STATUS_REG, Sample, Transport, WHO_AM_I, odr_hz,
+    CONFIGURATION, CTRL1_XL, CTRL2_G, CTRL5_C, FRAME_LENGTH, Fresh, IDENTITY, IDENTITY_ROUNDS, INTERNAL_FREQ_FINE,
+    INTERRUPT_SILENT_LIMIT, Lsm6dso32, OUTX_L_A, OUTX_L_G, OverI2c, OverSpi, PIN_INTERFACE, ROUTE_INTERRUPT,
+    STATUS_FRAME_LENGTH, STATUS_HEADER_LENGTH, STATUS_REG, Sample, SelfTest, Transport, WHO_AM_I, odr_hz,
 };
 use crate::device::{Device, Fault};
 use crate::mock::MockBus;
@@ -777,4 +777,94 @@ fn a_bare_read_leaves_the_judge_alone() {
     mock.done();
     let verdicts = read_in_turn(&mut imu, &[(0x00, REST_ACCEL_MOVED)]);
     assert!(verdicts[0].accel && verdicts[0].accel_raced);
+}
+
+/// Script one self-test phase: its flag set at once, the discarded sample, then five samples `counts` from `output`.
+fn script_phase(mock: &MockBus, flag: u8, output: u8, counts: [i16; 3]) {
+    let mut bytes = [0u8; 6];
+    for (axis, count) in counts.iter().enumerate() {
+        bytes[2 * axis..2 * axis + 2].copy_from_slice(&count.to_le_bytes());
+    }
+    for _ in 0..6 {
+        mock.expect_write_read(ADDRESS, &[STATUS_REG], &[flag]);
+        mock.expect_write_read(ADDRESS, &[output], &bytes);
+    }
+}
+
+/// Script ST's whole self-test: the accel off then on, the gyro off then on, each phase's counts given.
+fn script_self_test(mock: &MockBus, accel: ([i16; 3], [i16; 3]), gyro: ([i16; 3], [i16; 3])) {
+    mock.expect_write(ADDRESS, &[PIN_INTERFACE.0, PIN_INTERFACE.1])
+        .expect_write(ADDRESS, &[CTRL2_G, 0])
+        .expect_write(ADDRESS, &[CTRL5_C, 0])
+        .expect_write(ADDRESS, &[CTRL1_XL, 0x30])
+        .expect_delay_ms(100);
+    script_phase(mock, 0x01, OUTX_L_A, accel.0);
+    mock.expect_write(ADDRESS, &[CTRL5_C, 0x01]).expect_delay_ms(100);
+    script_phase(mock, 0x01, OUTX_L_A, accel.1);
+    mock.expect_write(ADDRESS, &[CTRL5_C, 0])
+        .expect_write(ADDRESS, &[CTRL1_XL, 0])
+        .expect_write(ADDRESS, &[CTRL2_G, 0x5C])
+        .expect_delay_ms(100);
+    script_phase(mock, 0x02, OUTX_L_G, gyro.0);
+    mock.expect_write(ADDRESS, &[CTRL5_C, 0x04]).expect_delay_ms(100);
+    script_phase(mock, 0x02, OUTX_L_G, gyro.1);
+    mock.expect_write(ADDRESS, &[CTRL5_C, 0])
+        .expect_write(ADDRESS, &[CTRL2_G, 0]);
+}
+
+/// The flight configuration written again after a self-test.
+fn script_restore(mock: &MockBus) {
+    mock.expect_write(ADDRESS, &[CTRL5_C, 0]);
+    script_round(mock, IDENTITY);
+    script_configuration(mock);
+}
+
+#[test]
+fn st_s_self_test_passes_a_still_dso32_and_restores_the_flight_configuration() {
+    let mock = MockBus::new();
+    // 1 g on z at 0.122 mg a count; the force adds ~400 mg an axis; the gyro's adds ~300 dps
+    script_self_test(
+        &mock,
+        ([10, -20, 8197], [3289, 3259, 11476]),
+        ([3, -2, 1], [4289, 4284, 4287]),
+    );
+    script_restore(&mock);
+    let mut imu = driver(false);
+    let measured = imu.self_test(&mut mock.clone(), &mut mock.delay()).unwrap();
+    mock.done();
+    assert!(measured.failures().is_empty(), "{measured:?}");
+    assert!((measured.gravity_g - 1.0).abs() < 0.01, "{measured:?}");
+    assert!((measured.accel_mg[0] - 400.0).abs() < 1.0, "{measured:?}");
+    assert!((measured.gyro_dps[2] - 300.0).abs() < 0.1, "{measured:?}");
+}
+
+#[test]
+fn a_dead_axis_and_a_dso_s_double_gravity_fail_by_name() {
+    let measured = SelfTest {
+        accel_mg: [400.0, 30.0, 400.0],
+        gyro_dps: [300.0, 300.0, 900.0],
+        gravity_g: 2.0,
+    };
+    assert_eq!(
+        measured.failures(),
+        ["accel y 30 mg", "gyro z 900 dps", "gravity 2.00 g: not a dso32?"]
+    );
+}
+
+#[test]
+fn a_flag_that_never_comes_times_out_and_still_restores() {
+    let mock = MockBus::new();
+    mock.expect_write(ADDRESS, &[PIN_INTERFACE.0, PIN_INTERFACE.1])
+        .expect_write(ADDRESS, &[CTRL2_G, 0])
+        .expect_write(ADDRESS, &[CTRL5_C, 0])
+        .expect_write(ADDRESS, &[CTRL1_XL, 0x30])
+        .expect_delay_ms(100);
+    for _ in 0..40 {
+        mock.expect_write_read(ADDRESS, &[STATUS_REG], &[0x00])
+            .expect_delay_ms(5);
+    }
+    script_restore(&mock);
+    let mut imu = driver(false);
+    assert_eq!(imu.self_test(&mut mock.clone(), &mut mock.delay()), Err(Fault::Timeout));
+    mock.done();
 }

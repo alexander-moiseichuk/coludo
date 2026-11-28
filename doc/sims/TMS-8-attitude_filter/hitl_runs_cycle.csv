@@ -1,0 +1,6 @@
+board;run;firmware;pad_heading;miss_m;inside;aloft_s;apogee_m;path_min_deg;lean_max_deg;glide_reason;overruns;late_max_us;work_max_us;free_rows;attitude_rows;lapses
+taster;filter_vertical;2acf913;unknown;93.0;False;95.3;273;;;apogee 273m;0;51;1151;11484;11512;5883
+taster;filter_6dof;2acf913;unknown(seed1);78.0;True;57.2;183;89.9;0.1;apogee 183m;0;36;1510;5199;5225;187
+taster;filter_reboot;2acf913;unknown;163.1;False;45.0;273;;;burnout timeout (no separation);0;7;495;3119+849;3146+849;31
+TMS-7F;filter_vertical;2acf913;unknown;84.1;False;72.1;273;;;burnout timeout (no separation);0;35;1082;6062;6088;32
+TMS-7F;filter_6dof;2acf913;unknown(seed1);49.6;True;63.7;183;89.5;0.7;apogee 183m;0;38;1219;5458;5486;39

@@ -7,7 +7,7 @@
 #    so build it from there: `cd firmware && cargo build --release` (`cargo run --release` flashes).
 [workspace]
 resolver = "3"
-members = ["crates/*", "firmware", "recorder", "sitl"]
+members = ["crates/*", "buses", "firmware", "recorder", "logger", "proper", "sitl", "bench", "bench_rp2350"]
 default-members = ["crates/*", "sitl"]
 
 [workspace.package]
@@ -18,6 +18,9 @@ authors = ["Alexander Moiseichuk"]
 
 [workspace.dependencies]
 cc_protocol = { path = "crates/cc_protocol" }
+gcl = { path = "crates/gcl" }
+buses = { path = "buses" }
+proper_ui = { path = "crates/proper_ui" }
 base64 = { version = "0.22", default-features = false, features = ["alloc"] }
 sequencer = { path = "crates/sequencer" }
 golden = { path = "crates/golden" }
@@ -37,10 +40,19 @@ controller = { path = "crates/controller" }
 sim_link = { path = "crates/sim_link" }
 beacon = { path = "crates/beacon" }
 parts = { path = "crates/parts" }
+logger = { path = "crates/logger" }
+coludo_bench = { path = "crates/coludo_bench", default-features = false }
+# the bench's transcendentals: one pure-Rust algorithm on every platform, a no_std one's too
+libm = "0.2"
 # the device traits the drivers are written over (I2c, SpiDevice, DelayNs); esp-idf-hal implements the same 1.0
 embedded-hal = "1"
 # the logging facade every crate logs through; the firmware installs the logger
 log = "0.4"
+# the ESP-IDF binding the firmware, the C6 recorder and beacon's esp half share: lockstep with esp-idf-sys's single
+# `links = "esp_idf"` (a split version would not resolve), declared once here so a bump touches one line
+esp-idf-svc = "0.53"
+anyhow = "1"
+embuild = "0.33"
 serde = { version = "1", features = ["derive"] }
 # float_roundtrip: a JSON number parses to the exact f64 Python's json reads (config_id hashes the repr)
 serde_json = { version = "1", features = ["float_roundtrip"] }
@@ -55,6 +67,17 @@ debug = true  # symbols stay on the host (the .elf); the flashed image is unaffe
 opt-level = 3
 lto = "fat"
 codegen-units = 1
+# Off in the flight build, on purpose: a trap is a panic, and a panic mid-air is a reboot (control back after >= 1 s,
+# a warm start); a wrap is the lesser harm where the code has not already chosen. The flight math is f32, time u64/i64
+# us, and the counters say wrapping_/saturating_ where they mean it; the host tests (the dev profile) trap overflow.
+overflow-checks = false
+
+# The SITL's matrices with the overflow traps on: the release code as it flies, plus a panic on every overflow, so a
+# matrix run finds what the host tests' cases do not reach (`cargo build --release` keeps the flight profile; build
+# the SITL with `cargo build --profile sitl -p sitl`, its binary under <target>/sitl/sitl).
+[profile.sitl]
+inherits = "release"
+overflow-checks = true
 
 [profile.dev]
 debug = true

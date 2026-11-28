@@ -2,3 +2,7 @@ target/
 .embuild/
 # the ESP-IDF component manager's working copies (the lock file next to them is tracked)
 firmware/managed_components/
+# bench_gcc (an ESP-IDF project): the component manager's downloads and an sdkconfig an idf.py run in place writes
+bench_gcc/managed_components/
+bench_gcc/sdkconfig
+bench_gcc/sdkconfig.old

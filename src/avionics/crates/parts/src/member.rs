@@ -226,17 +226,19 @@ impl<Pin> Member<Pin> {
     }
 
     /// Plan B's `update()`: the changed properties. The barometers take `ground`, and `rezero` from their own altitude
-    /// channel when fresh (the ICP-10111: three periods); the pitot its zero, owed to NVS; a part with nothing writable
-    /// changes nothing.
+    /// channel when fresh: three of the part's publish intervals (the ICP-10111: three periods; the BMP280/BMP581:
+    /// three conversions), never less than `at_least_us` -- the owner's own pace when it runs its parts slower than
+    /// they convert (DONE: once a second, where the false-launch recovery re-zeroes); the pitot its zero, owed to NVS;
+    /// a part with nothing writable changes nothing.
     ///
     /// Errors: the part refused the change (CC answers `err refused <text>`).
-    pub fn update(&mut self, properties: &Value, now_us: u64) -> Result<Vec<&'static str>, String> {
+    pub fn update(&mut self, properties: &Value, now_us: u64, at_least_us: u32) -> Result<Vec<&'static str>, String> {
         let run = &self.run;
         let altitude = |window_us: u32| match run {
             Some(Run::Barometer(outputs)) => outputs
                 .altitude
                 .as_ref()
-                .and_then(|writer| writer.recent(window_us, now_us)),
+                .and_then(|writer| writer.recent(window_us.max(at_least_us), now_us)),
             _ => None,
         };
         let pitot = match &mut self.part {

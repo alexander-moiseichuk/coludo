@@ -26,6 +26,8 @@ databoard.workspace = true
 drivers.workspace = true
 parts.workspace = true  # the I2C parts: their runs, published state and calibrations (R2)
 flash_ring.workspace = true
+gcl.workspace = true  # the console commands (crates/gcl, shared with proper)
+buses.workspace = true  # the I2C bus layer (src/avionics/buses, shared with proper)
 gnss.workspace = true
 sha2.workspace = true
 sim_link.workspace = true
@@ -38,9 +40,9 @@ recorder.workspace = true
 recorder_wire.workspace = true
 sequencer.workspace = true
 warmstart.workspace = true
-esp-idf-svc = "0.53"
-anyhow = "1"
-log = "0.4"
+esp-idf-svc.workspace = true
+anyhow.workspace = true
+log.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
@@ -54,7 +56,7 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(esp_idf_spiram_xip_from_ps
 too_many_lines = "warn"
 
 [build-dependencies]
-embuild = "0.33"
+embuild.workspace = true
 
 # Wi-Fi rides the on-board ESP32-C6 over SDIO (esp_hosted). Pinned to the exact pair MicroPython v1.29.0
 # ships. The host compares major.minor only, so a C6 reflashed with esp-hosted-mcu 2.7.x slave firmware pairs

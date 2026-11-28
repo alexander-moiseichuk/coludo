@@ -31,7 +31,10 @@ time. None of the checks needs a motor.
 ## 1. GNSS: first fix and the reference (M11)
 
 The NEO-6M's module needs open sky. With the small passive patch the 10-03 fix never came; an active antenna is
-fitted since (`doc/benches/gnss-20261004`).
+fitted since (`doc/benches/gnss-20261004`). TMS-8 flies the NEO-M8N with the BT-580 antenna; 7F's NEO-6M fixed
+outdoors on the Rust stack on 2026-10-15 (`doc/benches/gnss-20261015`), not yet by this procedure. An M8N's boot
+log names its MON-HW: `safe boot ON` means the module will never navigate (swap it). Seat the u.FL until it clicks:
+a loose one cost 6-8 dB.
 
 - [ ] Power on in SETTING. Note the time of power-on.
 - [ ] On the hub console: `gps <board>` every ~30 s until the board shows a fix. Note the time to first fix

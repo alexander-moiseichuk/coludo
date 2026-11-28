@@ -36,6 +36,19 @@ pub(super) const MAXIMUM_SPI_HZ: u32 = 10_000_000;
 /// The clock the IMU's SPI handle runs at, Hz (0 without one).
 pub(super) static SPI_CLOCK_HZ: AtomicU32 = AtomicU32::new(0);
 
+/// The SPI bus's configured clock while a bustune left the IMU's handle off it, Hz; 0 while on it ([`spi_off_clock`]).
+static SPI_CONFIGURED_OFF: AtomicU32 = AtomicU32::new(0);
+
+/// The IMU's SPI handle off its bus's configured clock, as `verify` and `arm` name it (a bustune rung stays until a
+/// bustune back or a reboot); None while it runs at its configured clock.
+pub fn spi_off_clock() -> Option<String> {
+    let configured = SPI_CONFIGURED_OFF.load(Ordering::Relaxed);
+    (configured != 0).then(|| {
+        let running = SPI_CLOCK_HZ.load(Ordering::Relaxed);
+        format!("spi:1 runs at {running} Hz, not its configured {configured} (bustune back, or reboot)")
+    })
+}
+
 /// The primary IMU as the control thread drives it: the part, its bus handle, its databoard writers and its stream.
 pub(super) struct Imu {
     /// The entry's name: the databoard source and the stream's.
@@ -131,6 +144,32 @@ impl Imu {
         }
     }
 
+    /// The deep probe's self-test (`probe deep`), after a passing [`Imu::probe`]: ST's procedure and the gravity scale,
+    /// then the whole bring-up again (the driver's), about a second with no reads. Logged as the I2C parts' are. None
+    /// when it passed, else why.
+    pub(super) fn self_test(&mut self) -> Option<String> {
+        let step = "st + gravity";
+        log::info!("{} :: self-test: {step} ...", self.name);
+        let Some(handle) = self.handle.as_mut() else {
+            return Some("no SPI handle (a bustune rung lost it)".to_string());
+        };
+        let tested = self
+            .part
+            .self_test(handle, &mut esp_idf_svc::hal::delay::Delay::new_default())
+            .map_err(|fault| fault.to_string())
+            .and_then(|tested| parts::lsm6_judged(&tested));
+        match tested {
+            Ok(evidence) => {
+                log::info!("{} :: self-test: {step} ok {evidence}", self.name);
+                None
+            }
+            Err(why) => {
+                log::warn!("{} :: self-test FAILED: {step}: {why}", self.name);
+                Some(format!("self-test {step}: {why}"))
+            }
+        }
+    }
+
     /// A bustune rung (plan B's spibus retune, D21): the handle dropped first (a second device on the chip select
     /// would take the pin over), re-added at `clock_hz` (the first-use discard runs again), then probed. A clock the
     /// driver refuses falls back to the bus's configured one; when that fails too, the IMU has no handle and is
@@ -143,6 +182,8 @@ impl Imu {
             Ok(handle) => {
                 self.handle = Some(handle);
                 SPI_CLOCK_HZ.store(clock_hz, Ordering::Relaxed);
+                let configured = bus.clock_hz();
+                SPI_CONFIGURED_OFF.store(if clock_hz == configured { 0 } else { configured }, Ordering::Relaxed);
                 (self.probe(), clock_hz)
             }
             Err(error) => {
@@ -155,12 +196,14 @@ impl Imu {
                     Ok(handle) => {
                         self.handle = Some(handle);
                         SPI_CLOCK_HZ.store(configured, Ordering::Relaxed);
+                        SPI_CONFIGURED_OFF.store(0, Ordering::Relaxed);
                         (Some(format!("{clock_hz} Hz refused: {error}")), configured)
                     }
                     Err(fallback) => {
                         log::error!("{} :: no SPI handle at {configured} Hz either ({fallback})", self.name);
                         self.set_healthy(false);
                         SPI_CLOCK_HZ.store(0, Ordering::Relaxed);
+                        SPI_CONFIGURED_OFF.store(0, Ordering::Relaxed);
                         (Some(format!("no SPI handle: {fallback}")), 0)
                     }
                 }
@@ -341,18 +384,19 @@ pub fn bustune_spi(clock_hz: u32) -> Option<Result<SpiRung, String>> {
     })
 }
 
-/// The IMU's probe on the control thread (CC `probe`): its name and verdict (None healthy, else why); None when the
-/// thread drives no IMU.
+/// The IMU's probe on the control thread (CC `probe`; `deep` adds its self-test, `probe deep`): its name and verdict
+/// (None healthy, else why); None when the thread drives no IMU.
 ///
 /// Errors: the control thread is busy, did not answer in time, or refused the probe outside SETTING.
-pub fn probe_imu() -> Option<Result<(&'static str, Option<String>), String>> {
+pub fn probe_imu(deep: bool) -> Option<Result<(&'static str, Option<String>), String>> {
     let name = *IMU_NAME.get()?;
     let mailbox = MAILBOX.get()?;
     let (reply, answer) = sync_channel(1);
-    if mailbox.try_send(Request::ProbeImu(reply)).is_err() {
+    if mailbox.try_send(Request::ProbeImu { deep, reply }).is_err() {
         return Some(Err("the control thread is busy".to_string()));
     }
-    Some(match answer.recv_timeout(PROBE_DEADLINE) {
+    let deadline = if deep { DEEP_PROBE_DEADLINE } else { PROBE_DEADLINE };
+    Some(match answer.recv_timeout(deadline) {
         Ok(verdict) => verdict
             .map(|verdict| (name, verdict))
             .map_err(|refusal| refusal.to_string()),

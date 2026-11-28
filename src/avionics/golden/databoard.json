@@ -4,12 +4,12 @@
   "tol": 0.01
  },
  "meta": {
-  "commit": "f5e46558d4a1cf4166cf212935d6f98885345340",
+  "commit": "79be970662348a407a70a2b4e691f5af8f25eb69",
   "generator": "databoard",
-  "glider_tree": "6e4c83223975b8448637a16ae975ebc37ce9cf38",
+  "glider_tree": "e6169f5770d4fd23fcfa798bb6aa4562539609a7",
   "python": "3.12",
   "source": "src/glider/databoard.py",
-  "tag": "micropython_plan_B_3"
+  "tag": "micropython_plan_B_4"
  },
  "note": "one parameter per scenario, each with its own compare; now_us is the uptime each step runs at; a read with no fresh source is null (no extrapolation); integers compare exactly",
  "scenarios": [

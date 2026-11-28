@@ -1,0 +1,20 @@
+# coludo_bench on ESP-IDF v5.5.5: what every chip's run shares. variants/<variant>.defaults adds the board's (silicon
+# revision, clock, flash, PSRAM, console), after this file.
+
+# a 1 ms tick, as the firmware's
+CONFIG_FREERTOS_HZ=1000
+# the suite runs on main: the flight code's JSON and the control core on top of the cases
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=32768
+CONFIG_PTHREAD_TASK_STACK_SIZE_DEFAULT=8192
+# an instruction probe that traps reboots into the next probe (src/probe.rs)
+CONFIG_ESP_SYSTEM_PANIC_PRINT_REBOOT=y
+# the cases hold a core for seconds on purpose: no task watchdog lines in the results
+CONFIG_ESP_TASK_WDT_INIT=n
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+CONFIG_LOG_DEFAULT_LEVEL_WARN=y
+CONFIG_LOG_MAXIMUM_LEVEL_INFO=y
+CONFIG_BOOTLOADER_LOG_LEVEL_WARN=y
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=n
+# the firmware's run-time statistics, for the same scheduler under the pacing case
+CONFIG_FREERTOS_USE_TRACE_FACILITY=y
+CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y

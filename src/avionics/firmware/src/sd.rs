@@ -73,7 +73,17 @@ pub fn mount() -> bool {
         return false;
     };
     // SAFETY: mounts once; two valid C strings, copied by the VFS before the call returns.
-    unsafe { sys::sd_card_mount(base.as_ptr(), videos.as_ptr()) == sys::ESP_OK }
+    let mounted = unsafe { sys::sd_card_mount(base.as_ptr(), videos.as_ptr()) == sys::ESP_OK };
+    if mounted {
+        // a write test a reset cut short leaves its file (up to `sdtest`'s cap); nothing else ever removes it
+        let _ = std::fs::remove_file(test_path());
+    }
+    mounted
+}
+
+/// The write test's file: on the recordings volume, removed when the test ends and at the next mount.
+fn test_path() -> String {
+    format!("{MOUNT}/COLUDO/sdtest.bin")
 }
 
 /// How the card is mounted; None without a card.
@@ -205,7 +215,7 @@ pub fn write_test(megabytes: usize, kilobytes_per_second: Option<u32>) -> anyhow
     const CHUNK: usize = 128 << 10;
     let micros = || uptime_us() as i64;
     std::fs::create_dir_all(format!("{MOUNT}/COLUDO"))?;
-    let path = format!("{MOUNT}/COLUDO/sdtest.bin");
+    let path = test_path();
     // SAFETY: an aligned PSRAM allocation, checked, freed before returning.
     let buffer = unsafe { sys::heap_caps_aligned_alloc(64, CHUNK, sys::MALLOC_CAP_SPIRAM | sys::MALLOC_CAP_8BIT) };
     anyhow::ensure!(!buffer.is_null(), "no 128 KB PSRAM buffer");
@@ -336,13 +346,14 @@ pub fn register_commands(session: String) {
     gcl::register(vec![ls_command(), df_command(), rm_command(session), sdtest_command()]);
 }
 
-/// `ls` (the Glider Command Language).
+/// `ls` (the Glider Command Language). SETTING only: it reads the card live on the CC executor, through the volume
+/// locks the ring_saver and the video writer hold, so off the pad it could hold every CC answer behind a card write.
 fn ls_command() -> Command {
     Command {
         owner: "sd",
         words: "ls",
         about: "a directory of the card: [name, bytes] per file, [name/, null] per directory",
-        gate: Gate::Open,
+        gate: Gate::Setting,
         reach: Reach::Everywhere,
         parameters: &[Parameter {
             name: "path",
@@ -364,14 +375,15 @@ fn ls_command() -> Command {
     }
 }
 
-/// `df` (the Glider Command Language).
+/// `df` (the Glider Command Language). SETTING only, as `ls`: it measures the volumes live (FatFs's free count, behind
+/// the volume lock a writer holds); `health`'s `sd_free_mb` answers off the pad from the cached figure.
 fn df_command() -> Command {
     Command {
         owner: "sd",
         words: "df",
         about: "the card's size and free space per volume (recordings; videos on a two-partition card), and the \
         transfers bounced for their memory",
-        gate: Gate::Open,
+        gate: Gate::Setting,
         reach: Reach::Everywhere,
         parameters: &[],
         bare_words: &[],
@@ -413,18 +425,28 @@ fn rm_command(session: String) -> Command {
     }
 }
 
-/// `sdtest` (the Glider Command Language).
+/// The longest a write test may run: it holds the CC executor (every answer, `disarm` included) for its whole
+/// length, and the hub drops a board silent for 30 s.
+const TEST_SECONDS: i64 = 25;
+
+/// Room the write test leaves on the recordings volume, MB: the ring_saver files on beside it.
+const TEST_HEADROOM_MEGABYTES: i64 = 64;
+
+/// `sdtest` (the Glider Command Language). Disarmed in SETTING only: it runs on the CC executor, so nothing (not
+/// `disarm`) answers while it writes, and it never looks at the stage again; and bounded: at most 100 MB, at most
+/// [`TEST_SECONDS`] at the asked pace, and never past the free space less [`TEST_HEADROOM_MEGABYTES`]. Flat out it
+/// keeps the volume from the ring_saver for its length; the flash ring holds that (20 MiB is minutes of recording).
 fn sdtest_command() -> Command {
     Command {
         owner: "sd",
         words: "sdtest",
         about: "write to the card and report the sustained rate and the worst single write (the ring sizes this)",
-        gate: Gate::Setting,
+        gate: Gate::Disarmed,
         reach: Reach::Everywhere,
         parameters: &[
             Parameter {
                 name: "megabytes",
-                kind: Kind::Integer { low: 1, high: 1024 },
+                kind: Kind::Integer { low: 1, high: 100 },
                 default: Some("16"),
                 about: "how much to write",
             },
@@ -438,8 +460,18 @@ fn sdtest_command() -> Command {
         bare_words: &[],
         run: Box::new(|arguments| {
             let rate = arguments.integer("rate");
+            let megabytes = arguments.integer("megabytes");
+            if rate > 0 && megabytes * 1024 / rate > TEST_SECONDS {
+                let refusal = format!("{megabytes} MB at {rate} KB/s outlasts {TEST_SECONDS} s");
+                return cc_protocol::build("err", &["sdtest", &refusal], &[]);
+            }
+            let free = measure_free().recordings.map_or(0, |space| space.free_megabytes as i64);
+            if megabytes + TEST_HEADROOM_MEGABYTES > free {
+                let refusal = format!("{megabytes} MB leaves under {TEST_HEADROOM_MEGABYTES} MB of {free} free");
+                return cc_protocol::build("err", &["sdtest", &refusal], &[]);
+            }
             let pace = (rate > 0).then_some(rate as u32);
-            match write_test(arguments.integer("megabytes") as usize, pace) {
+            match write_test(megabytes as usize, pace) {
                 Ok(test) => cc_protocol::build(
                     "ok",
                     &["sdtest"],

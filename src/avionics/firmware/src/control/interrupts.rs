@@ -61,6 +61,26 @@ pub fn alert_edges() -> u32 {
     ALERT_EDGES.load(Ordering::Relaxed)
 }
 
+/// `edges` taken back off [`alert_edges`]: a deep probe's ALERT line test made them, no over-current did. They were
+/// counted since the test began, so the count holds them.
+pub fn forget_alert_edges(edges: u32) {
+    ALERT_EDGES.fetch_sub(edges, Ordering::Relaxed);
+}
+
+/// The level of the line on GPIO `gpio` (a deep probe's line test): its input and pull-up enabled first, which an
+/// armed interrupt pin has already, and its interrupt left as it is.
+///
+/// Errors: the pin would not take its input or pull-up.
+pub fn line_level(gpio: u8) -> Result<bool, sys::EspError> {
+    let pin = i32::from(gpio);
+    // SAFETY: plain GPIO calls on the pin the board config names for the line; neither touches its interrupt.
+    unsafe {
+        sys::esp!(sys::gpio_input_enable(pin))?;
+        sys::esp!(sys::gpio_pullup_en(pin))?;
+        Ok(sys::gpio_get_level(pin) != 0)
+    }
+}
+
 /// The second IMU's INT1 edges since the last take.
 pub fn take_second_edges() -> u32 {
     SECOND_EDGES.swap(0, Ordering::Relaxed)

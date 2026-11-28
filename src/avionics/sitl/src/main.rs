@@ -268,6 +268,21 @@ fn fins(law: Option<&FlightLaw>, servos: &[Option<Fin>]) -> Option<[i16; 3]> {
     Some(fins)
 }
 
+/// The FINS frame's surfaces not driven, given the mixer's surface `names` and whether each has a servo (`bound`,
+/// in the same order): the frame is answered only when all three are, so one missing flies the simulation at
+/// neutral fins, and a matrix would score that as a control result.
+fn frame_missing(names: &[&str], bound: &[bool]) -> Vec<&'static str> {
+    SURFACES
+        .into_iter()
+        .filter(|surface| {
+            !names
+                .iter()
+                .position(|name| name == surface)
+                .is_some_and(|index| bound.get(index).copied().unwrap_or(false))
+        })
+        .collect()
+}
+
 /// The fins' tally at DONE, one line: each fin's writes, the moves among them and the degrees they moved it.
 fn tally(law: Option<&FlightLaw>, servos: &[Option<Fin>]) -> String {
     let surfaces = law.map(|law| law.mixer().surfaces()).unwrap_or_default();
@@ -341,6 +356,23 @@ fn main() -> Result<(), String> {
     let tick_us = 1_000_000 / u64::from(board_config::schedule_hz(document).max(1));
     let mut core = control_core(document, topology, tick_us)?;
     host.servos = servos(&entries, core.law());
+    if let Some(law) = core.law() {
+        let names: Vec<&str> = law
+            .mixer()
+            .surfaces()
+            .iter()
+            .map(|surface| surface.name.as_str())
+            .collect();
+        let bound: Vec<bool> = host.servos.iter().map(Option::is_some).collect();
+        let missing = frame_missing(&names, &bound);
+        if !missing.is_empty() {
+            return Err(format!(
+                "the simulation would fly with no fins: {} not driven (the mixer's surfaces: {})",
+                missing.join(", "),
+                names.join(", ")
+            ));
+        }
+    }
     let socket = UdpSocket::bind(("0.0.0.0", arguments.port)).map_err(|error| error.to_string())?;
     eprintln!("sitl :: sim-link on udp:{}, a tick every {tick_us} us", arguments.port);
     let mut last_seq: Option<u32> = None;
@@ -402,4 +434,22 @@ fn tick(
     host.now_us = tick_at_us;
     let done = writer.flight().stage == Stage::Done;
     core.tick(tick_at_us, tick_us / 2, done, writer, host);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::frame_missing;
+
+    #[test]
+    fn a_frame_surface_the_config_does_not_drive_is_named() {
+        let standard = ["servo_yaw", "servo_eleron_left", "servo_eleron_right"];
+        assert!(frame_missing(&standard, &[true, true, true]).is_empty());
+        // NEGATIVE: a renamed surface leaves its frame slot undriven
+        let renamed = ["servo_yaw", "elevon_left", "servo_eleron_right"];
+        assert_eq!(frame_missing(&renamed, &[true, true, true]), ["servo_eleron_left"]);
+        // NEGATIVE: a surface with no servo (a disabled or missing entry) too
+        assert_eq!(frame_missing(&standard, &[false, true, true]), ["servo_yaw"]);
+        // NEGATIVE: no surfaces at all names all three
+        assert_eq!(frame_missing(&[], &[]).len(), 3);
+    }
 }

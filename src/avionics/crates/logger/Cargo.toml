@@ -1,0 +1,11 @@
+[package]
+name = "logger"
+description = "The nose logger's logic without its hardware (doc/specs/logger.md): the record codec, the sector store, the activity and launch rules, the position estimate, the text export and the beacon page"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+flash_ring.workspace = true  # the NOR Flash trait the store runs over, and MemoryFlash with its power cuts for the tests
+recorder_wire.workspace = true  # zlib's CRC-32, the one every Coludo wire and header uses

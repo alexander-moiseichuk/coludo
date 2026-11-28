@@ -4,7 +4,9 @@
 
 ### A rocket-boosted glider that flies itself home
 
-<img src="doc/photos/TMS-7_glider_turntable.png" width="520" alt="The TMS-7 glider, rendered from its 3D-printing model">
+<img src="doc/photos/TMS-7_glider_turntable.png" width="400" alt="The TMS-7 glider, rendered from its 3D-printing model"> <img src="doc/photos/TMS-8_glider_turntable.png" width="400" alt="The TMS-8 glider (V2): a black swept wing with sharklets, and its three fins in yellow at the tail: two elevons behind the wing and the yaw fin on top">
+
+<sub>TMS-7, folding wings (flown 2026-10-03) · TMS-8, a fixed swept wing (V2, 2026-11-26)</sub>
 
 [![flight firmware: Rust](https://img.shields.io/badge/flight%20firmware-Rust-dea584?logo=rust&logoColor=white)](src/avionics/README.md)
 [![born in MicroPython](https://img.shields.io/badge/born%20in-MicroPython-2b2728?logo=micropython&logoColor=white)](#micropython-first-rust-now)
@@ -17,7 +19,7 @@ A small model rocket carries a 3D-printed glider a few hundred metres up. Near t
 finds its own way back down to a marked strip of field: no pilot, no one steering it, just the flight computer on
 board, its GNSS, barometers, a pitot tube and an attitude filter it runs itself.
 
-Everything here is home-built: the airframes (designed and printed, TMS-1 to TMS-7 so far), the flight computer's
+Everything here is home-built: the airframes (designed and printed, TMS-1 to TMS-8 so far), the flight computer's
 firmware, the ground station, the simulator it is tested in, and the flight recorders.
 
 ## How a flight goes
@@ -73,7 +75,9 @@ the rod, looped and was down within five seconds. Its on-board camera saw all of
 </tr>
 </table>
 
-Next is **TMS-8**: a new glider with fixed wings, for the [launch on **5 December 2026**](launches/README.md).
+Next is **TMS-8**: a new glider with a fixed swept wing
+([its model, and what the shape means for flight](models/TMS-8/README.md)), for the
+[launch on **5 December 2026**](launches/README.md).
 
 ## MicroPython first, Rust now
 
@@ -119,8 +123,8 @@ vectors, the simulator, and flights on the boards. MicroPython stays for the too
 - Generated references: [Rust API](doc/avionics_api.md), [plan B API](doc/glider_api.md),
   [architecture](doc/architecture.md), [telemetry](doc/telemetry.md) (`make docs`).
 - Benchmarks: [the ESP32-P4 on Rust](doc/benches/avionics-20261005/README.md), [on
-  MicroPython](doc/benches/WaveShare_esp32p4-micropython-findings.md), [the GNSS
-  bench](doc/benches/gnss-20261004/README.md).
+  MicroPython](doc/benches/WaveShare_esp32p4-micropython-findings.md), the GNSS benches ([why 10-03 never
+  fixed](doc/benches/gnss-20261004/README.md), [the NEO-M8N on the Rust stack](doc/benches/gnss-20261015/README.md)).
 - Photos and videos (`doc/photos/`, `doc/videos/`) — builds and the TMS-6 campaign; launch-day footage sits with its
   launch.
 
@@ -128,13 +132,13 @@ vectors, the simulator, and flights on the boards. MicroPython stays for the too
 flew, and afterwards the flight data, plots and video (the first, [2026-10-03](launches/20261003/README.md); next,
 TMS-8 on 2026-12-05).
 
-**Models** (`models/`) — 3D-printable STL parts (TMS-1 … TMS-7, the catapult; [TMS-7's notes](models/TMS-7/README.md))
-and the main-board PCBs.
+**Models** (`models/`) — 3D-printable STL parts (TMS-1 … TMS-8, the catapult; [TMS-7's notes](models/TMS-7/README.md),
+[TMS-8's analysis](models/TMS-8/README.md)) and the main-board PCBs.
 
 **Source** (`src/`)
 - [`src/avionics/`](src/avionics/README.md) — the flight firmware in Rust: the ESP32-P4 board firmware, the
   host-tested crates, the SITL, and the C6 flight recorder.
-- `src/glider/` — plan B, the MicroPython flight firmware (frozen at tag `micropython_plan_B_3`, still
+- `src/glider/` — plan B, the MicroPython flight firmware (frozen at tag `micropython_plan_B_4`, still
   flown by TMS-7C), the reference the port was checked against, and the simulator's physics (`sim_model.py`).
 - `src/control/` — the Control Center ground station (Python) and its browser dashboard.
 - [`src/logger/`](src/logger/README.md) — the standalone nose logger (ESP32-C6 + SEN0697 + LiPo, MicroPython), flown
@@ -144,5 +148,6 @@ and the main-board PCBs.
 
 **Tools** (`tools/`) — board operations (`cc.py`, `deploy.sh`, `provision.sh`, `ota.py`), simulation
 (`hitl_host.py`, `sitl_matrix.py`, `virtual_flight.py`, `boost_sweep.py`), flight data (`recorder_flight.py`,
-`flight_report.py`, `board_pull.sh`), and the pictures above (`render_model.py`, `render_flight_card.py`).
+`flight_report.py`, `board_pull.sh`), the airframe analysis (`model_analysis.py`, `stack_dynamics.py`), and the
+pictures above (`render_model.py`, `render_flight_card.py`).
 `make check` runs every local gate (there is no CI).

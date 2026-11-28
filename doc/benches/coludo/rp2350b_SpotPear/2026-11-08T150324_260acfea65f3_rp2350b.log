@@ -1,0 +1,285 @@
+coludo_bench;meta;suite;1;
+coludo_bench;meta;platform;rp2350b;
+coludo_bench;meta;mcu;rp2350;
+coludo_bench;meta;commit;260acfea65f3;
+coludo_bench;meta;rustc;rustc 1.101.0-nightly (282215592 2026-10-04);
+coludo_bench;meta;target_features;acquire-release,dsp,fpregs,mclass,thumb-mode,thumb2,v5te,v6,v6k,v6m,v6t2,v7,v8m,v8m.main,vfp2sp;
+coludo_bench;meta;cores;2;
+coludo_bench;meta;cpu_mhz_configured;150;
+coludo_bench;note;stage 1: the hardware probe
+coludo_bench;probe;chip_id;0x30004927;part 0x0004, revision 3
+coludo_bench;probe;package;QFN80;PACKAGE_SEL 0 (QFN80: RP2350B, 48 GPIO)
+coludo_bench;probe;cpuid;0x411fd210;part 0xd21 (0xd21 = Cortex-M33), r1p0
+coludo_bench;probe;cores;2;Cortex-M33 (and 2 Hazard3 RISC-V, not this build)
+coludo_bench;probe;arm_dsp_simd;pass;ID_ISAR3.SIMD 3
+coludo_bench;probe;fpu_single;pass;MVFR0.SP 2
+coludo_bench;probe;fpu_double;fail;MVFR0.DP 0 (the DCP coprocessor is apart)
+coludo_bench;probe;fpu_divide;pass;MVFR0.Divide 1
+coludo_bench;probe;fpu_sqrt;pass;MVFR0.Sqrt 1
+coludo_bench;probe;fpu_fma;pass;MVFR1.FMAC 1
+coludo_bench;probe;dcp_f64_in_code;fail;dcp-fast-f64 (f64 add/mul via the DCP)
+coludo_bench;probe;internal_ram;520;KB SRAM (512 striped + 2 x 4 direct)
+coludo_bench;probe;flash_xip_read;ebh;clkdiv 3, M0_TIMING 0x60007203
+coludo_bench;probe;flash_id;0x204018;JEDEC
+coludo_bench;probe;flash;pass;16 MB from the JEDEC capacity 0x18
+coludo_bench;probe;psram;pass;8 MB on GPIO19 (id 0x5d 0x46)
+coludo_bench;probe;temperature_sensor;pass;ADC input, on-die
+coludo_bench;probe;cycle_counter;pass;150.0 MHz
+coludo_bench;meta;cpu_clock_measured;150.000;MHz
+coludo_bench;note;stage 2: the performance
+coludo_bench;thermal;die_start;23.393;C
+coludo_bench;cpu;i32_add_xor_shift;151.078;MOPS
+coludo_bench;cpu;i32_mul_add;118.699;MOPS
+coludo_bench;cpu;i32_div;93.373;ns
+coludo_bench;cpu;i64_mul;106.727;ns
+coludo_bench;cpu;i64_div;220.220;ns
+coludo_bench;cpu;f32_add;46.682;ns
+coludo_bench;cpu;f32_mul;46.682;ns
+coludo_bench;cpu;f32_div;160.096;ns
+coludo_bench;cpu;f32_mul_add;142.907;MFLOPS
+coludo_bench;cpu;f32_sqrt_libm;533.584;ns
+coludo_bench;cpu;f32_sin_libm;11796.729;ns
+coludo_bench;cpu;f32_atan2_libm;593.759;ns
+coludo_bench;cpu;f64_add;1041.000;ns
+coludo_bench;cpu;f64_mul;920.500;ns
+coludo_bench;cpu;f64_div;2303.355;ns
+coludo_bench;cpu;f64_sqrt_libm;2643.791;ns
+coludo_bench;cpu;f64_sin_libm;15575.586;ns
+coludo_bench;cpu;crc32_16k;19.298;MB/s
+coludo_bench;memory;internal_offered;256.000;KB
+coludo_bench;memory;internal_read_4k;198.591;MB/s
+coludo_bench;memory;internal_write_4k;338.819;MB/s
+coludo_bench;memory;internal_copy_4k;167.672;MB/s
+coludo_bench;memory;internal_read_64k;199.907;MB/s
+coludo_bench;memory;internal_write_64k;342.595;MB/s
+coludo_bench;memory;internal_copy_64k;171.177;MB/s
+coludo_bench;memory;internal_latency_16k;33.889;ns
+coludo_bench;memory;internal_latency_256k;33.889;ns
+coludo_bench;memory;psram_offered;8192.000;KB
+coludo_bench;memory;psram_read_4k;183.441;MB/s
+coludo_bench;memory;psram_write_4k;296.671;MB/s
+coludo_bench;memory;psram_copy_4k;131.073;MB/s
+coludo_bench;memory;psram_read_64k;28.042;MB/s
+coludo_bench;memory;psram_write_64k;9.704;MB/s
+coludo_bench;memory;psram_copy_64k;4.694;MB/s
+coludo_bench;memory;psram_read_512k;27.988;MB/s
+coludo_bench;memory;psram_write_512k;9.628;MB/s
+coludo_bench;memory;psram_copy_512k;4.679;MB/s
+coludo_bench;memory;psram_read_4m;27.997;MB/s
+coludo_bench;memory;psram_write_4m;9.628;MB/s
+coludo_bench;memory;psram_copy_4m;4.676;MB/s
+coludo_bench;memory;psram_latency_16k;48.991;ns
+coludo_bench;memory;psram_latency_256k;489.514;ns
+coludo_bench;memory;psram_latency_4m;489.239;ns
+coludo_bench;codec;row_13_cells;35670.552;ns
+coludo_bench;codec;wrap_row;8221.309;ns
+coludo_bench;codec;classify_wrapped_row;12334.151;ns
+coludo_bench;codec;chunk_200b;12996.053;ns
+coludo_bench;codec;chunk_200b_decode;10387.144;ns
+coludo_bench;codec;block_header_encode;4417.387;ns
+coludo_bench;codec;block_header_decode;7934.694;ns
+coludo_bench;codec;cc_build_reply;80913.403;ns
+coludo_bench;codec;cc_parse_command;114852.391;ns
+coludo_bench;note;flight: not on this platform (its crates need std)
+coludo_bench;storage;scratch;0x200000;256 KB
+coludo_bench;storage;flash_read_xip_cold;22.234;MB/s
+coludo_bench;storage;flash_read_xip_warm_16k;32.495;MB/s
+coludo_bench;storage;flash_read_uncached;21.762;MB/s
+coludo_bench;storage;flash_erase_64k_p50;73731.000;us
+coludo_bench;storage;flash_erase_64k_p99;75040.000;us
+coludo_bench;storage;flash_erase_64k_p999;75040.000;us
+coludo_bench;storage;flash_erase_64k_max;78239.000;us
+coludo_bench;storage;flash_erase_64k_mean;75095.250;us
+coludo_bench;storage;flash_erase_4k_p50;12931.000;us
+coludo_bench;storage;flash_erase_4k_p99;14443.000;us
+coludo_bench;storage;flash_erase_4k_p999;14443.000;us
+coludo_bench;storage;flash_erase_4k_max;16466.000;us
+coludo_bench;storage;flash_erase_4k_mean;13329.625;us
+coludo_bench;storage;flash_erase_4k_blank_p50;2075.000;us
+coludo_bench;storage;flash_erase_4k_blank_p99;2100.000;us
+coludo_bench;storage;flash_erase_4k_blank_p999;2100.000;us
+coludo_bench;storage;flash_erase_4k_blank_max;2172.000;us
+coludo_bench;storage;flash_erase_4k_blank_mean;2077.312;us
+coludo_bench;storage;flash_program_256_p50;409.000;us
+coludo_bench;storage;flash_program_256_p99;419.000;us
+coludo_bench;storage;flash_program_256_p999;424.000;us
+coludo_bench;storage;flash_program_256_max;501.000;us
+coludo_bench;storage;flash_program_256_mean;410.109;us
+coludo_bench;storage;flash_program_rate;0.916;MB/s
+coludo_bench;note;storage: frame 0 at 0x20000
+coludo_bench;note;storage: frame 200 at 0x25dd8
+coludo_bench;note;storage: frame 400 at 0x2bf28
+coludo_bench;note;storage: frame 600 at 0x32118
+coludo_bench;note;storage: frame 800 at 0x38050
+coludo_bench;storage;flash_append_frame_p50;380.000;us
+coludo_bench;storage;flash_append_frame_p99;582.000;us
+coludo_bench;storage;flash_append_frame_p999;589.000;us
+coludo_bench;storage;flash_append_frame_max;623.000;us
+coludo_bench;storage;flash_append_frame_mean;447.429;us
+coludo_bench;storage;flash_frames_intact;1.000;bool
+coludo_bench;timing;isr_entry_p50;0.133;us
+coludo_bench;timing;isr_entry_p99;0.133;us
+coludo_bench;timing;isr_entry_p999;0.133;us
+coludo_bench;timing;isr_entry_max;26.107;us
+coludo_bench;timing;isr_entry_mean;0.159;us
+coludo_bench;timing;timer_1khz_lateness_p50;0.000;us
+coludo_bench;timing;timer_1khz_lateness_p99;0.000;us
+coludo_bench;timing;timer_1khz_lateness_p999;0.000;us
+coludo_bench;timing;timer_1khz_lateness_max;5.000;us
+coludo_bench;timing;timer_1khz_lateness_mean;0.001;us
+coludo_bench;timing;timer_isr_to_loop_p50;0.307;us
+coludo_bench;timing;timer_isr_to_loop_p99;0.307;us
+coludo_bench;timing;timer_isr_to_loop_p999;0.307;us
+coludo_bench;timing;timer_isr_to_loop_max;2.680;us
+coludo_bench;timing;timer_isr_to_loop_mean;0.307;us
+coludo_bench;timing;timer_1khz_missed;0.000;wakes
+coludo_bench;timing;fifo_round_trip_cross_core_p50;0.267;us
+coludo_bench;timing;fifo_round_trip_cross_core_p99;0.267;us
+coludo_bench;timing;fifo_round_trip_cross_core_p999;0.267;us
+coludo_bench;timing;fifo_round_trip_cross_core_max;10.553;us
+coludo_bench;timing;fifo_round_trip_cross_core_mean;0.269;us
+coludo_bench;timing;atomic_fetch_add;51.711;ns
+coludo_bench;timing;critical_section;186.982;ns
+coludo_bench;timing;timer_read;40.010;ns
+coludo_bench;timing;cycle_read;26.672;ns
+coludo_bench;thermal;die_end;26.670;C
+coludo_bench;note;done: the dump repeats every 30 s
+coludo_bench;begin;137
+coludo_bench;meta;suite;1;
+coludo_bench;meta;platform;rp2350b;
+coludo_bench;meta;mcu;rp2350;
+coludo_bench;meta;commit;260acfea65f3;
+coludo_bench;meta;rustc;rustc 1.101.0-nightly (282215592 2026-10-04);
+coludo_bench;meta;target_features;acquire-release,dsp,fpregs,mclass,thumb-mode,thumb2,v5te,v6,v6k,v6m,v6t2,v7,v8m,v8m.main,vfp2sp;
+coludo_bench;meta;cores;2;
+coludo_bench;meta;cpu_mhz_configured;150;
+coludo_bench;probe;chip_id;0x30004927;part 0x0004, revision 3
+coludo_bench;probe;package;QFN80;PACKAGE_SEL 0 (QFN80: RP2350B, 48 GPIO)
+coludo_bench;probe;cpuid;0x411fd210;part 0xd21 (0xd21 = Cortex-M33), r1p0
+coludo_bench;probe;cores;2;Cortex-M33 (and 2 Hazard3 RISC-V, not this build)
+coludo_bench;probe;arm_dsp_simd;pass;ID_ISAR3.SIMD 3
+coludo_bench;probe;fpu_single;pass;MVFR0.SP 2
+coludo_bench;probe;fpu_double;fail;MVFR0.DP 0 (the DCP coprocessor is apart)
+coludo_bench;probe;fpu_divide;pass;MVFR0.Divide 1
+coludo_bench;probe;fpu_sqrt;pass;MVFR0.Sqrt 1
+coludo_bench;probe;fpu_fma;pass;MVFR1.FMAC 1
+coludo_bench;probe;dcp_f64_in_code;fail;dcp-fast-f64 (f64 add/mul via the DCP)
+coludo_bench;probe;internal_ram;520;KB SRAM (512 striped + 2 x 4 direct)
+coludo_bench;probe;flash_xip_read;ebh;clkdiv 3, M0_TIMING 0x60007203
+coludo_bench;probe;flash_id;0x204018;JEDEC
+coludo_bench;probe;flash;pass;16 MB from the JEDEC capacity 0x18
+coludo_bench;probe;psram;pass;8 MB on GPIO19 (id 0x5d 0x46)
+coludo_bench;probe;temperature_sensor;pass;ADC input, on-die
+coludo_bench;probe;cycle_counter;pass;150.0 MHz
+coludo_bench;meta;cpu_clock_measured;150.000;MHz
+coludo_bench;thermal;die_start;23.393;C
+coludo_bench;cpu;i32_add_xor_shift;151.078;MOPS
+coludo_bench;cpu;i32_mul_add;118.699;MOPS
+coludo_bench;cpu;i32_div;93.373;ns
+coludo_bench;cpu;i64_mul;106.727;ns
+coludo_bench;cpu;i64_div;220.220;ns
+coludo_bench;cpu;f32_add;46.682;ns
+coludo_bench;cpu;f32_mul;46.682;ns
+coludo_bench;cpu;f32_div;160.096;ns
+coludo_bench;cpu;f32_mul_add;142.907;MFLOPS
+coludo_bench;cpu;f32_sqrt_libm;533.584;ns
+coludo_bench;cpu;f32_sin_libm;11796.729;ns
+coludo_bench;cpu;f32_atan2_libm;593.759;ns
+coludo_bench;cpu;f64_add;1041.000;ns
+coludo_bench;cpu;f64_mul;920.500;ns
+coludo_bench;cpu;f64_div;2303.355;ns
+coludo_bench;cpu;f64_sqrt_libm;2643.791;ns
+coludo_bench;cpu;f64_sin_libm;15575.586;ns
+coludo_bench;cpu;crc32_16k;19.298;MB/s
+coludo_bench;memory;internal_offered;256.000;KB
+coludo_bench;memory;internal_read_4k;198.591;MB/s
+coludo_bench;memory;internal_write_4k;338.819;MB/s
+coludo_bench;memory;internal_copy_4k;167.672;MB/s
+coludo_bench;memory;internal_read_64k;199.907;MB/s
+coludo_bench;memory;internal_write_64k;342.595;MB/s
+coludo_bench;memory;internal_copy_64k;171.177;MB/s
+coludo_bench;memory;internal_latency_16k;33.889;ns
+coludo_bench;memory;internal_latency_256k;33.889;ns
+coludo_bench;memory;psram_offered;8192.000;KB
+coludo_bench;memory;psram_read_4k;183.441;MB/s
+coludo_bench;memory;psram_write_4k;296.671;MB/s
+coludo_bench;memory;psram_copy_4k;131.073;MB/s
+coludo_bench;memory;psram_read_64k;28.042;MB/s
+coludo_bench;memory;psram_write_64k;9.704;MB/s
+coludo_bench;memory;psram_copy_64k;4.694;MB/s
+coludo_bench;memory;psram_read_512k;27.988;MB/s
+coludo_bench;memory;psram_write_512k;9.628;MB/s
+coludo_bench;memory;psram_copy_512k;4.679;MB/s
+coludo_bench;memory;psram_read_4m;27.997;MB/s
+coludo_bench;memory;psram_write_4m;9.628;MB/s
+coludo_bench;memory;psram_copy_4m;4.676;MB/s
+coludo_bench;memory;psram_latency_16k;48.991;ns
+coludo_bench;memory;psram_latency_256k;489.514;ns
+coludo_bench;memory;psram_latency_4m;489.239;ns
+coludo_bench;codec;row_13_cells;35670.552;ns
+coludo_bench;codec;wrap_row;8221.309;ns
+coludo_bench;codec;classify_wrapped_row;12334.151;ns
+coludo_bench;codec;chunk_200b;12996.053;ns
+coludo_bench;codec;chunk_200b_decode;10387.144;ns
+coludo_bench;codec;block_header_encode;4417.387;ns
+coludo_bench;codec;block_header_decode;7934.694;ns
+coludo_bench;codec;cc_build_reply;80913.403;ns
+coludo_bench;codec;cc_parse_command;114852.391;ns
+coludo_bench;storage;scratch;0x200000;256 KB
+coludo_bench;storage;flash_read_xip_cold;22.234;MB/s
+coludo_bench;storage;flash_read_xip_warm_16k;32.495;MB/s
+coludo_bench;storage;flash_read_uncached;21.762;MB/s
+coludo_bench;storage;flash_erase_64k_p50;73731.000;us
+coludo_bench;storage;flash_erase_64k_p99;75040.000;us
+coludo_bench;storage;flash_erase_64k_p999;75040.000;us
+coludo_bench;storage;flash_erase_64k_max;78239.000;us
+coludo_bench;storage;flash_erase_64k_mean;75095.250;us
+coludo_bench;storage;flash_erase_4k_p50;12931.000;us
+coludo_bench;storage;flash_erase_4k_p99;14443.000;us
+coludo_bench;storage;flash_erase_4k_p999;14443.000;us
+coludo_bench;storage;flash_erase_4k_max;16466.000;us
+coludo_bench;storage;flash_erase_4k_mean;13329.625;us
+coludo_bench;storage;flash_erase_4k_blank_p50;2075.000;us
+coludo_bench;storage;flash_erase_4k_blank_p99;2100.000;us
+coludo_bench;storage;flash_erase_4k_blank_p999;2100.000;us
+coludo_bench;storage;flash_erase_4k_blank_max;2172.000;us
+coludo_bench;storage;flash_erase_4k_blank_mean;2077.312;us
+coludo_bench;storage;flash_program_256_p50;409.000;us
+coludo_bench;storage;flash_program_256_p99;419.000;us
+coludo_bench;storage;flash_program_256_p999;424.000;us
+coludo_bench;storage;flash_program_256_max;501.000;us
+coludo_bench;storage;flash_program_256_mean;410.109;us
+coludo_bench;storage;flash_program_rate;0.916;MB/s
+coludo_bench;storage;flash_append_frame_p50;380.000;us
+coludo_bench;storage;flash_append_frame_p99;582.000;us
+coludo_bench;storage;flash_append_frame_p999;589.000;us
+coludo_bench;storage;flash_append_frame_max;623.000;us
+coludo_bench;storage;flash_append_frame_mean;447.429;us
+coludo_bench;storage;flash_frames_intact;1.000;bool
+coludo_bench;timing;isr_entry_p50;0.133;us
+coludo_bench;timing;isr_entry_p99;0.133;us
+coludo_bench;timing;isr_entry_p999;0.133;us
+coludo_bench;timing;isr_entry_max;26.107;us
+coludo_bench;timing;isr_entry_mean;0.159;us
+coludo_bench;timing;timer_1khz_lateness_p50;0.000;us
+coludo_bench;timing;timer_1khz_lateness_p99;0.000;us
+coludo_bench;timing;timer_1khz_lateness_p999;0.000;us
+coludo_bench;timing;timer_1khz_lateness_max;5.000;us
+coludo_bench;timing;timer_1khz_lateness_mean;0.001;us
+coludo_bench;timing;timer_isr_to_loop_p50;0.307;us
+coludo_bench;timing;timer_isr_to_loop_p99;0.307;us
+coludo_bench;timing;timer_isr_to_loop_p999;0.307;us
+coludo_bench;timing;timer_isr_to_loop_max;2.680;us
+coludo_bench;timing;timer_isr_to_loop_mean;0.307;us
+coludo_bench;timing;timer_1khz_missed;0.000;wakes
+coludo_bench;timing;fifo_round_trip_cross_core_p50;0.267;us
+coludo_bench;timing;fifo_round_trip_cross_core_p99;0.267;us
+coludo_bench;timing;fifo_round_trip_cross_core_p999;0.267;us
+coludo_bench;timing;fifo_round_trip_cross_core_max;10.553;us
+coludo_bench;timing;fifo_round_trip_cross_core_mean;0.269;us
+coludo_bench;timing;atomic_fetch_add;51.711;ns
+coludo_bench;timing;critical_section;186.982;ns
+coludo_bench;timing;timer_read;40.010;ns
+coludo_bench;timing;cycle_read;26.672;ns
+coludo_bench;thermal;die_end;26.670;C
+coludo_bench;end;137;fb843012

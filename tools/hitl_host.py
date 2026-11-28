@@ -65,6 +65,38 @@ from contract import transports  # noqa: E402
 from sim_link_codec import decode_fins, decode_sensors, encode_fins, encode_sensors  # noqa: E402,F401
 
 SIM_PORT: int = 1236  # the board's sim-link port (the hitl entry's sim_port default)
+"""
+HOST_AIRFRAMES: airframes the host flies that plan B's sim_model (frozen with src/glider at its tag) does not carry, in
+sim_model.AIRFRAMES' form plus `mass_g`, the glider mass their speeds are for: at another mass the same lift
+coefficients fly at the square root of the mass ratio (airframe_speeds). Registered into sim_model.AIRFRAMES below,
+so --airframe and the Body take them as their own; the airframes sim_model carries keep their speeds at any mass.
+ * 'tms8v1': the TMS-8 V1 frame as printed (models/TMS-8/v1, 2026-11-15), its glide and boost drag from its STL
+   (models/TMS-8/v1/README.md, tools/model_analysis.py): a cranked delta of 812 cm^2 with the tip fins, L/D 6.9 at a
+   lift coefficient of 0.30 (13.6 m/s at TMS-8B's 282 g), the 1-g stall at 0.8 (8.3 m/s), the stack's CdA 0.0031 m^2.
+   Not measured in flight: a glide test replaces it, as TMS-7's catapult did AIR_QUALITY.
+ * 'tms8v1_wing': TMS-8B as it flies since 2026-11-27, V1 without its tip fins: the wing alone, 747 cm^2 over 396 mm,
+   by the same build-up (tools/model_analysis.glide on the wing's lattice, no servo heads): L/D 6.8 at a lift
+   coefficient of 0.26 (14.9 m/s at 275 g), the 1-g stall 8.6 m/s, the stack's CdA 0.00265 m^2 (models/TMS-8, "TMS-8B
+   without its tip fins"). Untrimmed as 'tms8v1': at its balance the wing alone trims a lift coefficient of -0.16.
+ * 'tms8v2': TMS-8's V2 glider (models/TMS-8/README.md, 63c89b8) as TMS-8C flies it (three servos, balanced at 172 mm),
+   derived the same way by tools/model_analysis_v2.py but trimmed: V2 glides with its elevons trailing edge up, and
+   its polar is the trimmed loading's. A swept wing of 810 cm^2 with the elevons at the body's sides, L/D 5.4 at a
+   lift coefficient of 0.28 (13.3 m/s at 8C's 249 g, the elevons at -7.5 deg); the 1-g stall trimmed at the wing's
+   stall angle, 17.1 deg, where its untrimmed lattice reaches V1's 0.8: a lift coefficient of 0.61 with the elevons at
+   -14.2 deg (9.0 m/s); the stack's CdA 0.0033 m^2. Not measured in flight either.
+ * 'tms8v2_8a': TMS-8A on V2 if it glided upright: its fins fixed where its glide trims, -7.9 deg at 172 mm, a lift
+   coefficient of 0.30 (as built they are at neutral, and it trims nose-down), no servo heads: L/D 5.8 at 10.9 m/s
+   at 181 g (models/TMS-8, the trimmed polar by balance), the stall at 8C's trimmed 0.61 (7.7 m/s), the stack's
+   CdA 0.0030 m^2. It has no board: tools/passive_flight.py flies it.
+"""
+HOST_AIRFRAMES: dict = {
+    'tms8v1': {'air_quality': 6.9, 'trim_ms': 13.6, 'stall_ms': 8.3, 'boost_cda': 0.0031, 'mass_g': 282},
+    'tms8v1_wing': {'air_quality': 6.8, 'trim_ms': 14.9, 'stall_ms': 8.6, 'boost_cda': 0.00265, 'mass_g': 275},
+    'tms8v2': {'air_quality': 5.4, 'trim_ms': 13.3, 'stall_ms': 9.0, 'boost_cda': 0.0033, 'mass_g': 249},
+    'tms8v2_8a': {'air_quality': 5.8, 'trim_ms': 10.9, 'stall_ms': 7.7, 'boost_cda': 0.0030, 'mass_g': 181},
+}
+for _name, _frame in HOST_AIRFRAMES.items():
+    sim_model.AIRFRAMES.setdefault(_name, _frame)
 _STAGES: dict = {1: 'setting', 2: 'boosting', 3: 'gliding', 4: 'landing', 5: 'done'}
 _SETTING, _BOOSTING, _GLIDING, _DONE = 1, 2, 3, 5
 
@@ -96,11 +128,53 @@ _HELD_S: float = 1.5
 _SETTING_TRIES: int = 3
 _OFF: tuple = ('separation', 'watchdog', 'bluetooth', 'field')  # plan B's _OFF less the radios the link rides
 _SERVO_DRIVERS: tuple = ('sg90', 'mg90s')  # the fins' drivers (firmware/src/fins.rs SERVO_DRIVERS)
+# the FINS frame's slots, the physics' roles: left elevon, right elevon, yaw (sitl SURFACES, firmware sim_link.rs)
+_FRAME_SURFACES: tuple = ('servo_eleron_left', 'servo_eleron_right', 'servo_yaw')
+# the mixer's surfaces when the config names none (crates/control mixer.rs)
+_DEFAULT_SURFACES: tuple = ('servo_yaw', 'servo_eleron_left', 'servo_eleron_right')
+
+
+def frame_fins_missing(config: dict) -> list:
+    """
+    The FINS frame's surfaces this config cannot drive: not among its mixer's surfaces, or with no enabled servo
+    entry of that name. The board and the SITL answer the frame only when all three are driven, else none: a renamed
+    or disabled fin would fly the whole simulation at neutral fins, and a matrix would score it as a control result.
+
+    Returns:
+        The missing surfaces' names, each with why; empty when the frame is whole.
+    """
+    surfaces = ((config.get('fins') or {}).get('mixer') or {}).get('surfaces')
+    names = tuple(surfaces) if isinstance(surfaces, dict) else _DEFAULT_SURFACES
+    servos = {entry.get('name') for key in ('sensors', 'components') for entry in config.get(key, [])
+              if entry.get('driver') in _SERVO_DRIVERS and entry.get('enabled', True)}
+    missing = []
+    for name in _FRAME_SURFACES:
+        if name not in names:
+            missing.append('%s: not a mixer surface (%s)' % (name, ', '.join(names)))
+        elif name not in servos:
+            missing.append('%s: no enabled sg90/mg90s entry' % name)
+    return missing
 
 
 def _plan_b_gains() -> dict:
     """The test gains plan B's HITL flew (config_hitl.default's flight entry), the one source of them."""
     return next(entry for entry in config_hitl.default()['components'] if entry['name'] == 'flight')['gains']
+
+
+def airframe_speeds(airframe: str, glide_mass: float) -> tuple:
+    """
+    An airframe's trim and 1-g stall speeds (m/s) at a glider mass of `glide_mass` kg: one with a `mass_g`
+    (HOST_AIRFRAMES) scales both by the square root of the mass over it, the others keep their own.
+    """
+    frame = sim_model.AIRFRAMES[airframe]
+    scale = math.sqrt(glide_mass * 1000.0 / frame['mass_g']) if 'mass_g' in frame else 1.0
+    return frame['trim_ms'] * scale, frame['stall_ms'] * scale
+
+
+def liftoff_grams(args: argparse.Namespace) -> int:
+    """The boost's mass in grams: the booster with its motor (--booster-g, else plan B's TMS-7's) and the glider."""
+    booster = getattr(args, 'booster_g', None)
+    return (booster if booster is not None else config_hitl._BOOSTER_G.get(args.motor, 193)) + args.glider_g
 
 
 def hitl_config(saved: dict, not_ported: set, args: argparse.Namespace) -> dict:
@@ -117,7 +191,8 @@ def hitl_config(saved: dict, not_ported: set, args: argparse.Namespace) -> dict:
         The config to install: plan B config_hitl.default's changes over the board's own config.
 
     Raises:
-        ValueError - the config has no flight entry, or more than one: HITL flies exactly one loop.
+        ValueError - the config has no flight entry, or more than one: HITL flies exactly one loop; or it cannot drive
+            the FINS frame's three surfaces (frame_fins_missing).
     """
     hitl = copy.deepcopy(saved)
     flights = [entry for entry in hitl.get('components', []) if entry.get('activity') == 'flight']
@@ -131,6 +206,7 @@ def hitl_config(saved: dict, not_ported: set, args: argparse.Namespace) -> dict:
     if law != 'config':
         stages = flights[0].setdefault('stages', {})
         flights[0].pop('boost_law', None)
+        flights[0].pop('boost_active', None)  # the config's switch (TMS-8C's false) yields to the law asked for
         if law == 'passive':
             stages.pop('boosting', None)
         else:
@@ -141,9 +217,9 @@ def hitl_config(saved: dict, not_ported: set, args: argparse.Namespace) -> dict:
     if getattr(args, 'boost_limit', None) is not None:
         flights[0]['boost_limit_deg'] = args.boost_limit
     # the law plans with the airframe the physics flies: its reach (glide_ratio) and the endgame's stall floor
-    frame = sim_model.AIRFRAMES[getattr(args, 'airframe', 'tms7')]
-    flights[0]['glide_ratio'] = frame['air_quality']
-    flights[0]['stall_speed_1g'] = frame['stall_ms']
+    airframe = getattr(args, 'airframe', 'tms7')
+    flights[0]['glide_ratio'] = sim_model.AIRFRAMES[airframe]['air_quality']
+    flights[0]['stall_speed_1g'] = airframe_speeds(airframe, args.glider_g / 1000.0)[1]
     for key in ('sensors', 'components'):
         kept = []
         for entry in hitl.get(key, []):
@@ -161,7 +237,7 @@ def hitl_config(saved: dict, not_ported: set, args: argparse.Namespace) -> dict:
             kept.append(entry)
         if key in hitl:
             hitl[key] = kept
-    liftoff_g = config_hitl._BOOSTER_G.get(args.motor, 193) + args.glider_g  # the boost carries booster + glider
+    liftoff_g = liftoff_grams(args)
     entry = {'name': 'hitl', 'activity': 'hitl', 'enabled': True, 'sim_port': SIM_PORT,
              'sim_hz': args.sim_hz, 'motor': args.motor, 'noise': args.noise, 'spike': args.spike,
              'liftoff_g': liftoff_g, 'glider_g': args.glider_g, 'wind': args.wind, 'wind_dir': args.wind_dir,
@@ -170,6 +246,9 @@ def hitl_config(saved: dict, not_ported: set, args: argparse.Namespace) -> dict:
     if args.inject_hz:
         entry['inject_hz'] = args.inject_hz
     hitl.setdefault('components', []).append(entry)
+    missing = frame_fins_missing(hitl)
+    if missing:
+        raise ValueError('the simulation would fly with no fins: ' + '; '.join(missing))
     return hitl
 
 
@@ -244,11 +323,14 @@ class _Sim:
 
     def __init__(self, args: argparse.Namespace) -> None:
         scenario = sim_model.HPRC
-        liftoff_g = config_hitl._BOOSTER_G.get(args.motor, 193) + args.glider_g
+        liftoff_g = liftoff_grams(args)
         self.thrust, self.burn_s = sim_model.MOTORS.get(args.motor, sim_model.MOTORS['F15'])
         self.body = sim_model.Body(liftoff_g / 1000.0, tuple(scenario['launch']), scenario['elevation_m'],
                                    scenario['heading_deg'], glide_mass=args.glider_g / 1000.0,
                                    airframe=args.airframe)
+        # a host airframe's speeds at this glider's mass (HOST_AIRFRAMES; sim_model's own keep theirs), the L/D kept
+        self.body.trim_speed, self.body.stall_1g = airframe_speeds(args.airframe, args.glider_g / 1000.0)
+        self.body.trim_sink = self.body.trim_speed / sim_model.AIRFRAMES[args.airframe]['air_quality']
         self.body.wind_e = args.wind * math.sin(math.radians(args.wind_dir))
         self.body.wind_n = args.wind * math.cos(math.radians(args.wind_dir))
         self.body.gnss_drift_e = args.gnss_drift * math.sin(math.radians(args.gnss_drift_dir))
@@ -265,8 +347,11 @@ class _Sim:
         if getattr(args, 'boost', 'vertical') == '6dof':
             facing = args.wind_dir if args.stack_azimuth is None else args.stack_azimuth
             profile = dict(stack_dynamics.STACKS[args.stack])
-            if args.stack_margin is not None:  # a sweep's margin, both planes (the y plane 0.15 cal stiffer, as fitted)
-                profile['margin_cal'] = (args.stack_margin, args.stack_margin + 0.15)
+            if args.stack_margin is not None:  # a sweep's margin in the z plane; the y plane keeps its profile's offset
+                stiffer = profile['margin_cal'][1] - profile['margin_cal'][0]  # (a CG shift moves both planes alike)
+                profile['margin_cal'] = (args.stack_margin, args.stack_margin + stiffer)
+            if getattr(args, 'stack_pitch_forcing', None) is not None:
+                profile['pitch_forcing'] = args.stack_pitch_forcing  # 0: a symmetric wing (no camber)
             self.stack = stack_dynamics.Stack(profile, self.body.wind_e, self.body.wind_n, facing)
         self.apogee = 0.0  # the highest the body got (publish), for the study's LANDED line
         self.args = args
@@ -610,7 +695,7 @@ class _Sim:
         self.rows.setdefault(stream, []).append((self.clock or 0.0, *cells))
 
     def record(self, fields: dict) -> None:
-        """The `--record` rows of one answered frame: what it carried, and the left fin the answer commanded."""
+        """The `--record` rows of one answered frame: what it carried, and each fin the answer commanded."""
         if 'elevation' in fields and fields['elevation'] is not None:
             self.row('baro_icp10111', fields['elevation'])
         if fields.get('accel') is not None:
@@ -620,12 +705,14 @@ class _Sim:
         if fields.get('position') is not None:
             self.row('gnss', fields['position'][0] * 1e-7, fields['position'][1] * 1e-7)
         if self.answer is not None and self.answer['fins'] is not None:
-            self.row('servo_eleron_left', self.answer['fins'][0])
+            for surface, angle in zip(_FRAME_SURFACES, self.answer['fins']):
+                self.row(surface, angle)  # all three, so the cut's fused fins read as a board's
 
     def write_record(self, folder: str) -> None:
         """The `--record` rows as a Rust cut's streams (`<folder>/flight/<stream>.csv`, t_s first, ';')."""
         columns = {'sequencer': ('stage',), 'baro_icp10111': ('elevation',), 'imu_lsm6dso32': ('ax', 'ay', 'az'),
-                   'airspeed_sdp810': ('airspeed_cms',), 'gnss': ('lat', 'lon'), 'servo_eleron_left': ('angle',)}
+                   'airspeed_sdp810': ('airspeed_cms',), 'gnss': ('lat', 'lon')}
+        columns.update({surface: ('angle',) for surface in _FRAME_SURFACES})
         os.makedirs(os.path.join(folder, 'flight'), exist_ok=True)
         for stream, header in columns.items():
             with open(os.path.join(folder, 'flight', stream + '.csv'), 'w') as handle:
@@ -715,6 +802,8 @@ def _arguments() -> argparse.Namespace:
     parser.add_argument('--wind-dir', type=float, default=0.0)
     parser.add_argument('--spike', action='store_true')
     parser.add_argument('--glider-g', type=int, default=285)
+    parser.add_argument('--booster-g', type=int, help='the booster with its motor, grams (default plan B\'s TMS-7 '
+                        'figure: F15 201, E16 185); the boost carries it and the glider')
     parser.add_argument('--boost-cda', type=float, help="override the airframe's boost CdA, m^2 (a drag sweep)")
     parser.add_argument('--airframe', default='tms7', choices=sorted(sim_model.AIRFRAMES),
                         help="the physics' airframe (sim_model.AIRFRAMES); the board's flight entry gets its "
@@ -728,7 +817,9 @@ def _arguments() -> argparse.Namespace:
     parser.add_argument('--stack', default='tms7d', choices=sorted(stack_dynamics.STACKS),
                         help='--boost 6dof: the stack (tools/stack_dynamics.STACKS)')
     parser.add_argument('--stack-margin', type=float, help='--boost 6dof: the stack\'s static margin in calibers '
-                        '(its profile\'s otherwise; a sweep)')
+                        'in the z plane, the y plane its profile\'s offset from it (its profile\'s otherwise; a sweep)')
+    parser.add_argument('--stack-pitch-forcing', type=float, help='--boost 6dof: the stack\'s built-in pitch moment, '
+                        'rad/s^2 per Pa toward the dorsal side (its profile\'s otherwise; 0: a symmetric wing)')
     parser.add_argument('--boost-law', default='config', choices=('config', 'passive', 'hold', 'lean'),
                         help="BOOSTING's law over the board's config: passive (not a control stage), hold (plan B's), "
                              "lean (BC3); config (default) flies the config's")
@@ -903,14 +994,16 @@ def main() -> int:
             print('GATE FAILED: no answer on udp %s:%d in %.0f s' % (args.ip, SIM_PORT, _GATE_S))
             return 1
         print('SESSION', whoami.get('session'), args.motor, 'noise', args.noise, 'wind', args.wind)
+        # the pad's frames flow from the gate on: a clean takes minutes on a full card, and a channel left unfed that
+        # long reads as the board's lapses
+        flyer = threading.Thread(target=sim.run, daemon=True)
+        flyer.start()
         if args.clean:
             removed = board_clean.clean(board, whoami.get('session'))
             print('CLEANED %d %s' % (len(removed), board.raw('df')))
         if args.video:
             segment = '' if args.video_segment is None else ' segment=%d' % args.video_segment
             print('VIDEO START %s' % board.raw('video start' + segment))
-        flyer = threading.Thread(target=sim.run, daemon=True)
-        flyer.start()
         status, armed = board.ask('arm')
         if status != 'ok':
             print('ARM REFUSED:', json.dumps(armed))
@@ -986,7 +1079,7 @@ def main() -> int:
         # the control tick's figures over the flight (its counters live until the restore's reboot below): rate,
         # overruns, the largest lateness and work -- how fast the board reacts; and the card's: the video writer's,
         # the ring_saver's and the free space (the partition A/B, avionics-port.md "SD and flash file layout")
-        for label, line in (('CONTROL', 'control'), ('VIDEO', 'video stats'), ('RING', 'ring'), ('DF', 'df')):
+        for label, line in (('CONTROL', 'control'), ('VIDEO', 'video stats'), ('RING', 'ring')):
             try:
                 print('%s %s' % (label, board.raw(line)))
             except (transports.NoAnswer, OSError) as error:
@@ -1003,6 +1096,11 @@ def main() -> int:
                 if board.ask('health')[1].get('stage') == 'setting':
                     break
                 time.sleep(_HELD_S)
+            # `df` measures the card live, so the board answers it in SETTING only: asked once the run is back there
+            try:
+                print('DF %s' % board.raw('df'))
+            except (transports.NoAnswer, OSError) as error:
+                print('DF none (%s)' % error)
             board.ask(cc.build('set-config', ['board', json.dumps(saved)]))
             board.ask(cc.build('set-config', ['launch', json.dumps(launch)]))
             board.reboot()

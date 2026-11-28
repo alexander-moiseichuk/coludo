@@ -1,0 +1,12 @@
+# The ESP32-S3 board: 240 MHz, the console on the native USB, an 8 MB table on its flash at IDF's defaults (DIO,
+# 80 MHz), the caches at IDF's defaults (16 KB instruction, 32 KB data), the octal PSRAM at 80 MHz and in malloc; a
+# board without PSRAM boots on without it.
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_USE_MALLOC=y
+CONFIG_SPIRAM_MEMTEST=n
+CONFIG_SPIRAM_IGNORE_NOTFOUND=y

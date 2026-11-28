@@ -207,7 +207,7 @@ fn component(context: &Context, implementation: &str, name: &str, now_us: u64) -
                 rate_dps: vector("rate"),
             }
         }
-        "neo6mv2" | "atgm336h" | "neom8n" => gnss(topology, name, now_us),
+        "neo6mv2" | "atgm336h" | "neom8n" => gnss(context, name, now_us),
         "gnss_calib" => match crate::gnss::calibration_inspection() {
             Some(([east, north], samples, frozen)) => Own::GnssCalib {
                 drift_e: (east * 1000.0).round() / 1000.0,
@@ -251,11 +251,28 @@ fn component(context: &Context, implementation: &str, name: &str, now_us: u64) -
 }
 
 /// The GNSS's own keys: its fix, sky and line figures, and its latest position, altitude, elevation and speed while
-/// inside their windows; no keys before its thread runs.
-fn gnss(topology: &crate::devices::Topology, name: &str, now_us: u64) -> Own {
+/// inside the GNSS's own `provides` timeouts (the quantity's shared window when the config gives none); no keys
+/// before its thread runs. Not the shared window: that is the primary tier's (a barometer's 200 ms for the
+/// altitude), which the GNSS's 1 Hz GGA altitude meets a fifth of the time, so a 3D fix showed no altitude.
+fn gnss(context: &Context, name: &str, now_us: u64) -> Own {
+    let topology = context.topology;
+    let entries = board_config::entries(&context.config.document);
+    let provides = entries
+        .iter()
+        .find(|entry| entry.name == name)
+        .map(board_config::provides)
+        .unwrap_or_default();
+    let window_us = |quantity: &str, shared_us: u32| {
+        provides
+            .iter()
+            .find(|provide| provide.quantity == quantity && provide.timeout_ms > 0)
+            .map_or(shared_us, |provide| provide.timeout_ms.saturating_mul(1000))
+    };
     let scalar = |quantity: &str| {
         let parameter = topology.scalar(quantity)?;
-        parameter.channel(name)?.recent(parameter.window_us(), now_us)
+        parameter
+            .channel(name)?
+            .recent(window_us(quantity, parameter.window_us()), now_us)
     };
     match crate::gnss::inspection() {
         Some(state) => Own::Gnss {
@@ -265,7 +282,11 @@ fn gnss(topology: &crate::devices::Topology, name: &str, now_us: u64) -> Own {
             fix_quality: state.fix_quality,
             position: topology
                 .position("position")
-                .and_then(|parameter| parameter.channel(name)?.recent(parameter.window_us(), now_us))
+                .and_then(|parameter| {
+                    parameter
+                        .channel(name)?
+                        .recent(window_us("position", parameter.window_us()), now_us)
+                })
                 .map(|[latitude, longitude]| [f64::from(latitude) * 1e-7, f64::from(longitude) * 1e-7]),
             altitude_m: scalar("altitude"),
             elevation_m: scalar("elevation"),

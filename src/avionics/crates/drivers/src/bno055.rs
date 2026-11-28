@@ -107,6 +107,27 @@ pub const UNITS: u8 = 0x00;
 /// SYS_ERR: why SYS_STATUS reads 1 (9: the fusion's configuration refused).
 pub const SYS_ERR: u8 = 0x3A;
 
+/// ST_RESULT: the power-on self-test's bits, 1 for passed: the MCU 3, the gyroscope 2, the magnetometer 1, the
+/// accelerometer 0.
+pub const ST_RESULT: u8 = 0x36;
+
+/// ST_RESULT with all four power-on self-tests passed.
+pub const SELF_TEST_PASSED: u8 = 0x0F;
+
+/// ST_RESULT's bits by name, bit 0 first.
+const SELF_TESTS: [&str; 4] = ["accelerometer", "magnetometer", "gyroscope", "mcu"];
+
+/// SYS_TRIGGER's Self_Test bit (write-only): the built-in self-test, honoured in CONFIG mode only. Written alone:
+/// the register's other bits reset the chip (RST_SYS) or move it onto an external crystal (CLK_SEL).
+const SELF_TEST_TRIGGER: u8 = 0x01;
+
+/// SYS_ERR's code for a built-in self-test that failed.
+pub const SELF_TEST_FAILED: u8 = 0x03;
+
+/// The built-in self-test's run, ms: the datasheet's "wait for 400 ms", the bus left alone (no completion flag:
+/// SYS_STATUS is updated only on a failure).
+pub const BUILT_IN_TEST_MS: u32 = 400;
+
 /// SYS_TRIGGER: [`RESET`] resets the chip.
 pub const SYS_TRIGGER: u8 = 0x3F;
 
@@ -263,6 +284,46 @@ pub struct Bno055 {
     refused: Option<u8>,
 }
 
+/// What the built-in self-test reported ([`Bno055::built_in_test`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BuiltInTest {
+    /// SYS_ERR before the test: a set one the test leaves as it was makes the verdict inconclusive.
+    pub baseline: u8,
+    /// SYS_ERR after it: 0 passed, [`SELF_TEST_FAILED`] failed, anything else no verdict.
+    pub error: u8,
+    /// ST_RESULT after it: bits 0..2 the accelerometer, magnetometer, gyroscope (bit 3 keeps the power-on MCU test).
+    pub bits: u8,
+}
+
+impl BuiltInTest {
+    /// What failed, in a few words; empty for a pass. The test writes SYS_ERR itself: MEASURED on the taster, a 9
+    /// left over from a refused fusion the bring-up had long recovered (SYS_STATUS 5, fusing) read 0 after the test,
+    /// ST_RESULT 0x0F. So a set baseline is no verdict only when the test left it unchanged.
+    pub fn failures(&self) -> Vec<String> {
+        if self.baseline != 0 && self.error == self.baseline {
+            return vec![format!("sys_err {:02x} before and after: no verdict", self.baseline)];
+        }
+        let mut failures = Vec::new();
+        match self.error {
+            0 => {}
+            SELF_TEST_FAILED => failures.push("bist failed".to_string()),
+            code => return vec![format!("sys_err {code:02x}: no verdict")],
+        }
+        failures.extend(self_test_failures(self.bits | 0x08).into_iter().map(String::from));
+        failures
+    }
+}
+
+/// The parts whose power-on self-test failed, by ST_RESULT's `bits`: empty when all four passed.
+pub fn self_test_failures(bits: u8) -> Vec<&'static str> {
+    SELF_TESTS
+        .iter()
+        .enumerate()
+        .filter(|(bit, _)| bits & (1 << bit) == 0)
+        .map(|(_, name)| *name)
+        .collect()
+}
+
 /// Whether a learned `profile` can be put in force: both radii (the last two words) inside the datasheet's range and
 /// above 0. A radius of 0 is a part that learned nothing, and the chip refuses NDOF with it (SYS_ERR 9).
 pub fn profile_valid(profile: &[u8; PROFILE_BYTES]) -> bool {
@@ -353,6 +414,67 @@ impl Bno055 {
         bus.write_read(self.address, &[CHIP_ID], &mut identity)
             .map_err(Fault::Bus)?;
         Ok(identity[0])
+    }
+
+    /// Read ST_RESULT: the power-on self-test the part ran at its last reset ([`SELF_TEST_PASSED`] when all four
+    /// passed; [`self_test_failures`] names the rest). A read only, so a probe can ask it in any mode.
+    pub fn self_test<Bus: I2c>(&self, bus: &mut Bus) -> Result<u8, Fault<Bus::Error>> {
+        let mut bits = [0u8; 1];
+        bus.write_read(self.address, &[ST_RESULT], &mut bits)
+            .map_err(Fault::Bus)?;
+        Ok(bits[0])
+    }
+
+    /// The built-in self-test (the datasheet's BIST, section 3.9.2): SYS_ERR as a baseline, CONFIG mode (read back:
+    /// the trigger is ignored outside it), SYS_TRIGGER's Self_Test alone, [`BUILT_IN_TEST_MS`] with the bus left
+    /// alone, SYS_ERR (before leaving CONFIG: a refused NDOF would overwrite it) and ST_RESULT; then the flight mode
+    /// again through the re-arm (CONFIG, the units, NDOF read back), whatever happened. The fusion is off for about
+    /// half a second and its Euler reads zero for 60-80 ms after (judged Starting): the bench or the pad only. Bosch's
+    /// own bno055_set_selftest switches modes inside the test's window and never reads the result: not followed.
+    ///
+    /// Errors: a bus failure, CONFIG not taken ([`Fault::Configuration`]), or the re-arm's.
+    pub fn built_in_test<Bus: I2c>(
+        &mut self,
+        bus: &mut Bus,
+        delay: &mut dyn DelayNs,
+    ) -> Result<BuiltInTest, Fault<Bus::Error>> {
+        let measured = self.run_built_in_test(bus, delay);
+        let restored = self.rearm(bus, delay);
+        let measured = measured?;
+        restored?;
+        Ok(measured)
+    }
+
+    /// The built-in self-test's run, the part left in CONFIG mode.
+    fn run_built_in_test<Bus: I2c>(
+        &mut self,
+        bus: &mut Bus,
+        delay: &mut dyn DelayNs,
+    ) -> Result<BuiltInTest, Fault<Bus::Error>> {
+        let mut byte = [0u8; 1];
+        bus.write_read(self.address, &[SYS_ERR], &mut byte)
+            .map_err(Fault::Bus)?;
+        let baseline = byte[0];
+        self.set_mode(bus, delay, MODE_CONFIG)?;
+        bus.write_read(self.address, &[OPR_MODE], &mut byte)
+            .map_err(Fault::Bus)?;
+        // bit 4 is reserved and resets to 1
+        if byte[0] & 0x0F != MODE_CONFIG {
+            return Err(Fault::Configuration);
+        }
+        bus.write(self.address, &[SYS_TRIGGER, SELF_TEST_TRIGGER])
+            .map_err(Fault::Bus)?;
+        delay.delay_ms(BUILT_IN_TEST_MS);
+        bus.write_read(self.address, &[SYS_ERR], &mut byte)
+            .map_err(Fault::Bus)?;
+        let error = byte[0];
+        bus.write_read(self.address, &[ST_RESULT], &mut byte)
+            .map_err(Fault::Bus)?;
+        Ok(BuiltInTest {
+            baseline,
+            error,
+            bits: byte[0],
+        })
     }
 
     /// Read one sample of the block.

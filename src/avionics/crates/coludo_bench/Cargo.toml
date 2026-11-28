@@ -1,0 +1,41 @@
+[package]
+name = "coludo_bench"
+description = "The Coludo board bench (doc/benches/coludo): one suite for every platform -- CPU, memory, the no_std codecs and, where std runs, the flight code itself -- the platforms' own cases in their runners"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[features]
+# std platforms (a host, ESP-IDF) run the flight code; a no_std runner (the RP2350) takes `default-features = false`
+default = ["flight"]
+flight = [
+    "dep:board_config",
+    "dep:control",
+    "dep:controller",
+    "dep:databoard",
+    "dep:recorder",
+    "dep:sequencer",
+    "dep:serde_json",
+    "dep:sim_link",
+]
+
+[dependencies]
+cc_protocol.workspace = true
+flash_ring.workspace = true
+recorder_wire.workspace = true
+libm.workspace = true
+board_config = { workspace = true, optional = true }
+control = { workspace = true, optional = true }
+controller = { workspace = true, optional = true }
+databoard = { workspace = true, optional = true }
+recorder = { workspace = true, optional = true }
+sequencer = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+sim_link = { workspace = true, optional = true }
+
+# the host's own run: `cargo run --release -p coludo_bench` (a build machine's log, kept out of the repository)
+[[bin]]
+name = "coludo_bench"
+path = "src/bin/host.rs"
+required-features = ["flight"]

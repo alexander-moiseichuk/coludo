@@ -5,7 +5,7 @@ Coludo project, copyright under MIT license, Alexander Moiseichuk
 The operator's console for an avionics (Rust) board, over its USB-serial port (UART0, the CH343P).
 
 The board speaks the CC line protocol everywhere (doc/specs/cc-protocol.md), the Glider Command Language included
-(src/avionics/firmware/src/gcl.rs): `command [sub] [word ...] name=value ...`. This tool writes exactly that --
+(src/avionics/crates/gcl): `command [sub] [word ...] name=value ...`. This tool writes exactly that --
 each `name=value` goes as a named parameter, its value encoded as the hub encodes it (`base64:` for a space) -- and
 renders the replies for a person: base64 decoded, JSON pretty-printed, `help` as a readable list.
 

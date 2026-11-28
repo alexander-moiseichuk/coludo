@@ -1,0 +1,3 @@
+# vendor.sh makes it: esp-idf-sys 0.38.1 from cargo's registry with esp-idf-sys-s31.patch
+/esp-idf-sys/
+/esp-idf-sys.incoming/

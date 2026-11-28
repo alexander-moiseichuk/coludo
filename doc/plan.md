@@ -57,14 +57,14 @@ Required hardware and the phased development roadmap. Architecture lives in
   noise/wind/spike sweeps + corner cases); **perf cluster** (nav-heading cache, zero-alloc
   mixer, GC-disabled-in-flight, sleeping CPU-load probe → **7.2 W → 3.6 W**); spike injection;
   the TMS-7 flight envelope + airframe notes in `coludo.md`. Bench re-run + numbers refreshed.
-- **Phase 5 (field testing) — done (2026-10-05).** The first launch day was
-  [2026-10-03 at HPRC](../launches/20261003/README.md) (09-05 was cancelled for weather): the TMS-7 booster test
-  succeeded (~470 m, 14.9 g peak, 125 m/s); TMS-7C looped and crashed in the boost
-  ([its video](../launches/20261003/TMS-7C/video.mp4)); TMS-7D and 7E did not separate (7E's PCB broke, no data);
+- **Phase 5 (field testing) — done (2026-10-05).** The first launch day was [2026-10-03 at
+  HPRC](../launches/20261003/README.md) (09-05 was cancelled for weather): the TMS-7 booster test succeeded (~470 m,
+  14.9 g peak, 125 m/s); TMS-7C looped and crashed in the boost ([its video](../launches/20261003/TMS-7C/video.mp4));
+  TMS-7A and 7B flew worse than expected (a wrong balance); TMS-7D and 7E did not separate (7E's PCB broke, no data);
   TMS-7F was not assembled in time. The next launch flies **TMS-8**
   ([`launches/20261205/TMS-8`](../launches/20261205/TMS-8/README.md)). The ladder: see below.
 - **Phase 6 — the Rust avionics (`src/avionics`, branch `lmoiseichuk/phase6_rustification`) — done 2026-10-14.**
-  The flight firmware left MicroPython: plan B (`src/glider`, frozen at tag `micropython_plan_B_3`) ported to Rust on
+  The flight firmware left MicroPython: plan B (`src/glider`, frozen at tag `micropython_plan_B_4`) ported to Rust on
   the same board, milestone by milestone, against golden vectors and plan B's own code (the plan and every
   milestone's status: [`specs/avionics-port.md`](specs/avionics-port.md)).
   - **Every milestone done** (M1-M16, M18-M21; M17 became M11b): the CC surface, config, the flash ring with its
@@ -92,18 +92,58 @@ Required hardware and the phased development roadmap. Architecture lives in
   its CAD (`.stp`, for the analysis) and its weight arrive: the polar and the stack profile from them, then the
   launch config ([`launches/20261205/TMS-8`](../launches/20261205/TMS-8/README.md): the visual fin trims and
   `final_approach_agl`) and the field-day checks ([`field_checks.md`](field_checks.md): a real GNSS fix, the beacons'
-  range, the batteries' time). Carried over from phase 6's close:
+  range, the batteries' time).
+  - **The V1 frame arrived (2026-11-15, `eeb79d7`; [`models/TMS-8/v1`](../models/TMS-8/v1/README.md),
+    [`sims/TMS-8-stl_v1`](sims/TMS-8-stl_v1/README.md)).** TMS-8 is now the model and its instances are TMS-8A
+    (camera + logger, 240 g, booster 135 g), 8B (7C's electronics, 282 g, booster 123 g), 8C (7F's electronics,
+    3 x MG90S, printing), maybe 8D. From its STL: a 749 cm² cranked delta (812 cm² with the tip fins), L/D ~6.9 against
+    the planning 8. Two findings before any flight:
+    - **The stack is unstable in the boost:** -2.2 / -1.5 cal in the wing's plane, the open delta on top being a
+      canard of 4.8x the booster fins. Every stack as built loops off the rail in the 6-DoF, and 8C's lean law (its
+      surfaces ahead of the stack's CG) does worse than passive.
+    - **The glide:** the cambered wing pitches nose-down beyond what the tip fins can trim at the planned 150-180 mm
+      balance.
+
+    The operator's plan: assemble the three electronically ready airframes, gather the safe data first (swing tests,
+    glide tests, the boosters alone), then the improvements.
+  - **The V2 frame arrived (2026-11-26, `63c89b8`; [`models/TMS-8`](../models/TMS-8/README.md),
+    [`sims/TMS-8-stl_v2`](sims/TMS-8-stl_v2/README.md)).** A more classical layout with thinner wings: 8A (180.8 g,
+    no servos) and 8C (249 g) fly it, 8B keeps V1. It fixes the trim and not the boost:
+    - **The glide:** the elevons trim a lift coefficient of 0.3 at -7.9° at 172 mm; 8C's L/D is 5.4 trimmed, and in
+      the SITL its landing is no worse than V1's.
+    - **The boost:** every V2 stack as built loops, -2.19 cal (8C) and -2.89 cal (8A) in the wing's plane (-3.02 /
+      -3.72 with the wing's downwash on the booster fins); BOOSTING stays passive.
+    - **The balance:** at V1's print density, the payload as far forward as it fits, the gliders balance at 186.3 mm
+      (8A) and 190.8 mm (8C, its neutral point), not 172: weigh the frames first.
+  - Carried over from phase 6's close:
   - a fast first heading capture after the separation or a warm start (at 7.5 the filter needs ~10 s to find north,
     at 5 ~2 s), and the wind estimate gated until then;
   - the stack's boost envelope: the placeholder (TMS-7D's stack, 0.84 calibre) loops at 6 m/s in 4 of 30 seeds; the
-    lean law needs at least 1.0 calibre there, or the 1.5 m rail; set a launch wind limit;
+    lean law needs at least 1.0 calibre there, or the 1.5 m rail; set a launch wind limit. (Superseded 2026-11-15: the
+    printed TMS-8's own stack is below zero, above.) The 10-03 wing pair (7A,
+    7B) points the same way: both flew worse than expected on a wrong balance, so the next airframes carry more
+    weight forward and booster fins 2-3x larger;
+  - the VL53L4CX's full range (4-6 m): the Rust driver runs it in the L4CD ULD mode (~0.6 m measured on 7F), so at
+    TMS-8's `land_agl_m` 5 the barometer fires the landing; the range needs ST's VL53LX (histogram) driver;
   - the simulator: its magnetometer is mirrored against the Rust filter's frame (the magnetic fallback goes untested
     in simulation), and the vertical model clamps the coast at 0 g, so a positive accelerometer bias holds the apogee
     to the 12 s burnout timeout; after a loop the thrust gate can do the same on the board;
   - after a warm start mid-glide, wings level for a few seconds until the rebuilt filter has anchored its tilt and
     found the heading (the HITL reboot banked hard on a heading of 0); the control thread's gyro lost/back log line
     allocates (move it off the flight core);
-  - a fractional `course_shift` never goes into a plan B config (7C): plan B shifts an integer.
+  - the GNSS elevation backup: its ground latches on the first altitude, and 7F's first outdoor fix (2026-10-15,
+    NEO-6M: 4 satellites, HDOP 4.5) latched it at 18 m; sitting still, the altitude then wandered 16-28-1 m over 7
+    minutes. Latch the ground only on a good fix (or average it over the pad), and never land on it alone;
+  - the GNSS: TMS-8 flies the NEO-M8N with the BT-580 antenna
+    ([`benches/gnss-20261015`](benches/gnss-20261015/README.md)); still to run under open sky, from a cold
+    power-up: the time to first fix and the altitude spread, and the 5x15 mm chip antenna (~3 g) beside it;
+  - a fractional `course_shift` never goes into a plan B config (7C): plan B shifts an integer;
+  - a landing without the GNSS (the operator, 2026-10-17). Today a GNSS lost on the pad leaves the guidance at
+    tier 3: a heading from the launch point (the arm's, or the pad's last fix) toward the zone, flown on a heading
+    that only the GNSS track ever pulled onto north. The SITL with `--faults gnss@2` and a 20 s pad misses by
+    ~1.1 km (median of 20 seeds). It needs north from the magnetometer (first un-mirror the simulator's, above), then
+    dead reckoning from the pad: the filter's heading, the pitot's airspeed (or the polar's), and a wind (the last
+    estimate, or the operator's figure entered on the pad). The same SITL scenario measures it.
 - **Plan B firmware / toolchain (TMS-7C) — MicroPython `v1.29.0` OFFICIAL** (moved off `preview.414.g533a154c8a`
   on 2026-09-04; the full board suite is **57/57** on it, no delta). The repo `mpy-cross` is still
   `preview.417` and stays there deliberately: the contract between compiler and runtime is the **mpy
@@ -122,6 +162,36 @@ Required hardware and the phased development roadmap. Architecture lives in
 - **Rust firmware / toolchain (the taster, TMS-7F)** — nightly Rust (`src/avionics/firmware/rust-toolchain.toml`: the
   P4 target is Tier 3; the host crates build on stable) on ESP-IDF `v5.5.5`, pinned (6.0.0-6.0.2 broke SD + esp_hosted
   together). Flashed by `src/avionics/firmware/flash.sh` over USB, or by `tools/ota.py` (the console or Wi-Fi).
+- **ESP32-P4 silicon v3.2 -- the v3 build is January's work, for the February boards.** The fleet's WaveShare P4-WIFI6 boards of revision
+  v1.3 are the taster, 7C and 7F and three spares; five bought in October 2026 are v3.2 (ROM eco7, 32 MB flash). Two
+  more P4 boards of v1.3 carry only 16 MB of flash (Winbond) on the P4's own USB, too small for the partition table. The
+  firmware is built for v1.x only (`ESP32P4_SELECTS_REV_LESS_V3`); IDF builds the two lines exclusively, and
+  `flash.sh` refuses a v3 board, and any board without 32 MB of flash. A v3 build brings 400 MHz (360 now) and the camera ISP's library (none for v1.x), but
+  nothing TMS-8 needs, and it costs a second build flavour plus its validation (the restart workaround, the PSRAM and
+  flash timing, the C6's shipped esp_hosted against our pinned 2.7.0, a HITL health run). v1.3 is end of life, so the
+  v3 build becomes due when the v1.3 boards run short: after the four gliders of 2026-12-05 (two of them on spare v1.3
+  boards) pessimistically three v1.3 boards remain, enough for January; from February the Coludo 2.0 boards carry the
+  WaveShare P4 of v3.2 (the operator, 2026-10-17: staying on WaveShare is easier than the FireBeetle 2).
+  Espressif's v3.x note ([ESP32_P4_v3.x_Upgrade](https://www.espressif.com/en/news/ESP32_P4_v3.x_Upgrade),
+  2026-05-08) lists what v3 adds: 400 MHz, the ISP's black level, dead pixel, white balance and crop stages, the PPA's
+  32x32 blocks and YUV422/YUV420, a 160 MHz I2S clock, a dedicated RNG, Zb, AES DPA resistance and ECC P-384. For
+  Coludo that is ~11 % more CPU (mostly the video's; the control tick uses at most ~1.5 of its 10 ms) and a better
+  camera image. The video path has no v1.x workaround to drop: the ISP already hands the H.264 encoder its
+  O_UYY_E_VYY layout (`coludo_video.c`). The board-level changes of v3 (the VDD pin, the USB_DP pull-down, the DCDC
+  parts) are WaveShare's: we fly their boards and never place the chip.
+- **DFRobot DFR1237 (FireBeetle 2 ESP32-P4 kit) -- a CI test board, and the fallback**: on-device tests and benches
+  that need no Wi-Fi (the C6 and its link left out), and a test board if neither the v1.3 nor the v3.2 WaveShare
+  boards work. For CI it needs only the 16 MB partition table and the console on its USB-Serial/JTAG. Further out,
+  the ESP32-S31 looks like the best option, but it is too new for now. Two on hand: P4 v1.3 (P4NRW32,
+  32 MB PSRAM in the package), a 16 MB Winbond flash, its C6 (ESP32-C6-MINI-1-N4) wired exactly like the WaveShare's
+  (SDIO slot 1, 4-bit, CLK 18, CMD 19, D0-D3 14-17, EN 54), so our esp_hosted settings carry over; the main board is
+  25.4 x 60 mm (~10 g, to weigh). Its C6 ships Espressif's esp-hosted-mcu slave in a pre-release 0.0.22 build whose
+  command numbers match our 2.7.0. A port needs: a 16 MB partition table (the ring 6.75 MiB, ~7 min at the flight
+  rate), the ring's size taken from its partition, `flash.sh` choosing the board's build, the console on the P4's
+  USB-Serial/JTAG (no CH343) or a USB-TTL on GPIO37/38, the layout declared (no ES8311 anchor), a pin map (46/47 and
+  26/27 are not broken out), and the SDIO lines' pull-ups (none on the board; another project's link stalled under
+  load without them). Check the C6 first: a 2025-10-31 batch has its image at the wrong offset (it boot-loops); it is
+  reflashed through the underside pads (IO9, TX, RX, GND) or, once it boots, over SDIO by the P4.
 
 ## Phase 5 — field testing
 
@@ -164,6 +234,31 @@ landing-zone numbers re-derive from the TMS-8 masses and geometry (`coludo.md`, 
   **Fly TMS-8 at 285 g**: a 48.0 m median, 26/50 in the zone, TMS-7's best (235 g: 42.3 m, 35/50) at the full
   build's mass. 235 g stays up longer but lands worse (orbit phase); 12 m/s wind (its trim speed) costs it 140 m. The
   boost drag moves the apogee +-30 m, the landing only by lottery. Open: a measured TMS-8 polar, then a re-run.
+
+**TMS-9, as the operator set it out (2026-11-27; "feasible"):** TMS-8's successor, from TMS-8C, for a longer glide.
+The objective is the glide's time: a higher apogee and a slower sink together, not a higher apogee that falls faster.
+The estimates and the steps' ranking are in
+[models/TMS-8](../models/TMS-8/README.md#more-apogee-the-drag-the-mass-and-a-redesign); the operator will implement
+them on TMS-9.
+- **A rhomboid body section**, widest in the middle, for a shorter, wider PCB (the board redesign under
+  consideration) and the servos, with every wall 1.5 mm. The operator's guess: the glider's body from ~165 to
+  ~130 g. The model's V2 frame is lighter already (Body + Lid 101-120 g, its walls 1.5 mm), and its rhomboid saves
+  ~20 g; the weighing or the CAD settles it.
+- **The wing swept further:** the same area on a longer chord and a shorter span.
+- **The steps, most glide time first** (8C's numbers; the F15, the boost held straight):
+  - a lighter frame, -20 to -35 g: +7 to +13 m, the glide +9 to +17 %;
+  - the servo heads faired or buried: +6 m, +14 %;
+  - a smoother surface: +7 m, +12 %;
+  - sharp trailing edges, tapered fin rears, the rear tapered: +5 m, +11 %;
+  - the booster fins' edges rounded: +6 m, +4 %; the rhomboid's own drag: +2 to +4 m, +4 %;
+  - all of them: 206-214 m against 166, the glide +74 to +88 % (estimates that compound: the order holds better
+    than the sizes).
+- **The swept, shorter wing costs the glide:** a fifth less span takes 16 % off its time. It buys the boost's
+  margin instead: +0.7 to +1.0 cal bare, ~+0.3 to +0.7 with the wing's downwash on the booster fins.
+- **The stack still loops** on these alone: 8C at about -1.9 to -1.4 cal bare, -3.1 to -2.5 with the downwash. It
+  also needs the bigger, light booster fins or less wing ahead of the stack's CG.
+- **Next:** its CAD through `tools/model_analysis_v2.py` (the lattice, the margins, the polar, the drag and the
+  masses), the frame's weighing, and whether the printed leading edges are blunt.
 
 Supporting precision + tooling (continue alongside / from Phase 4):
 
@@ -789,6 +884,19 @@ review, the merge-to-one-board analysis and the bus-split decision live in
   impact — the decision needs one real capture logging through separation first. The first real capture
   (2026-10-03, TMS-7 on an F15 at 228 g): a **14.9 g** boost peak, 93 % of the BMI323's ±16 g, and shocks of at
   least 19 g (50 Hz filtering flattens them). None has logged through a separation yet.
+
+### Coludo 2.0 board (February 2027 onward)
+
+The operator's plan (2026-10-17), for the launches after January:
+
+- **Wider**, to sit better in the TMS-8 frame, with the small parts moved apart for easier hand soldering. Since
+  2026-11-27 also under consideration: shorter, for TMS-9's rhomboid body (above).
+- **The WaveShare P4 of silicon v3.2** (five on the shelf), so the firmware's v3 build is due in January.
+- **GNSS: the NEO-6M or the NEO-M8N** footprint and wiring; the ATGM336H is dropped (it never fixed well: 10-03 and the
+  10-04 bench).
+- **Three control channels, each servo on its own current monitor**: an INA3221 (three channels on one I2C address),
+  accurate enough for a servo's current (the INA226 stays where a single rail needs fine steps). Needs an INA3221
+  driver in `crates/drivers`, tested on proper.
 
 ## Required hardware
 

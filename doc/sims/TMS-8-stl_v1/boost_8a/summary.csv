@@ -1,0 +1,5 @@
+law;margin_cal;wind_ms;flights;loops;median_path_min_deg;median_tilt_max_deg;median_apogee_m;median_aloft_s;in_zone
+passive;-2.19;0.0;3;3;-89.9;179.9;16;8.6;0
+passive;-2.19;3.0;3;3;-89.6;176.1;9;8.5;0
+passive;-2.19;4.5;3;3;-80.6;178.0;9;8.7;0
+passive;-2.19;6.0;3;3;-69.2;175.4;8;8.4;0

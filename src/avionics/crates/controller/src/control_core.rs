@@ -27,7 +27,7 @@ use recorder::{Cell, Rows};
 use sequencer::{Decider, FlightFlag, FlightWriter, Stage, StageMachine, Transition, VetoEdge};
 use serde_json::Value;
 
-use crate::inputs::{FlightQuantities, StageSources};
+use crate::inputs::{FlightQuantities, Pad, StageSources};
 use crate::topology::Topology;
 
 /// The flight.csv sample period, µs (plan B `telemetry_ms` 100: the control state SAMPLED, not traced).
@@ -323,6 +323,8 @@ struct FlightDuty {
     rows: Rows<'static>,
     /// The next flight.csv sample, µs.
     next_sample_us: u64,
+    /// The last fresh fix seen in SETTING: the launch point when the mission holds none (inputs [`Pad`]).
+    pad: Pad,
 }
 
 impl FlightDuty {
@@ -349,6 +351,7 @@ impl FlightDuty {
             quantities: FlightQuantities::new(topology),
             rows: setup.rows,
             next_sample_us: 0,
+            pad: Pad::default(),
         }
     }
 
@@ -358,9 +361,11 @@ impl FlightDuty {
         let now_us = hooks.now_us();
         let flight = writer.flight();
         let (landing, set_launch) = hooks.mission();
+        let launch = self.pad.launch(flight.stage, set_launch);
         let step = self
             .quantities
-            .step(now_us, flight.stage, flight.armed, landing, set_launch, hooks.drift());
+            .step(now_us, flight.stage, flight.armed, landing, launch, hooks.drift());
+        self.pad.latch(flight.stage, step.guidance.position.as_ref());
         if self.law.step(&step) {
             hooks.fins(self.law.angles());
         }

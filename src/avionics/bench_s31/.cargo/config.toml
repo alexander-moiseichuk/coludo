@@ -1,0 +1,16 @@
+# coludo_bench's ESP32-S31 build: bench/build.sh s31 sets MCU, the sdkconfig files, the target dir and
+# CARGO_WORKSPACE_DIR (this folder, for esp-idf-sys's root crate), and activates the variant's ESP-IDF tree, which
+# esp-idf-sys then takes as it is (fromenv): it never clones, updates or deletes a tree. Host crates do not read this.
+[build]
+target = "riscv32imafc-esp-espidf"
+
+[target.riscv32imafc-esp-espidf]
+linker = "ldproxy"
+rustflags = ["--cfg", "espidf_time64"]
+
+[unstable]
+build-std = ["std", "panic_abort"]
+
+[env]
+ESP_IDF_SYS_ROOT_CRATE = "coludo_bench_esp_s31"
+ESP_IDF_TOOLS_INSTALL_DIR = "fromenv"
