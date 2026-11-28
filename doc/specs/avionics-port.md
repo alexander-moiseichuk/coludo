@@ -928,7 +928,17 @@ for these parts.
         records no video and keeps the encoder's ~138 KB of internal RAM;
       - the Bayer order, on a real colourful scene in each order (`bayer=0..3`), never on the bars (done for 8C's
         Arducam 2026-11-28: GBRG);
-      - a daylight clip: `ae`, the trim's converged gains, the focus and the IR filter;
+      - a daylight clip: `ae`, the trim's converged gains, the focus and the IR filter. 8C's B0033 has a 650 nm
+        IR-cut filter (its NoIR twin is B003301). The levers if its colour is off in sun (researched 2026-11-28):
+        - Espressif's `ov5647_default.json` is one colour matrix for every light, from an unnamed Raspberry-Pi-style
+          module, with no AWB or lens-shading section. Raspberry Pi's libcamera `ov5647.json` holds six measured
+          matrices by colour temperature (another P4 project took its 4700 K one).
+        - The P4's ISP runs lens-shading correction on v1.x (only white-balance gains, black level and crop need
+          v3); the sensor's own LENC runs on uncalibrated power-on coefficients (`0x5000 = 0xff`; Linux turns it
+          off). Raspberry Pi's tables put the 1080p corners at ~60 % brightness, slightly cyan.
+        - esp_ipa 2.5.0 (2026-11-11) ships a library for v1.x, but the OV5647 file gives it no AWB or LSC to run.
+        - The Bayer trap is Espressif's issue #16 ("Color distorted on ov5647"): the mirror moves the phase; its
+          reporter set the ISP-mirror bit too (`0x3821 = 0x07`) to keep it;
       - the mounting rotation.
   - **The pipeline stays open across recordings:** a second `video start` failed `No memory for reference
     frame`. The H.264 encoder needs a contiguous block of INTERNAL RAM, and after a recording (or ~40 s of Wi-Fi
