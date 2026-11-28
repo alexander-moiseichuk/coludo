@@ -235,6 +235,23 @@ landing-zone numbers re-derive from the TMS-8 masses and geometry (`coludo.md`, 
   build's mass. 235 g stays up longer but lands worse (orbit phase); 12 m/s wind (its trim speed) costs it 140 m. The
   boost drag moves the apogee +-30 m, the landing only by lottery. Open: a measured TMS-8 polar, then a re-run.
 
+**TMS-9, as the operator set it out (2026-11-27; "feasible"):** TMS-8's successor, for more apogee and less mass.
+The estimates are in [models/TMS-8](../models/TMS-8/README.md#more-apogee-the-drag-the-mass-and-a-redesign).
+- **A rhomboid body section**, widest in the middle, for a shorter, wider PCB (the board redesign under
+  consideration) and the servos. Its shorter perimeter is stiffer, so every wall can be 1.5 mm: the glider's body
+  from ~165 to ~130 g (the operator's guess).
+- **The wing swept further:** the same area on a longer chord and a shorter span.
+- **What the model expects** (estimates; the F15, the boost held straight):
+  - the -35 g: +13 m on 8C's numbers (166 -> 179 m) and 7-10 % less sink in the glide;
+  - the body's own drag: little, 3-6 %;
+  - the wing: the stack's margin +0.7 to +1.0 cal and its neutral point 10-30 mm aft, for ~16 % of the glide's L/D;
+  - with the other drag levers too (the servo heads faired, sharp trailing edges, the booster fins' edges rounded, a
+    smoother surface): ~216 m.
+- **The stack still loops** on these alone (8C's numbers: -1.8 to -1.4 cal). It also needs the bigger, light
+  booster fins or less wing ahead of the stack's CG.
+- **Next:** its CAD through `tools/model_analysis_v2.py` (the lattice, the margins, the polar, the drag and the
+  masses), and whether the printed leading edges are blunt.
+
 Supporting precision + tooling (continue alongside / from Phase 4):
 
 - **Nail the landing strip** — bank-to-turn lands ~85 m from the 40 m-wide strip centre (good sensors).
@@ -864,7 +881,8 @@ review, the merge-to-one-board analysis and the bus-split decision live in
 
 The operator's plan (2026-10-17), for the launches after January:
 
-- **Wider**, to sit better in the TMS-8 frame, with the small parts moved apart for easier hand soldering.
+- **Wider**, to sit better in the TMS-8 frame, with the small parts moved apart for easier hand soldering. Since
+  2026-11-27 also under consideration: shorter, for TMS-9's rhomboid body (above).
 - **The WaveShare P4 of silicon v3.2** (five on the shelf), so the firmware's v3 build is due in January.
 - **GNSS: the NEO-6M or the NEO-M8N** footprint and wiring; the ATGM336H is dropped (it never fixed well: 10-03 and the
   10-04 bench).
