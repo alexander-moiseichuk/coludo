@@ -108,6 +108,12 @@ masses with their boosters: the planning `tms8` against the printed `tms8v1`.
   [the model's README](../../../models/TMS-8/v1/README.md) has its camber against its tip fins. For TMS-8C the
   controller would hold the pitch with the elevons far up, and that authority is missing from this table.
 
+**8B as it flies since 2026-11-27, without its tip fins and with no control:**
+[TMS-8-glide_compare](../TMS-8-glide_compare/README.md) flies `tms8v1_wing`, the wing alone (L/D 6.8 at 14.9 m/s,
+275 g), with every fin at neutral, as if it trimmed upright. It stays up 102 s from the ignition and flies 1.4 km in
+a straight line, landing 0.96-1.8 km from the pad wherever its heading points. As built it trims a lift coefficient
+of -0.16 and dives ([models/TMS-8](../../../models/TMS-8/README.md#tms-8b-without-its-tip-fins)).
+
 ## On the taster (HITL)
 
 The taster (Rust firmware, realtime HITL, real servos) flew the ten scenarios once at 300 g, TMS-8C's guess, as

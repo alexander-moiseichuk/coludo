@@ -210,6 +210,13 @@ the earlier run's. The earlier tms8v2s read 50.4 m, 28/50, 89.3 s, 197 m untrimm
   elevon at its best L/D at 172 mm, well inside its ±45° (V1 needed -20° and more), and its 1-g stall with -14.2° at
   an angle of attack of 17.1°.
 
+**Per instance, calm to 4.5 m/s, with the usual flight charts** (2026-11-27):
+[TMS-8-glide_compare](../TMS-8-glide_compare/README.md) flies 8C's flight law (20 SITL flights) beside 8A with no
+control, as if 8A trimmed upright.
+- **8C:** 73 s from the ignition to the touchdown. In the zone at 3 and 4.5 m/s (5 of 5 each); 46-66 m out in calm
+  air and at 1.5 m/s.
+- **8A:** 122 s in a straight line, landing 0.77-1.8 km from the pad wherever its heading points.
+
 ## Re-run
 
 The commands as run on 2026-11-26, from the repo root on panda.

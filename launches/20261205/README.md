@@ -39,6 +39,12 @@ is TMS-8C's draft: 7F's electronics, the SEN0697 as on 7F, the NEO-M8N, three MG
 - **TMS-8C** (V2, three MG90S, BOOSTING passive): the boost loops as built (-2.19 cal, 16 of 16 SITL flights; it flies
   from 0 cal). The glide trims (-7.5°, L/D 5.4 at 13.3 m/s) and lands no worse than V1 in the SITL, at 172 mm; at the
   frame's estimate it balances at 190.8 mm, its neutral point.
+- **If the boosts go straight** ([doc/sims/TMS-8-glide_compare](../../doc/sims/TMS-8-glide_compare/README.md), the
+  SITL's flat F15, calm to 4.5 m/s):
+  - 8C glides ~64 s and lands in the zone at 3 and 4.5 m/s, 46-66 m out in calm air and at 1.5 m/s.
+  - 8A and 8B with no control, if they trimmed upright, would glide 93-113 s in a straight line and land 0.77-1.8 km
+    from the pad wherever their heading points: plan their recovery.
+  - As built the models trim both nose-down, so after the separation they push over instead.
 
 **V2's analysis** (8A and 8C; [models/TMS-8](../../models/TMS-8/README.md),
 [doc/sims/TMS-8-stl_v2](../../doc/sims/TMS-8-stl_v2/README.md)) **fixes the trim and not the boost**:

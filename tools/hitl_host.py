@@ -74,6 +74,10 @@ so --airframe and the Body take them as their own; the airframes sim_model carri
    (models/TMS-8/v1/README.md, tools/model_analysis.py): a cranked delta of 812 cm^2 with the tip fins, L/D 6.9 at a
    lift coefficient of 0.30 (13.6 m/s at TMS-8B's 282 g), the 1-g stall at 0.8 (8.3 m/s), the stack's CdA 0.0031 m^2.
    Not measured in flight: a glide test replaces it, as TMS-7's catapult did AIR_QUALITY.
+ * 'tms8v1_wing': TMS-8B as it flies since 2026-11-27, V1 without its tip fins: the wing alone, 747 cm^2 over 396 mm,
+   by the same build-up (tools/model_analysis.glide on the wing's lattice, no servo heads): L/D 6.8 at a lift
+   coefficient of 0.26 (14.9 m/s at 275 g), the 1-g stall 8.6 m/s, the stack's CdA 0.00265 m^2 (models/TMS-8, "TMS-8B
+   without its tip fins"). Untrimmed as 'tms8v1': at its balance the wing alone trims a lift coefficient of -0.16.
  * 'tms8v2': TMS-8's V2 glider (models/TMS-8/README.md, 63c89b8) as TMS-8C flies it (three servos, balanced at 172 mm),
    derived the same way by tools/model_analysis_v2.py but trimmed: V2 glides with its elevons trailing edge up, and
    its polar is the trimmed loading's. A swept wing of 810 cm^2 with the elevons at the body's sides, L/D 5.4 at a
@@ -84,6 +88,7 @@ so --airframe and the Body take them as their own; the airframes sim_model carri
 """
 HOST_AIRFRAMES: dict = {
     'tms8v1': {'air_quality': 6.9, 'trim_ms': 13.6, 'stall_ms': 8.3, 'boost_cda': 0.0031, 'mass_g': 282},
+    'tms8v1_wing': {'air_quality': 6.8, 'trim_ms': 14.9, 'stall_ms': 8.6, 'boost_cda': 0.00265, 'mass_g': 275},
     'tms8v2': {'air_quality': 5.4, 'trim_ms': 13.3, 'stall_ms': 9.0, 'boost_cda': 0.0033, 'mass_g': 249},
 }
 for _name, _frame in HOST_AIRFRAMES.items():
