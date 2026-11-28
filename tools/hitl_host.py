@@ -691,7 +691,7 @@ class _Sim:
         self.rows.setdefault(stream, []).append((self.clock or 0.0, *cells))
 
     def record(self, fields: dict) -> None:
-        """The `--record` rows of one answered frame: what it carried, and the left fin the answer commanded."""
+        """The `--record` rows of one answered frame: what it carried, and each fin the answer commanded."""
         if 'elevation' in fields and fields['elevation'] is not None:
             self.row('baro_icp10111', fields['elevation'])
         if fields.get('accel') is not None:
@@ -701,12 +701,14 @@ class _Sim:
         if fields.get('position') is not None:
             self.row('gnss', fields['position'][0] * 1e-7, fields['position'][1] * 1e-7)
         if self.answer is not None and self.answer['fins'] is not None:
-            self.row('servo_eleron_left', self.answer['fins'][0])
+            for surface, angle in zip(_FRAME_SURFACES, self.answer['fins']):
+                self.row(surface, angle)  # all three, so the cut's fused fins read as a board's
 
     def write_record(self, folder: str) -> None:
         """The `--record` rows as a Rust cut's streams (`<folder>/flight/<stream>.csv`, t_s first, ';')."""
         columns = {'sequencer': ('stage',), 'baro_icp10111': ('elevation',), 'imu_lsm6dso32': ('ax', 'ay', 'az'),
-                   'airspeed_sdp810': ('airspeed_cms',), 'gnss': ('lat', 'lon'), 'servo_eleron_left': ('angle',)}
+                   'airspeed_sdp810': ('airspeed_cms',), 'gnss': ('lat', 'lon')}
+        columns.update({surface: ('angle',) for surface in _FRAME_SURFACES})
         os.makedirs(os.path.join(folder, 'flight'), exist_ok=True)
         for stream, header in columns.items():
             with open(os.path.join(folder, 'flight', stream + '.csv'), 'w') as handle:
