@@ -723,29 +723,35 @@ fitted is not recorded:
 ## More apogee: the drag, the mass and a redesign
 
 The operator's question (2026-11-27): for the same mass, which raises the boost's apogee more? A wing swept further
-back (the same area on a longer chord and a shorter span), or a smaller body? And the redesign the operator proposes
-with a smaller PCB:
+back (the same area on a longer chord and a shorter span), or a smaller body? The redesign the operator proposes
+with a smaller PCB is TMS-9, and 8C is its starting point:
 - a rhomboid body section, widest in the middle for a shorter, wider PCB and the servos;
 - a shorter perimeter, stiffer, so every wall can be 1.5 mm (the operator's guess: the glider's body from ~165 g to
   ~130 g);
 - the wing swept further, with a longer chord and less span.
 
+**The objective is the glide's time** (the operator): a higher apogee and a slower sink together. A higher apogee that
+falls faster is not a step.
+
 These are estimates:
-- the drag's split is the build-up behind the boost CdA, not a measurement;
+- the drag's split is the build-up behind the boost CdA, and behind the glide's zero-lift drag: not a measurement;
 - the apogees are the point mass on the measured F15, held vertical ([above](#the-boost-held-vertical));
+- the glide's sink is the build-up's polar (CD = CD0 + K CL²) at today's lift coefficient, 8C's 0.28, scaled with
+  the square root of the mass. The glide runs straight from the separation, 9 m below the apogee;
 - the wing's change is Helmbold's lift slope, matched to the lattice's 2.691 /rad.
 
 **Where the boost's drag goes** (8C's 33.2 cm² of CdA; 8A's 30.1 has no servo heads):
 
 | part | drag area | share |
 |---|---|---|
-| the glider's skin friction: 2,016 cm² wetted, mostly the wing's two faces (the body's sides ~350 cm²) | 11.7 cm² | 35 % |
+| the glider's skin friction: 2,016 cm² wetted, mostly the wing's two faces (the body's sides ~220 cm², its top and bottom ~400) | 11.7 cm² | 35 % |
 | the booster: its tube's friction and its four fins' blunt edges (V1's 0.0031 less V1's glider) | 14.5 cm² | 44 % |
 | the glider's blunt bases at 0.12: the wing's trailing edge 13.4 cm², the fins' rear faces 11.9, the rear face around the tube 7.3, the sharklets 1.2 | 3.6 cm² | 11 % |
 | 8C's three servo heads and V1's remainder | 3.4 cm² | 10 % |
 
 TMS-7's booster alone, nose cone on, flew 9.4 cm² on 2026-10-03, so the booster's share may be below 14.5 cm² and the
-glider's above.
+glider's above. In the glide the booster is gone: 8C's zero-lift drag is the glider's 20.2 cm², of it the friction
+11.7, the bases 5.0 (the whole rear face counts there), the servo heads 3.4.
 
 **The glider seen from ahead** (the STL) is 44.5 cm²:
 - the body's 61 x 45 mm box: 27.3 cm²;
@@ -754,46 +760,65 @@ glider's above.
 The build-up has no term for it. A slender nose and a thin wedge leading edge cost little pressure drag at zero lift,
 and the friction's form factor (1.1) carries it. A blunt printed nose or leading edge would add a term (question 13).
 
-**Each idea, alone and together** (8C today 166 m at 50.2 m/s, 8A 199 m at 58.9 m/s; the margin is in the wing's
-plane):
+**TMS-9's steps from 8C, most glide time first** (each alone; 8C today 166 m at 50.2 m/s):
 
-| | drag area | mass | 8C | 8A | the stack's margin | the glide |
-|---|---|---|---|---|---|---|
-| the wing: the same area, span -20 %, sweep +10° | -0.3 cm², its trailing edge's base | — | 166 m | 199 m | +0.7 to +1.0 cal | L/D x0.84: 8C's glide 16 % shorter |
-| the wing: span -10 % | -0.15 cm² | — | 166 m | 199 m | +0.3 to +0.8 cal | L/D x0.94 |
-| the rhomboid body, the same 61 x 45 mm | -0.9 cm², its sides' friction; -2.1 with its nose's frontal drag halved | -35 g | 181-183 m | 214-218 m | -0.27 cal (8C), -0.38 (8A) | 7-10 % less sink: 8C's glide ~18 % longer |
-| its -35 g alone | — | -35 g | 179 m | 211 m | as above | as above |
-| the other levers: the servo heads faired, sharp trailing edges, the booster fins' edges rounded, a smoother surface | -12 cm² (8A: -9) | — | 193 m | 229 m | — | — |
-| all of it, with the 20 % wing | -13.2 cm² (8A: -10.2) | -35 g | 216 m | 254 m | +0.4 to +0.8 cal | 8C's glide ~19 % longer |
+| step | the boost's drag area | the glide's drag area | apogee | the glide's sink | the glide's time |
+|---|---|---|---|---|---|
+| a lighter frame: -20 g (the model) to -35 g (the operator's guess) | — | — | +7 to +13 m | -4 to -7 % | **+9 to +17 %** |
+| the servo heads faired or buried | -3.0 cm² | -3.2 cm² | +6 m | -9 % | **+14 %** |
+| a smoother surface, ~20 % less friction | -3.5 cm² | -2.3 cm² | +7 m | -7 % | **+12 %** |
+| sharp trailing edges, tapered fin rears, the rear tapered | -2.5 cm² | -2.5 cm² | +5 m | -7 % | **+11 %** |
+| the booster fins' edges rounded | -3.0 cm² | — | +6 m | — | +4 % |
+| the rhomboid's own drag, its shorter sides | -0.9 cm² (-2.1 with its nose) | -0.9 cm² | +2 to +4 m | -2 % | +4 % |
+| the wing: the same area, span -10 % | -0.15 cm² | K x1.14 | +0 m | +6 % | -6 % |
+| the wing: the same area, span -20 %, sweep +10° | -0.3 cm² | K x1.43 | +1 m | +19 % | **-16 %** |
+| all but the wing | -12.9 cm² | -8.9 cm² | 206-214 m | -28 to -30 % | +74 to +88 % |
+| all, the 20 % wing too | -12.9 cm² | -8.9 cm², K x1.43 | 206-214 m | -10 to -13 % | +39 to +50 % |
 
+- **The glider's own drag pays twice.** The servo heads, the surface and the edges cut the boost's drag and the
+  glide's: a higher apogee and a slower sink. The booster fins' edges pay once, in the apogee, since the booster drops
+  away. The percentages rest on the build-up's split of the glider's drag and on the assumed cuts (friction -20 %,
+  the heads gone, the bases halved). They compound in the last two rows, so the order holds better than the sizes.
+- **8A, for reference,** takes the same order without the servo heads (it has none): the lighter frame +7 to +13 m
+  and +10 to +19 %, the surface +10 m and +13 %, the edges +7 m and +12 %, the booster fins' edges +9 m and +5 %.
+  All but the wing: 244-252 m and +57 to +71 %.
+- **The lighter frame, and by how much.** V2's walls are already 1.5 mm (the geometry above), and only its lid is
+  3.5 mm. Its Body + Lid is 101-120 g (from 8A's weighing, and the estimate), not ~165 g: the guess's mass matches V1's frame.
+  On the model's frame the rhomboid saves ~20 g, from the lid at 1.5 mm and the shorter perimeter, at V1's mean print
+  density (solid walls print denser). The operator's -35 g stays beside it until the weighing (question 2) or the
+  CAD settles it.
+- **A lighter glider costs the boost's margin.** The whole glider sits ahead of the stack's CG, so 20-35 g out of the
+  frame, around its centre (209 mm), moves the stack's CG 6-16 mm aft: -0.15 to -0.27 cal for 8C, -0.21 to -0.38
+  for 8A.
 - **The frontal area is not where the drag is.** Halving the body's section does not halve the drag (the operator's
   ~49 -> 25 cm²; the STL reads the body's box at 27.3 cm² and the whole glider at 44.5). Most of the stack's drag is
   skin friction on the wing and the booster.
-  - **The perimeter:** the rhomboid's is 28 % shorter, 152 against 212 mm around 61 x 45 mm. Over the body's length
-    that is ~150 cm² less wetted area: -0.9 cm², 3 % of the drag.
-  - **The nose:** if its pressure drag were as large as a blunt body's (~0.1 on the section), halving the section
-    takes ~1.2 cm² more. That is 6 % in all: +4 m to 8C's apogee, on top of the mass's +13 m.
-- **Its mass is the bigger gain.** -35 g alone is +13 m (8C) and +12 m (8A), and the lighter glider sinks 7-10 % less.
-  But it costs the boost's margin: the whole glider sits ahead of the stack's CG. 35 g out of the frame, around its
-  centre (209 mm), moves the stack's CG 11-16 mm aft.
-- **The swept, shorter wing pays in the boost's stability, not its drag.**
-  - At the same area its friction stays the same; the shorter trailing edge saves a little base.
+  - **The perimeter:** the rhomboid's is 28 % shorter, 152 against 212 mm around 61 x 45 mm. Over ~250 mm of the
+    body that is ~150 cm² less wetted area: -0.9 cm², 3 % of the drag.
+  - **The nose:** a rounded one's pressure drag (~0.1 on its section) halves with the section: ~1.2 cm² more, 6 % in
+    all. A flat-faced printed front (~0.8) would make the section worth ~19 cm², and halving it would save ~29 % of
+    8C's drag (question 13).
+- **The swept, shorter wing buys the boost's margin, and costs the glide's time.**
+  - Its friction stays at the same area; only the shorter trailing edge saves a little base.
   - A fifth less span with 10° more sweep (the aspect ratio 2.73 -> 1.75) cuts the glider's normal force per degree
-    ~28 % and moves its centre 10-30 mm aft. 8C's margin goes from -2.19 to -1.5 to -1.2 cal: still a loop, since the
-    SITL flies 8C straight only from about 0 cal.
-  - The glide pays ~16 % of its L/D (5.4 -> ~4.5). With the rhomboid's lighter glider and the higher apogee,
-    "all of it" glides ~19 % longer than today.
-  - Its neutral point moves aft with it, which helps the balance. At the frame's estimate 8C balances at 190.8 mm,
-    today's neutral point; 10-30 mm further aft gives it a 5-16 % margin there.
+    ~28 %, and moves it 10-30 mm aft (assumed: it needs the chord added aft, and the elevons moved to the new
+    trailing edge).
+  - In the wing's plane 8C's margin gains +0.7 to +1.0 cal bare. With the wing's downwash on the + booster fins it
+    gains ~+0.3 to +0.7, since the shorter span raises their dε/dα from 0.54 to ~0.63 (an estimate). Take ~0.1 off
+    either if the wing's ~56 g moves aft with its area. Span -10 % gains +0.3 to +0.7 bare.
+  - The glide pays: K rises 1.43x, the L/D falls 16 % (5.4 -> ~4.5), so the glide is 16 % shorter at today's lift
+    coefficient, and ~24 % shorter in time at its own best-L/D speed, 9 % faster.
+  - Its neutral point moves aft, but the wing's mass and the balance move with it. At the frame's estimate the
+    margin there is a few percent of the ~233 mm chord, not the 5-16 % today's chord would suggest.
   - If the printed leading edges are blunt, the shorter, more swept edge also cuts their pressure drag: 17 cm² of the
     glider seen from ahead is the wing's.
 - **The rhomboid's packaging:** its height falls to nothing at its sides, so the PCB and the servos sit near the
   centre line (an MG90S stands 28.5 mm). The rear still holds the booster's 42 mm tube in the bore: the section
   shrinks only ahead of it.
-- **Together**, if the boost goes straight, the redesign and the other levers lift 8C from 166 to ~216 m and 8A from
-  199 to ~254 m. The stack's margin moves +0.4 to +0.8 cal, 8C to about -1.8 to -1.4: still a loop. What stops the
-  loop is [above](#what-it-would-take): less wing ahead of the stack's CG, and bigger, light booster fins. The swept,
-  shorter wing is a step on the first.
+- **Together**, if the boost goes straight, the steps lift 8C from 166 to ~206-214 m and 8A from 199 to ~244-252 m.
+  With the 20 % wing the stack's margin moves +0.3 to +0.8 cal (8C at about -1.9 to -1.4 bare, -3.1 to -2.5 with the
+  downwash): still a loop. What stops the loop is [above](#what-it-would-take): less wing ahead of the stack's CG, and
+  bigger, light booster fins. The swept, shorter wing is a step on the first, at the glide's expense.
 - A CAD of the redesign through `tools/model_analysis_v2.py` gives its own lattice, margins, polar, drag and masses
   (question 13).
 
@@ -805,8 +830,9 @@ all three, the 6-DoF's calm-air table above (`tms8a_v2_neutral`, `tms8c_v2`, V1'
   - the boost: [TMS-8-stl_v2](../../doc/sims/TMS-8-stl_v2/README.md) `boost_8a_neutral` and `boost_8a_neutral_270`
     (as built, 176 SITL flights); `boost_8a` and `boost_8a_270` (its fins at -7.9°, not as built, 208);
   - the glide: [TMS-8-glide_compare](../../doc/sims/TMS-8-glide_compare/README.md) flies it with no control at
-    0-4.5 m/s, if it trims upright, which it does not as built (the trim tables above). Straight up, 122 s from the
-    ignition and 1.3 km in a line, landing 0.77-1.8 km from the pad where its heading points.
+    0-4.5 m/s, on its own polar with its fins fixed for the glide (`tms8v2_8a`): if it trims upright, which it does
+    not as built (the trim tables above). Straight up, 134 s from the ignition and 1.4 km in a line, landing
+    0.8-1.9 km from the pad where its heading points.
 - **TMS-8B** (V1, plan B, passive, its tip fins removed):
   - the boost: [TMS-8-stl_v1](../../doc/sims/TMS-8-stl_v1/README.md) `boost_camber` (its stack with the tip fins,
     the margin swept, passive and the lean law) and `boost_symmetric` (no camber), 256 SITL flights; without the tip
@@ -817,7 +843,9 @@ all three, the 6-DoF's calm-air table above (`tms8a_v2_neutral`, `tms8c_v2`, V1'
 - **TMS-8C** (V2, Rust):
   - the boost: TMS-8-stl_v2 `boost_8c` and `boost_8c_270` (passive and the lean law, 288 SITL flights);
   - the glide: `glide_249`, 50 SITL flights against V1's 50; TMS-8-glide_compare, 20 SITL flights at 0-4.5 m/s with
-    the usual flight charts: 73 s, in the zone at 3 and 4.5 m/s, 46-66 m out in calm air and at 1.5 m/s;
+    the usual flight charts: 73 s, in the zone 8 times in 10 at 3 and 4.5 m/s, 50-67 m out in calm air and at
+    1.5 m/s. Its 4 HITL flights on the taster land where the SITL does, with the board's own charts (health, servo
+    power, gyro);
   - on a board: V1 at 300 g on the taster (TMS-8-stl_v1 `board/`, 10 HITL flights); the attitude filter alone on the
     taster and TMS-7F, now 8C's board ([TMS-8-attitude_filter](../../doc/sims/TMS-8-attitude_filter/README.md)); the
     video's cost on the planning airframe ([TMS-8-preflight](../../doc/sims/TMS-8-preflight/README.md) `board/`, 43
@@ -830,7 +858,8 @@ TMS-8-stl_v2's boost folders, and TMS-8-stl_v1's `boost_camber` and `boost_symme
 TMS-8-preflight (TMS-7 against the planning TMS-8).
 
 Not simulated yet:
-- **V2 on a board:** no HITL has flown `tms8v2` (V1's study flew ten taster flights).
+- **V2 on 8C's own board:** the taster flew `tms8v2` in 4 HITL flights (TMS-8-glide_compare), on its bench config
+  and SG90 elevons; 8C's board, its three MG90S and its own config have not flown it.
 - **A passive glide as built** (8A, 8B): TMS-8-glide_compare flies them uncontrolled on the simulator's
   self-trimmed glider, but not their nose-down trim. After the separation they would push over instead.
 - **8C's own gains and trims:** every study flies plan B's HITL gains on the simulator's self-trimmed glider (above).
@@ -955,6 +984,10 @@ the 6-DoF below the pad, would fix it.
     ~250 mm of the body. The mass comes off at Body + Lid's centre (209.1 mm). The wing is Helmbold's lift slope
     (2πA / (2 + √(A²(1 + tan²Λ) + 4)), its half-chord sweep Λ fitted to 2.691 /rad at A 2.73: 45.5°), the lattice's
     slope scaled by its ratio. The glider's normal force in the wing's plane is scaled likewise and moved 10-30 mm
-    aft. L/D follows the build-up's K (half suction) at the same zero-lift drag.
+    aft. L/D follows the build-up's K (half suction) at the same zero-lift drag. With the downwash, the + fins'
+    slope is scaled by (1 - dε/dα), 0.54 today and ~0.63 for the shorter span (an estimate). The glide's time is
+    the apogee less 9 m over the sink, the sink the build-up's polar CD0 + K CL² at today's lift coefficient (8C:
+    0.0249 and 0.245 at 0.28; 8A: 0.0210 at 0.30) times the square root of the mass. The steps' glide drag: the
+    friction 20 % less, the servo heads gone, the bases halved, the rhomboid's sides.
 - The simulator's flights and their commands: [doc/sims/TMS-8-stl_v2](../../doc/sims/TMS-8-stl_v2/README.md).
 - The turntable above, the main README's, is `tools/render_model.py` (its docstring has V2's command).

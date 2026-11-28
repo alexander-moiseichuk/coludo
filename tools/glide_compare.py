@@ -10,7 +10,7 @@ tools/passive_flight.py at every heading of --headings, since an uncontrolled gl
 separation takes it; sim_model's glide trims it upright).
 
   ~/.local/share/pipx/venvs/plotly/bin/python tools/glide_compare.py -o <dir> --config <board config JSON>
-        --instance 8C=sitl,tms8v2,249,235 --instance 8A=passive,tms8v2,181,234,0.0030
+        --instance 8C=sitl,tms8v2,249,235 --instance 8A=passive,tms8v2_8a,181,234
         [--winds 0 1.5 3 4.5] [--runs 5] [--headings 30 75 ...] [--motor F15] [--wind-dir 210] [--noise 0.1]
 
 An instance is NAME=MODE,AIRFRAME,GLIDER_G,BOOSTER_G[,BOOST_CDA]: the booster weighed with its motor, the boost's CdA
@@ -35,7 +35,8 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import passive_flight  # noqa: E402 -- its hitl_host import registers the host airframes into sim_model.AIRFRAMES
+import hitl_host  # noqa: E402 -- landing(), and the host airframes registered into sim_model.AIRFRAMES
+import passive_flight  # noqa: E402
 import sim_model  # noqa: E402 -- src/glider, on the path hitl_host set
 
 _ROOT: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -44,6 +45,9 @@ _SITL: str = os.environ.get('SITL', os.path.join(_ROOT, 'src', 'avionics', 'targ
 _PAD_S: float = 2.0  # the records' clock: the SITL's pad before the ignition (tools/passive_flight.py keeps it)
 _TOUCHDOWN_M: float = 0.05  # a SITL record's touchdown: its baro at the ground reads 0 +- ~0.005 m at noise 0.1
 _TRACK_S: float = 1.0  # a SITL glide's ground track summed over fixes this far apart, its GNSS noise (+-1 m) left out
+# a SITL touchdown is placed at the median fix within this of it: the GNSS noise out. Not the LANDED line's miss, which
+# hitl_host scores at DONE, 1.7-2.4 s later, while sim_model slides the grounded body with the wind
+_SCORE_S: float = 0.2
 _PLOT_S: float = 0.5  # the figures' sampling of a flight
 _LANDED: re.Pattern = re.compile(r'^LANDED miss=([\d.]+) inside=(True|False) aloft=([\d.]+) apogee=(\d+)$', re.M)
 _COLUMNS: tuple = ('instance', 'mode', 'airframe', 'glider_g', 'booster_g', 'boost_cda', 'wind_ms', 'run',
@@ -110,7 +114,8 @@ def fly_sitl(spec: dict, args: argparse.Namespace, wind: float, run: int, folder
         raise RuntimeError('no LANDED line: %s' % os.path.join(folder, 'host.log'))
     stages = {stage: clock for clock, stage in _stream(folder, 'sequencer')}
     heights = _stream(folder, 'baro_icp10111')
-    fixes = [(clock, *_metres(latitude, longitude)) for clock, latitude, longitude in _stream(folder, 'gnss')]
+    raw = _stream(folder, 'gnss')
+    fixes = [(clock, *_metres(latitude, longitude)) for clock, latitude, longitude in raw]
     gliding = stages.get('gliding')
     ground = next((clock for clock, height in heights if gliding is not None and clock > gliding
                    and height <= _TOUCHDOWN_M), None)
@@ -122,17 +127,19 @@ def fly_sitl(spec: dict, args: argparse.Namespace, wind: float, run: int, folder
         if gliding <= clock <= ground and (last is None or clock - last[0] >= _TRACK_S - 1e-6):
             track += 0.0 if last is None else math.hypot(east - last[1], north - last[2])
             last = (clock, east, north)
-    rest = [(east, north) for clock, east, north in fixes if ground <= clock <= ground + 1.0]
-    landed_m = math.hypot(statistics.median(point[0] for point in rest), statistics.median(point[1] for point in rest))
+    near = [(latitude, longitude) for clock, latitude, longitude in raw if abs(clock - ground) <= _SCORE_S]
+    touchdown = (statistics.median(fix[0] for fix in near), statistics.median(fix[1] for fix in near))
+    miss, inside = hitl_host.landing(touchdown, sim_model.HPRC['zone'])
+    east, north = _metres(*touchdown)
     def sampled(clock: float) -> bool:
         return abs(clock / _PLOT_S - round(clock / _PLOT_S)) < 1e-6
     by_clock = {round(clock / _PLOT_S): height for clock, height in heights if sampled(clock)}
     path = [(clock - _PAD_S, east, north, by_clock.get(round(clock / _PLOT_S), 0.0)) for clock, east, north in fixes
-            if _PAD_S <= clock <= ground and sampled(clock)]
+            if _PAD_S <= clock <= ground and sampled(clock)] + [(ground - _PAD_S, east, north, 0.0)]
     row = _row(spec, wind, run, sim_model.HPRC['heading_deg'])
     row.update({'apogee_m': float(landed.group(4)), 'separation_s': gliding - _PAD_S, 'separation_m': separation_m,
-                'touchdown_s': ground - _PAD_S, 'glide_s': ground - gliding, 'track_m': track, 'landed_m': landed_m,
-                'miss_m': float(landed.group(1)), 'inside': landed.group(2) == 'True', 'path': path})
+                'touchdown_s': ground - _PAD_S, 'glide_s': ground - gliding, 'track_m': track,
+                'landed_m': math.hypot(east, north), 'miss_m': miss, 'inside': inside, 'path': path})
     return row
 
 

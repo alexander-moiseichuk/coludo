@@ -235,22 +235,30 @@ landing-zone numbers re-derive from the TMS-8 masses and geometry (`coludo.md`, 
   build's mass. 235 g stays up longer but lands worse (orbit phase); 12 m/s wind (its trim speed) costs it 140 m. The
   boost drag moves the apogee +-30 m, the landing only by lottery. Open: a measured TMS-8 polar, then a re-run.
 
-**TMS-9, as the operator set it out (2026-11-27; "feasible"):** TMS-8's successor, for more apogee and less mass.
-The estimates are in [models/TMS-8](../models/TMS-8/README.md#more-apogee-the-drag-the-mass-and-a-redesign).
+**TMS-9, as the operator set it out (2026-11-27; "feasible"):** TMS-8's successor, from TMS-8C, for a longer glide.
+The objective is the glide's time: a higher apogee and a slower sink together, not a higher apogee that falls faster.
+The estimates and the steps' ranking are in
+[models/TMS-8](../models/TMS-8/README.md#more-apogee-the-drag-the-mass-and-a-redesign); the operator will implement
+them on TMS-9.
 - **A rhomboid body section**, widest in the middle, for a shorter, wider PCB (the board redesign under
-  consideration) and the servos. Its shorter perimeter is stiffer, so every wall can be 1.5 mm: the glider's body
-  from ~165 to ~130 g (the operator's guess).
+  consideration) and the servos, with every wall 1.5 mm. The operator's guess: the glider's body from ~165 to
+  ~130 g. The model's V2 frame is lighter already (Body + Lid 101-120 g, its walls 1.5 mm), and its rhomboid saves
+  ~20 g; the weighing or the CAD settles it.
 - **The wing swept further:** the same area on a longer chord and a shorter span.
-- **What the model expects** (estimates; the F15, the boost held straight):
-  - the -35 g: +13 m on 8C's numbers (166 -> 179 m) and 7-10 % less sink in the glide;
-  - the body's own drag: little, 3-6 %;
-  - the wing: the stack's margin +0.7 to +1.0 cal and its neutral point 10-30 mm aft, for ~16 % of the glide's L/D;
-  - with the other drag levers too (the servo heads faired, sharp trailing edges, the booster fins' edges rounded, a
-    smoother surface): ~216 m.
-- **The stack still loops** on these alone (8C's numbers: -1.8 to -1.4 cal). It also needs the bigger, light
-  booster fins or less wing ahead of the stack's CG.
+- **The steps, most glide time first** (8C's numbers; the F15, the boost held straight):
+  - a lighter frame, -20 to -35 g: +7 to +13 m, the glide +9 to +17 %;
+  - the servo heads faired or buried: +6 m, +14 %;
+  - a smoother surface: +7 m, +12 %;
+  - sharp trailing edges, tapered fin rears, the rear tapered: +5 m, +11 %;
+  - the booster fins' edges rounded: +6 m, +4 %; the rhomboid's own drag: +2 to +4 m, +4 %;
+  - all of them: 206-214 m against 166, the glide +74 to +88 % (estimates that compound: the order holds better
+    than the sizes).
+- **The swept, shorter wing costs the glide:** a fifth less span takes 16 % off its time. It buys the boost's
+  margin instead: +0.7 to +1.0 cal bare, ~+0.3 to +0.7 with the wing's downwash on the booster fins.
+- **The stack still loops** on these alone: 8C at about -1.9 to -1.4 cal bare, -3.1 to -2.5 with the downwash. It
+  also needs the bigger, light booster fins or less wing ahead of the stack's CG.
 - **Next:** its CAD through `tools/model_analysis_v2.py` (the lattice, the margins, the polar, the drag and the
-  masses), and whether the printed leading edges are blunt.
+  masses), the frame's weighing, and whether the printed leading edges are blunt.
 
 Supporting precision + tooling (continue alongside / from Phase 4):
 

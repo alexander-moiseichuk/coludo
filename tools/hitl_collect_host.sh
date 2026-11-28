@@ -13,7 +13,9 @@
 #        hitl_collect_host.sh taster 192.168.102.152 F15 f15_reboot 0.0 0.0 0.0 False /tmp/hitl_host/F15 285 0 True
 # CC goes through the running hub (src/control main.py) by <board_id>; the console only panics a reboot scenario.
 # Env: PORT (default /dev/ttyACM0), the board's console; HOST_FLAGS, more hitl_host.py flags (e.g. the drops:
-#      HOST_FLAGS="--attitude-drop-s 3" or "--gnss-drop-s 5").
+#      HOST_FLAGS="--attitude-drop-s 3" or "--gnss-drop-s 5"); RING=1 pulls the run from the board's flash ring
+#      instead of its card (GET /ring/image, split by tools/ring_split.py): a board with no card (`no-sd`), whose ring
+#      still holds the run's boots, the newest blocks winning.
 # Prints one verdict line: OK <motor>/<scenario> session=<s> DONE, or FAIL <motor>/<scenario>: <why>.
 set -e
 PORT=${PORT:-/dev/ttyACM0}
@@ -40,14 +42,28 @@ fi
 echo "$out" | grep -qE '^(DONE|TIMEOUT)' || fail "session=$ses: no DONE or TIMEOUT (see $d/host.log)"
 # every session the flight wrote: the first, and after a reboot the warm start's
 sessions="$ses $(echo "$out" | grep -oE '^REBOOTED [0-9A-Za-z_-]+' | awk '{print $2}')"
+recordings="$d/$ses/recordings"
+if [ "${RING:-0}" = 1 ]; then
+  curl --noproxy '*' -sf --max-time 120 -o "$d/ring.bin" "http://$ip:8000/ring/image" \
+    || fail "session=$ses: no ring image from $ip"
+  python3 "$ROOT/tools/ring_split.py" "$d/ring.bin" "$d/ring" >"$d/ring_split.log" 2>&1 \
+    || fail "session=$ses: ring_split could not split the ring ($(tail -1 "$d/ring_split.log"))"
+  recordings="$d/ring/$ses"  # ring_split writes each session into its own folder
+fi
 for session in $sessions; do
-  status=0
-  bash "$ROOT/tools/board_pull.sh" "$ip" "$session" "$d/$session" >"$d/$session.pull.log" 2>&1 || status=$?
-  [ "$status" = 0 ] || fail "session=$session: board_pull exit $status ($(tail -1 "$d/$session.pull.log"))"
-  build=$(grep -ohE 'firmware avionics-[^ |]+' "$d/$session"/recordings/recorder.log 2>/dev/null | head -1)
+  log="$d/$session/recordings/recorder.log"
+  if [ "${RING:-0}" = 1 ]; then
+    [ -d "$d/ring/$session" ] || fail "session=$session: not in the ring image (see $d/ring_split.log)"
+    log="$d/ring/$session/recorder.log"
+  else
+    status=0
+    bash "$ROOT/tools/board_pull.sh" "$ip" "$session" "$d/$session" >"$d/$session.pull.log" 2>&1 || status=$?
+    [ "$status" = 0 ] || fail "session=$session: board_pull exit $status ($(tail -1 "$d/$session.pull.log"))"
+  fi
+  build=$(grep -ohE 'firmware avionics-[^ |]+' "$log" 2>/dev/null | head -1)
   [ -n "$build" ] || fail "session=$session: no BUILD stamp in recorder.log"
 done
-python3 "$ROOT/tools/recorder_flight.py" "$d/$ses/recordings" --session "$ses" -o "$d/flight" >"$d/cut.log" 2>&1 \
+python3 "$ROOT/tools/recorder_flight.py" "$recordings" --session "$ses" -o "$d/flight" >"$d/cut.log" 2>&1 \
   || fail "session=$ses: recorder_flight could not cut the flight ($(tail -1 "$d/cut.log"))"
 if [ -x "$PLOTLY" ]; then
   "$PLOTLY" "$ROOT/tools/recorder_flight_plots.py" "$d/flight" >"$d/plots.log" 2>&1 || echo "  (no plots: $d/plots.log)"

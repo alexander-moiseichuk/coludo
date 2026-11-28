@@ -213,9 +213,10 @@ the earlier run's. The earlier tms8v2s read 50.4 m, 28/50, 89.3 s, 197 m untrimm
 **Per instance, calm to 4.5 m/s, with the usual flight charts** (2026-11-27):
 [TMS-8-glide_compare](../TMS-8-glide_compare/README.md) flies 8C's flight law (20 SITL flights) beside 8A with no
 control, as if 8A trimmed upright.
-- **8C:** 73 s from the ignition to the touchdown. In the zone at 3 and 4.5 m/s (5 of 5 each); 46-66 m out in calm
-  air and at 1.5 m/s.
-- **8A:** 122 s in a straight line, landing 0.77-1.8 km from the pad wherever its heading points.
+- **8C:** 73 s from the ignition to the touchdown. In the zone 5 of 5 at 4.5 m/s and 3 of 5 at 3 m/s; 50-67 m out
+  in calm air and at 1.5 m/s.
+- **8A**, on its own polar with its fins fixed for the glide: 134 s in a straight line, landing 0.8-1.9 km from the
+  pad wherever its heading points.
 
 ## Re-run
 

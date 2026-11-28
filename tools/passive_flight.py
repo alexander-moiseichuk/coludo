@@ -8,11 +8,11 @@ the separation where the SITL separates a board's flight (its stage machine sees
 after it), then the glide with every fin at neutral: no steering, no endgame, the separation's heading held.
 
 sim_model's glide trims itself (its pitch relaxes to -6 deg, its airspeed to the airframe's trim, its roll to level),
-so this is the glide of a glider that trims upright at its polar's best L/D and flies straight: the longest an
-uncontrolled glide can last, not what an airframe trimmed nose-down does (TMS-8A at its neutral fins, TMS-8B without
+so this is the glide of a glider that trims upright at its polar's best L/D and flies straight, held at that
+speed; not what an airframe trimmed nose-down does (TMS-8A at its neutral fins, TMS-8B without
 its tip fins: models/TMS-8), which dives.
 
-  python3 tools/passive_flight.py --airframe tms8v2 --glider-g 181 --booster-g 234 --boost-cda 0.0030
+  python3 tools/passive_flight.py --airframe tms8v2_8a --glider-g 181 --booster-g 234
         [--motor F15] [--wind 3] [--wind-dir 210] [--heading 30] [--record <dir>]
 
 --wind-dir is the direction the wind blows toward, as hitl_host.py takes it (210: from 30 deg, against the

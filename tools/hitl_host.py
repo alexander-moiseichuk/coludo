@@ -83,13 +83,17 @@ so --airframe and the Body take them as their own; the airframes sim_model carri
    its polar is the trimmed loading's. A swept wing of 810 cm^2 with the elevons at the body's sides, L/D 5.4 at a
    lift coefficient of 0.28 (13.3 m/s at 8C's 249 g, the elevons at -7.5 deg); the 1-g stall trimmed at the wing's
    stall angle, 17.1 deg, where its untrimmed lattice reaches V1's 0.8: a lift coefficient of 0.61 with the elevons at
-   -14.2 deg (9.0 m/s); the stack's CdA 0.0033 m^2. TMS-8A, with no servos and no board, glides passively at its
-   fixed fins' setting and flies no endgame: no airframe here. Not measured in flight either.
+   -14.2 deg (9.0 m/s); the stack's CdA 0.0033 m^2. Not measured in flight either.
+ * 'tms8v2_8a': TMS-8A on V2 if it glided upright: its fins fixed where its glide trims, -7.9 deg at 172 mm, a lift
+   coefficient of 0.30 (as built they are at neutral, and it trims nose-down), no servo heads: L/D 5.8 at 10.9 m/s
+   at 181 g (models/TMS-8, the trimmed polar by balance), the stall at 8C's trimmed 0.61 (7.7 m/s), the stack's
+   CdA 0.0030 m^2. It has no board: tools/passive_flight.py flies it.
 """
 HOST_AIRFRAMES: dict = {
     'tms8v1': {'air_quality': 6.9, 'trim_ms': 13.6, 'stall_ms': 8.3, 'boost_cda': 0.0031, 'mass_g': 282},
     'tms8v1_wing': {'air_quality': 6.8, 'trim_ms': 14.9, 'stall_ms': 8.6, 'boost_cda': 0.00265, 'mass_g': 275},
     'tms8v2': {'air_quality': 5.4, 'trim_ms': 13.3, 'stall_ms': 9.0, 'boost_cda': 0.0033, 'mass_g': 249},
+    'tms8v2_8a': {'air_quality': 5.8, 'trim_ms': 10.9, 'stall_ms': 7.7, 'boost_cda': 0.0030, 'mass_g': 181},
 }
 for _name, _frame in HOST_AIRFRAMES.items():
     sim_model.AIRFRAMES.setdefault(_name, _frame)
