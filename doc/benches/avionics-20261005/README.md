@@ -333,6 +333,9 @@ Found and fixed on the way:
   green↔magenta swapped. Recorded once per order: **BGGR** gives the exact bars (white, yellow, cyan, green,
   magenta, red, blue, black) -- what Linux's ov5647 driver declares. Overridden by wrapping the driver's format
   table (esp_video resolves every format to the table entry, so a corrected copy only works as the table).
+  **Wrong for the image (2026-11-28):** the bars are generated in the sensor's own order, not through the mirrored
+  readout. A real scene in all four orders is natural only in GBRG, the stock declaration; BGGR turned every colour
+  green or purple (avionics-port.md, "The Bayer order").
 * **The taster's module runs on a 24 MHz oscillator**: every frame rate came out exactly 24/25 of the request in
   the SEI stamps (the tables assume 25 MHz). The frame-rate stretch now computes with the real clock.
 

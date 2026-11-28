@@ -10768,10 +10768,6 @@ The low-water mark of free heap bytes with the given capabilities since boot.
 Why the chip last reset, as IDF names it: the banner, the provenance line and the recorder's session-start
 record carry it.
 
-### Constants
-
-- `const FIRMWARE_VERSION: &str = concat!("avionics-", env!("CARGO_PKG_VERSION"))` — The firmware's name on the wire: the hub shows it as the board's version.
-
 ## `firmware::boot`
 
 The bring-up's phases (doc/specs/avionics-port.md "Bring-up order"; doc/specs/avionics-refactor.md R4), in the
@@ -12992,7 +12988,8 @@ Errors: the thread would not spawn. Nothing is registered then, so `help` lists 
 
 ### Constants
 
-- `const OV5647_BAYER: i8 = 3` — The OV5647's Bayer order as the ISP must be told it: BGGR. esp_cam_sensor's tables run the readout mirrored but declare GBRG, which swapped green and magenta; BGGR (what Linux's ov5647 driver declares for the same mirrored modes) gives the colour bars exactly: white, yellow, cyan, green, magenta, red, blue, black.
+- `const OV5647_BAYER: i8 = 2` — The OV5647 image's Bayer order as the ISP must be told it: GBRG, what esp_cam_sensor declares for every mode (its tables run the readout mirrored). Proven on a real scene (2026-11-28, 8C's Arducam, one clip per order): only GBRG gives natural colour; BGGR, chosen on 10-06 from the colour bars, pulled every colour onto one green-purple axis (greys stayed grey, so the white-balance trim never saw it).
+- `const OV5647_BARS_BAYER: i8 = 3` — The Bayer order the sensor's colour bars come out in: BGGR. The test pattern is generated in the sensor's own order, not through the mirrored readout, so the bars are exact here (white, yellow, cyan, green, magenta, red, blue, black) and no test of the image's order: under GBRG they come out green-magenta swapped.
 - `const STOCK_CLOCK_HZ: u32 = 25_000_000` — The oscillator esp_cam_sensor's OV5647 tables assume (the Raspberry-Pi reference module's), used when the board config's camera gives no usable `clock_hz`. Modules differ: the taster's runs at 24 MHz and 7F's Arducam at 27 MHz, and a wrong clock stretches every frame rate by its ratio (measured from the SEI frame stamps, tools/video_sei.py), so each board's config declares its own (board_config::Camera).
 - `const FLIGHT: Settings = Settings { width: 1920, height: 1080, fps: 25, kilobits: 8000, test_pattern: false, bayer: O...` — The flight setting, FHD@25 at 8 Mbit/s: what boot reserves the encoder for, and `video start`'s defaults (START_PARAMETERS mirrors it).
 
