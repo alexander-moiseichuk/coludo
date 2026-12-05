@@ -35,10 +35,26 @@ use crate::sd;
 use crate::threads::{self, Spec, Stack};
 use crate::time::uptime_us;
 
-/// The OV5647's Bayer order as the ISP must be told it: BGGR. esp_cam_sensor's tables run the readout mirrored
-/// but declare GBRG, which swapped green and magenta; BGGR (what Linux's ov5647 driver declares for the same
-/// mirrored modes) gives the colour bars exactly: white, yellow, cyan, green, magenta, red, blue, black.
-pub const OV5647_BAYER: i8 = 3;
+/// The OV5647 image's Bayer order as the ISP must be told it: GBRG, what esp_cam_sensor declares for every mode
+/// (its tables run the readout mirrored). Proven on a real scene (2026-11-28, 8C's Arducam, one clip per order):
+/// only GBRG gives natural colour; BGGR, chosen on 10-06 from the colour bars, pulled every colour onto one
+/// green-purple axis (greys stayed grey, so the white-balance trim never saw it).
+pub const OV5647_BAYER: i8 = 2;
+
+/// The Bayer order the sensor's colour bars come out in: BGGR. The test pattern is generated in the sensor's own
+/// order, not through the mirrored readout, so the bars are exact here (white, yellow, cyan, green, magenta, red,
+/// blue, black) and no test of the image's order: under GBRG they come out green-magenta swapped.
+pub const OV5647_BARS_BAYER: i8 = 3;
+
+/// The Bayer order `video start` tells the ISP: the one asked for (0..3), or with -1 the camera's own for what it
+/// shows (the image's GBRG, or the bars' BGGR).
+fn bayer(requested: i8, bars: bool) -> i8 {
+    match requested {
+        order if order >= 0 => order,
+        _ if bars => OV5647_BARS_BAYER,
+        _ => OV5647_BAYER,
+    }
+}
 
 /// The oscillator esp_cam_sensor's OV5647 tables assume (the Raspberry-Pi reference module's), used when the board
 /// config's camera gives no usable `clock_hz`. Modules differ: the taster's runs at 24 MHz and 7F's Arducam at 27
@@ -289,9 +305,10 @@ const START_PARAMETERS: &[Parameter] = &[
     },
     Parameter {
         name: "bayer",
-        kind: Kind::Integer { low: 0, high: 3 },
-        default: Some("3"),
-        about: "the Bayer order the ISP is told, 0 RGGB .. 3 BGGR (the OV5647's, see OV5647_BAYER)",
+        kind: Kind::Integer { low: -1, high: 3 },
+        default: Some("-1"),
+        about: "the Bayer order the ISP is told, 0 RGGB .. 3 BGGR; -1 the camera's own: the image's GBRG, the bars' BGGR \
+                (OV5647_BAYER, OV5647_BARS_BAYER)",
     },
     Parameter {
         name: "ae",
@@ -616,7 +633,7 @@ fn register_commands(orders: SyncSender<Posted>) {
                     fps: arguments.integer("fps") as u8,
                     kilobits: arguments.integer("kbps") as u32,
                     test_pattern: arguments.word("bars"),
-                    bayer: arguments.integer("bayer") as i8,
+                    bayer: bayer(arguments.integer("bayer") as i8, arguments.word("bars")),
                     exposure_target: arguments.integer("ae") as u8,
                     segment_seconds: arguments.integer("segment") as u16,
                     record: true,

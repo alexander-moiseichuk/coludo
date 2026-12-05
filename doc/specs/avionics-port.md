@@ -911,15 +911,34 @@ for these parts.
       AWB. It converged in about a second to R 0.94 / B 0.91.
     - Result: neutral whites (mean R 101 G 102 B 101), 7 % clipped (a sunlit window), no grain. Still open:
       the rotation (fix it in the mount, or with the PPA). Optionally, freeze the trim at ignition.
+    - **The Bayer order (corrected 2026-11-28):** the image's is GBRG, what esp_cam_sensor declares. The colour
+      bars come out exact only under BGGR: the sensor generates them in its own order, not through the mirrored
+      readout, so they prove the pipeline but never the image's order. Chosen from the bars on 10-06, BGGR pulled
+      every colour of the image onto one green-purple axis, greys staying grey; 8C's first field preview
+      (2026-11-28) showed it "greenish and purplish". The same scene in all four orders (`video start bayer=`):
+      natural only in GBRG. `video start` now takes the camera's own order for what it shows (`bayer=-1`, the
+      default: GBRG for the image, BGGR for the bars). The October tuning figures above (the trim's gains, the
+      whites) were measured under BGGR.
     - The taster's module (a Raspberry-Pi-style OV5647 board) is bench-only; it proves the pipeline. The flight
-      camera is the Arducam OV5647 (B012V1HEP4, ~3 g). Same chip, so the code and the colour matrix carry over.
-      Re-check per module:
+      camera is the Arducam OV5647 (Amazon ASIN B012V1HEP4, Arducam's B0033, ~3 g). Same chip, so the code and the
+      colour matrix carry over. Re-check per module:
       - its oscillator: the board config's camera entry, `clock_hz` (board-config.md; the taster's 24 MHz,
         7F's Arducam 27 MHz), measured from the SEI fps (`video_sei.py`). Done 2026-10-07: colour bars at
         25 fps gave 25.010 fps on the taster and 25.004 on 7F, 0 missed frames. A board with no camera entry
         records no video and keeps the encoder's ~138 KB of internal RAM;
-      - `bars`, to confirm the Bayer order;
-      - a daylight clip: `ae`, the trim's converged gains, the focus and the IR filter;
+      - the Bayer order, on a real colourful scene in each order (`bayer=0..3`), never on the bars (done for 8C's
+        Arducam 2026-11-28: GBRG);
+      - a daylight clip: `ae`, the trim's converged gains, the focus and the IR filter. 8C's B0033 has a 650 nm
+        IR-cut filter (its NoIR twin is B003301). The levers if its colour is off in sun (researched 2026-11-28):
+        - Espressif's `ov5647_default.json` is one colour matrix for every light, from an unnamed Raspberry-Pi-style
+          module, with no AWB or lens-shading section. Raspberry Pi's libcamera `ov5647.json` holds six measured
+          matrices by colour temperature (another P4 project took its 4700 K one).
+        - The P4's ISP runs lens-shading correction on v1.x (only white-balance gains, black level and crop need
+          v3); the sensor's own LENC runs on uncalibrated power-on coefficients (`0x5000 = 0xff`; Linux turns it
+          off). Raspberry Pi's tables put the 1080p corners at ~60 % brightness, slightly cyan.
+        - esp_ipa 2.5.0 (2026-11-11) ships a library for v1.x, but the OV5647 file gives it no AWB or LSC to run.
+        - The Bayer trap is Espressif's issue #16 ("Color distorted on ov5647"): the mirror moves the phase; its
+          reporter set the ISP-mirror bit too (`0x3821 = 0x07`) to keep it;
       - the mounting rotation.
   - **The pipeline stays open across recordings:** a second `video start` failed `No memory for reference
     frame`. The H.264 encoder needs a contiguous block of INTERNAL RAM, and after a recording (or ~40 s of Wi-Fi

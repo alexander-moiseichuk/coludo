@@ -30,10 +30,11 @@ are in [doc/sims/TMS-8-stl_v2](../../doc/sims/TMS-8-stl_v2/README.md).
 |---|---|---|---|---|---|---|
 | TMS-8A | V2 | 180.8 g | 135.0 g | 414.6 g | Luckfox, camera, logger, battery; the three fins fixed at neutral (the operator, 2026-11-27) | none: no servos, no board, a passive glide |
 | TMS-8B | V1 ([`v1/`](v1/README.md)) | 282 g; ~275 g without its tip fins | 123 g | 503.8 g; ~496 g | TMS-7C's electronics (v0.1, plan B): Luckfox camera + telemetry; the tip fins removed for less boost drag (the operator, 2026-11-27), the yaw fin kept | none (passive) |
-| TMS-8C | V2 | 249.0 g | 136.5 g | 484.3 g | the battery, three MG90S, three V2 fins, TMS-7F's electronics (v1.1, Rust) | active; BOOSTING passive |
+| TMS-8C | V2 | 249.0 g; ~250 g as finally assembled | 136.5 g | 484.3 g | the battery, three MG90S, three V2 fins, TMS-7F's electronics (v1.1, Rust) | active; BOOSTING passive |
 
 - **The weighings:** the operator's of 2026-11-26, the V2 gliders with their lids; 8A's booster is the 2026-11-15
-  weighing. The F15-4 is 98.8 g, as everywhere in the launches; the rail is 1.5 m.
+  weighing. 8C again after its final assembly (2026-11-29): 240 g without its lid, about 250 g with it, so the
+  analysis's 249.0 g stands. The F15-4 is 98.8 g, as everywhere in the launches; the rail is 1.5 m.
 - **Balance:** both V2 gliders at **172 mm**, the 344 mm body's middle (the operator, 2026-11-26: "approx in center").
   It is also the moments' reference (V1's was 165, its 8B balance), and whatever depends on it is also given by
   balance, 150-190 mm.

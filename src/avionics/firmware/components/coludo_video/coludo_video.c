@@ -94,7 +94,7 @@
  * not the light's, and would drag a plain grey-world mean. */
 #define _BALANCE_CHROMA_MAX             32
 /** The trim's range around the sensor's own white balance: a residual, not a white balance of its own (the taster
- * settled at R 0.94 / B 0.91), so a scene that fools it cannot push the colours far. */
+ * settled at R 0.94 / B 0.91 under the old Bayer order), so a scene that fools it cannot push the colours far. */
 #define _BALANCE_GAIN_MIN               0.7f
 #define _BALANCE_GAIN_MAX               1.4f
 /* The flight word (crates/sequencer Flight::pack): the stage id in bits 0-2, SETTING 1, and `launched` in bit 5 */
@@ -361,8 +361,9 @@ static float _clamp_gain(float gain)
  * Grey-world white-balance trim: moves the ISP's red and blue gains a damped step toward a grey mean of the
  * near-neutral mid-tones.
  *
- * The sensor runs its own AWB, but leaves a few percent of magenta that the colour matrix (diagonal ~2) amplifies:
- * the taster's white walls came out pink (mean R 112, G 104, B 118). This loop measures the FINAL image and trims
+ * The sensor runs its own AWB, but leaves a residual cast that the colour matrix (diagonal ~2) amplifies: the
+ * taster's white walls came out pink (mean R 112, G 104, B 118; measured in October under the wrong Bayer order, see
+ * video.rs OV5647_BAYER, which turned a green residual magenta). This loop measures the FINAL image and trims
  * what is left, so it converges whatever the matrix and gamma do. On rev < 3 (no white-balance block) esp_video
  * folds the gains into the matrix's input columns. The step is the square root of the measured G/R and G/B ratios:
  * through the matrix and gamma the loop gain is ~1, so the square root settles in a few seconds without overshoot.

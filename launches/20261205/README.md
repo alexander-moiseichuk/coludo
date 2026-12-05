@@ -15,7 +15,7 @@ and [doc/sims/TMS-8-stl_v1](../../doc/sims/TMS-8-stl_v1/README.md).
 |---|---|---|---|---|---|---|---|
 | TMS-8A | 180.8 g (V2) | 135 g | 414.6 g | — | — | Luckfox, camera, logger, battery; the three fins fixed at neutral (2026-11-27) | none |
 | TMS-8B | 282 g (V1); ~275 g without its tip fins | 123 g | 503.8 g; ~496 g | TMS-7C's (v0.1), id `TMS-8B` since 2026-11-26 ([its config](TMS-8B/README.md)) | plan B, MicroPython | Luckfox camera + telemetry; the tip fins removed for less boost drag (2026-11-27), the yaw fin kept | none |
-| TMS-8C | 249 g (V2) | 136.5 g | 484.3 g | TMS-7F's (v1.1), id `TMS-8C` since 2026-11-26 | Rust avionics | 3 x MG90S, the battery; no flight recorder | active ([its config draft](TMS-8/README.md)) |
+| TMS-8C | 249 g (V2); after the final assembly (2026-11-29) 240 g without its lid, ~250 g with it | 136.5 g | 484.3 g; ~485 g | TMS-7F's (v1.1), id `TMS-8C` since 2026-11-26 | Rust avionics | 3 x MG90S, the battery; no flight recorder | active ([its config draft](TMS-8/README.md)) |
 | TMS-8D | if there is time | | | close to 8C | Rust avionics | | active |
 
 Airframe masses are without the motor; the F15-4 is 98.8 g. The V2 gliders' weights include their lids
