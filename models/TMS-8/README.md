@@ -19,10 +19,30 @@ an MG90S in 8C:
 - the yaw fin through the top slot;
 - their trailing edges at the tail ("trailing edges at the tail as on TMS-7": the operator, 2026-11-26).
 
-Everything below is measured from the meshes or computed from them; masses are the operator's weighings, and
-**nothing here has flown yet**. `tools/model_analysis_v2.py` prints every number of the analysis from the STLs, with
+Everything below is measured from the meshes or computed from them; masses are the operator's weighings. It was
+written before the launch: what flew is [below](#flown-2026-12-05). `tools/model_analysis_v2.py` prints every number of the analysis from the STLs, with
 V1 and TMS-7 beside it; the 6-DoF's come from `tools/stack_dynamics.py` flying its profiles. The simulator's flights
 are in [doc/sims/TMS-8-stl_v2](../../doc/sims/TMS-8-stl_v2/README.md).
+
+## Flown, 2026-12-05
+
+8A and 8B looped off the rod, as every model here said, in the wing's plane; once 8B had, the operator held 8C back
+([the launch](../../launches/20261205/README.md)). Both flights were measured:
+- **8A** (V2, nose logger at 800 Hz; [TMS-8A](../../launches/20261205/TMS-8A/README.md)): the nose horizontal at
+  **0.51 s**, about five loops under thrust, 8-11 m at the top, into the ground at 3.0 s.
+- **8B** (V1, the Luckfox at ~85 Hz; [TMS-8B](../../launches/20261205/TMS-8B/README.md)): horizontal at **0.55 s**,
+  three and a half turns, 7.4 m at the top, nose first into the ground at 2.86 s.
+
+The day was calm with gusts to 10 m/s (the operator). In flight time (~0.04 s behind the model's clock):
+- `tms8a_v2_neutral` turns over at 0.74-0.87 s in calm air and at **0.48-0.54 s** with 4.5-10 m/s across the wing:
+  the model holds for 8A's departure in those gusts, though it tumbles more slowly afterwards.
+- V1's `tms8b` without its tip fins turns over at 1.05 s in calm air and at 0.67 s at the earliest, even at 10 m/s:
+  **V1's model is 2-3 times too mild.** The measured moment puts 8B's normal force 100-130 mm ahead of its centre of
+  mass (-2.4 to -3.1 cal) against the model's 57 mm (-1.35); the 6-DoF fits 8B only near -4 cal with 3-4.5 m/s on the
+  belly. V1's profile credits no downwash on the booster fins, and its inertia and centre of mass are estimates.
+
+**For TMS-9:** the boost must be positively stable, with margin for a model that was 2-3 times too mild on V1; fit the
+6-DoF to both flights and measure the stack's centre of mass and pitch inertia before trusting it on TMS-9's CAD.
 
 ## The instances
 

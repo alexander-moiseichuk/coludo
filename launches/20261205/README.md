@@ -1,4 +1,24 @@
-# Launch 2026-12-05 (draft)
+# Launch 2026-12-05
+
+## Results
+
+- **TMS-8A looped off the rail** and flew into the ground under thrust at 3.0 s: about five loops, 8-11 m at the top,
+  16 m from the pad. Its nose logger recorded all of it at 800 Hz ([TMS-8A](TMS-8A/README.md)).
+- **TMS-8B looped off the same rod the same way:** horizontal at 0.55 s (8A: 0.51 s), three and a half turns, 7.4 m
+  at the top, nose first into the ground at 2.86 s, ~12 m out. Its Luckfox recorded all of it, every sensor, at
+  ~85 Hz ([TMS-8B](TMS-8B/README.md)).
+- **TMS-8C did not fly:** 8B had looped as 8A had, so the operator held it back, and TMS-9's brainstorm began on
+  the field.
+- **The wind** (the operator): calm, under 5 m/s, gusts to 10 m/s in short bursts; the stacks turned on the rod in
+  them. 8A flew an F15-2, 8B an F15-4.
+- **The models' verdict held:** every stack as built looped off the rod, in the wing's plane. In the gusts the 6-DoF
+  turns 8A over as it flew (horizontal at 0.48-0.54 s in 4.5-10 m/s across the wing). V1's model is 2-3 times too
+  mild for 8B: it turns over at 0.67 s at the earliest, even at 10 m/s, and fits only near -4 cal against the -1.35
+  computed.
+- **Next: TMS-9** ([doc/plan.md](../../doc/plan.md)), with a triangle body and flipping wings. 8A, 8B and 8C become
+  9A, 9B and 9C.
+
+## The plan
 
 **TMS-8** is the model; **TMS-8A, 8B, 8C** (and maybe 8D) are its instances: the letter comes with the instance (the
 naming, 2026-11-15). Every instance flies an F15. Two frames fly:
