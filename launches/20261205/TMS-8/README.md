@@ -3,6 +3,12 @@
 **Not flown:** TMS-8C stayed on the ground on 2026-12-05: 8A and 8B had looped off the rail the same way, so the
 operator held it back ([the results](../README.md)).
 
+**On the day its card holds one 56 s power-up**, on the preparation table at 17:44 UTC (session 000730, read on
+2026-12-06 and kept off-repo); no later boot reached the card. Its battery was full (4.13-4.17 V, 1.2-2 W). The probe
+at 38-46 s passed every device, but two servos' sweeps drew stall-like peaks: the yaw 5.4 W and the right elevon
+5.15 W, against the left elevon's 3.05 W (the firmware's "HIGH -- stall/binding?"). Check them before TMS-9C flies
+them. The NEO-M8N saw 7 satellites at 18-29 dB-Hz and had no fix yet (it took ~57 s on 2026-11-28).
+
 `tms8.config` is the board config of the TMS-8 instance with a controller, as the operator described the airframe on
 2026-10-14: since 2026-11-15 that is **TMS-8C**, TMS-7F's electronics with three MG90S (TMS-8 is the model; the
 instances are TMS-8A, 8B, 8C; [the launch](../README.md)). Its id is `TMS-8C` since the operator renamed 7F's
