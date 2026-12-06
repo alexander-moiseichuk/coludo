@@ -79,6 +79,11 @@ What it does not settle is what stopped at 1.31 s:
 video plus logging is more than it handles. On the bench, adb disables the video, so the problem never
 shows there. Before launch the video was distorted with the camera facing the sun.
 
+**2026-12-05 points to the first.** TMS-8B, TMS-7C's electronics flown again, filmed its flight and logged every
+stream at once, and its Luckfox kept them all to 71 s after ignition, through a crash that left the board powered
+([TMS-8B](../../20261205/TMS-8B/README.md)). Video and logging together kept up; what 7C's crash did and 8B's did not
+was cut the power, with the writes still in the page cache.
+
 **The plan for the next flight:**
 1. **No video on the recorder.**
 2. **A ~2000 µF hold-up capacitor.** At ~0.5 W that rides through ~20 ms: connector bounce and brownouts

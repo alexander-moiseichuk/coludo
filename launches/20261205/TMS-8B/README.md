@@ -118,8 +118,10 @@ stack's centre of mass and pitch inertia, and swing-test it.
 - **The impacts were sampled, not measured:** the LSM6DSO32 read 21.2 g, the BMI323 12.6 g and the ADXL375 18.5 g at
   the first contact, the ADXL375 41.5 g at the second, against at most 1.1 g one sample before. Nothing clipped.
 - **~6 % of the rows were lost on the UART** (LSM6DSO32 5.9 %, BMI323 7.6 %), as in the whole session; the board's ring
-  peaked at 15 of 256 cells and dropped none. The recorder kept every stream to 71 s after ignition, and the board
-  kept its power through the crash (TMS-7C's recorder lost everything after 1.3 s on 2026-10-03).
+  peaked at 15 of 256 cells and dropped none. The Luckfox filmed the flight too (the operator keeps the video) and
+  still kept every stream to 71 s after ignition: video and logging together kept up. The board kept its power
+  through the crash; TMS-7C's lost everything after 1.3 s on 2026-10-03, when its crash cut the power with the writes
+  still in the page cache ([that analysis](../../20261003/TMS-7C/README.md#why-the-recording-stops-at-131-s)).
 - **The GNSS never had a fix:** GGA quality 0 in the whole session, one satellite in view at 16 dB-Hz before the
   launch. The ATGM336H gives way to a NEO-6MV2 on TMS-9B ([doc/plan.md](../../../doc/plan.md)).
 - **The magnetometer** gives the directions after a refit against the strapdown's attitude (±10°; its 2026-11-28
@@ -154,7 +156,7 @@ stack's centre of mass and pitch inertia, and swing-test it.
 - `plots/`: `tumble.svg` and `tumble.html` (`src/logger/tumble.py`), `launch.svg` and `flight.html`
   (`tools/recorder_flight_plots.py`, the first 4.5 s, with the stages and the switch's open spells from the board log).
 - The Luckfox's whole dump (2150 files, six sessions, 2026-11-26 to 12-05) is kept off-repo; the Luckfox was cleaned
-  on 2026-12-06.
+  on 2026-12-06. Its video of the flight is the operator's, kept apart.
 
 To reproduce it:
 
@@ -172,8 +174,7 @@ analyses (the kinematics on both IMUs, the departure, the 6-DoF, the instruments
 **Open, for the operator:** the wind's direction; the rod's length above the deflector, its diameter and stiffness;
 the wreck (was the glider still seated, the motor's charge spent, where did they lie); the pitot's geometry (the
 tip, the tubes, where its low side and the bay's vents open); whether the stack's centre of mass and pitch inertia
-can be measured; whether the Luckfox filmed the flight (2026-10-03's reading blamed video and logging together for
-TMS-7C's lost tail).
+can be measured.
 
 ## The board's config
 
