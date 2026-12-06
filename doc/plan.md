@@ -88,7 +88,10 @@ Required hardware and the phased development roadmap. Architecture lives in
     neutral over 108 paired flights, the crosswind read, every board run to DONE.
   - **TMS-7C stays on plan B** (the operator, 2026-10-14: no SD card can be fitted to it, which the Rust recorder's
     ring saver needs); its BNO055 proofs are dropped -- 7C flies on its SEN0697, the BNO055 having gone blind.
-- **Phase 7 — TMS-8, the launch on 2026-12-05 (next).** A new glider with fixed wings and new weights. It starts when
+- **Phase 7 — TMS-8, the launch on 2026-12-05 (flown).** **The result:** 8A and 8B looped off the rail, as the
+  models said, and 8C did not fly. 8A's nose logger caught it: horizontal at 0.51 s, about five loops under thrust,
+  into the ground at 3.0 s ([`launches/20261205`](../launches/20261205/README.md)). Next: TMS-9 (below).
+  A new glider with fixed wings and new weights. It starts when
   its CAD (`.stp`, for the analysis) and its weight arrive: the polar and the stack profile from them, then the
   launch config ([`launches/20261205/TMS-8`](../launches/20261205/TMS-8/README.md): the visual fin trims and
   `final_approach_agl`) and the field-day checks ([`field_checks.md`](field_checks.md): a real GNSS fix, the beacons'
@@ -240,7 +243,14 @@ The objective is the glide's time: a higher apogee and a slower sink together, n
 The estimates and the steps' ranking are in
 [models/TMS-8](../models/TMS-8/README.md#more-apogee-the-drag-the-mass-and-a-redesign); the operator will implement
 them on TMS-9.
-- **A rhomboid body section**, widest in the middle, for a shorter, wider PCB (the board redesign under
+- **After the launch (the operator, 2026-12-06): TMS-8's stacks looped, so TMS-9 is designed next.** Its shape and
+  instances:
+  - **A triangle body and flipping wings.** If the wings lie along the body through the boost, no wing flies ahead
+    of the stack's CG there, which is what looped every TMS-8 stack. The 6-DoF can check that from the CAD
+    (`tools/model_analysis_v2.py`, `tools/stack_dynamics.py`), now against a measured loop: TMS-8A's.
+  - **The SDP810 and the laser become one unit,** on very short wires, for a better mass distribution.
+  - **The instances keep their electronics** and take the new letters: 8A becomes 9A, 8B 9B, 8C 9C.
+- **A rhomboid body section** (2026-11-27; the triangle body replaces it, 2026-12-06), widest in the middle, for a shorter, wider PCB (the board redesign under
   consideration) and the servos, with every wall 1.5 mm. The operator's guess: the glider's body from ~165 to
   ~130 g. The model's V2 frame is lighter already (Body + Lid 101-120 g, its walls 1.5 mm), and its rhomboid saves
   ~20 g; the weighing or the CAD settles it.
@@ -890,7 +900,7 @@ review, the merge-to-one-board analysis and the bus-split decision live in
 The operator's plan (2026-10-17), for the launches after January:
 
 - **Wider**, to sit better in the TMS-8 frame, with the small parts moved apart for easier hand soldering. Since
-  2026-11-27 also under consideration: shorter, for TMS-9's rhomboid body (above).
+  2026-11-27 also under consideration: shorter, for TMS-9's body (above; a triangle since 2026-12-06).
 - **The WaveShare P4 of silicon v3.2** (five on the shelf), so the firmware's v3 build is due in January.
 - **GNSS: the NEO-6M or the NEO-M8N** footprint and wiring; the ATGM336H is dropped (it never fixed well: 10-03 and the
   10-04 bench).
