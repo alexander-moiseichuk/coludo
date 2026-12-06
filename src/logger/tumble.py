@@ -14,6 +14,14 @@ It prints the rail exit, where the nose passed 10, 30 and 90 degrees from vertic
 horizontal, the turn rates, the top, the impact and the shocks after it, and the track every 0.1 s. With -o (plotly
 and kaleido, as flight_plots.py) it draws them into tumble.svg and tumble.html.
 
+A recorder's flight (plan B's streams on the Luckfox, as TMS-8B's on 2026-12-05) is read from the flight/ folder
+tools/recorder_flight.py cuts, one Sample per IMU row with the barometer's last reading held on it:
+
+    python3 src/logger/tumble.py launches/20261205/TMS-8B/flight [--imu imu_bmi323]
+
+Plan B logs its IMUs at ~85 Hz, a tenth of the nose logger's rate. TMS-8A's record thinned to 80-89 Hz gives the
+same flight: the rail exit within 1 ms and 0.3 m/s, the nose horizontal within 10 ms, the top within 0.4 m.
+
 The thrust axis is the specific force's mean direction on the rail (0.1-0.3 s), where the motor dominates and nothing
 turns yet. The logger rides ahead of the stack's centre of mass, so in a fast turn its accelerometer also reads the
 turn's centripetal pull: the axial specific force is no measure of the thrust then, and no burnout is given. The
@@ -21,11 +29,13 @@ strapdown stops at the impact, where the gyro rails.
 """
 
 import argparse
+import csv
 import os
 import statistics
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import decode  # noqa: E402 -- the height from the pressure, as flight.cut() takes it
 import flight  # noqa: E402 -- the CSV, the pad window, the strapdown and the rest test, never restated here
 
 _RAIL_S: tuple = (0.1, 0.3)         # the thrust axis: the specific force's mean direction while the rail guides it
@@ -46,6 +56,35 @@ _LABEL_PX: int = 14                 # the marks' labels stand above the first ro
 _COLOURS: dict = {'baro': '#1f77b4', 'inertial': '#d62728', 'x': '#1f77b4', 'y': '#ff7f0e', 'z': '#2ca02c',
                   'vertical': '#8c564b', 'horizontal': '#9467bd', 'speed': '#000000', 'nose': '#000000',
                   'mark': '#7f7f7f'}
+
+
+def recorder(folder: str, imu: str, baro: str) -> list:
+    """
+    A recorder's flight (tools/recorder_flight.py's flight/ folder) as flight.Samples: one per row of the `imu`
+    stream, its gyro from plan B's centi-deg/s to deg/s, the `baro` stream's last reading held on each, the height
+    against the mean pad pressure as flight.cut() takes it.
+    """
+    def rows(stream: str) -> list:
+        with open(os.path.join(folder, stream + '.csv'), newline='') as handle:
+            return list(csv.DictReader(handle, delimiter=';'))
+
+    readings = [(float(row['t_s']), float(row['pressure']), float(row['temperature'])) for row in rows(baro)]
+    pad = [(pascal, celsius) for t, pascal, celsius in readings if flight._PAD_S[0] <= t <= flight._PAD_S[1]]
+    if not pad:
+        raise ValueError('no %s reading on the pad %.1f..%.1f s before ignition' % ((baro,) + flight._PAD_S))
+    reference = statistics.mean(pascal for pascal, _celsius in pad)
+    reference_celsius = statistics.mean(celsius for _pascal, celsius in pad)
+    samples, reading, held = [], 0, (None, None, None)
+    for row in rows(imu):
+        t = float(row['t_s'])
+        while reading < len(readings) and readings[reading][0] <= t:
+            _t, pascal, celsius = readings[reading]
+            held = (pascal, celsius, decode.altitude(pascal, reference, celsius, reference_celsius))
+            reading += 1
+        samples.append(flight.Sample(t, tuple(float(row[key]) for key in ('ax', 'ay', 'az')),
+                                     tuple(float(row[key]) / 100.0 for key in ('gx', 'gy', 'gz')),
+                                     *held, 0, int(row['uptime_us']) // 1000))
+    return samples
 
 
 def measure(samples: list) -> dict:
@@ -199,10 +238,14 @@ def plot(measured: dict, directory: str) -> None:
 def main() -> None:
     """Command line: measure, print, and with -o plot."""
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    parser.add_argument('csv', help='the flight CSV flight.py wrote')
+    parser.add_argument('source', help="the flight CSV flight.py wrote, or the flight/ folder recorder_flight.py cut")
+    parser.add_argument('--imu', default='imu_lsm6dso32', help='a recorder folder: the IMU stream it measures')
+    parser.add_argument('--baro', default='baro_bmp581', help='a recorder folder: the barometer stream')
     parser.add_argument('-o', '--out', help='directory for tumble.svg and tumble.html')
     args = parser.parse_args()
-    measured = measure(flight.read_csv(args.csv))
+    samples = recorder(args.source, args.imu, args.baro) if os.path.isdir(args.source) else \
+        flight.read_csv(args.source)
+    measured = measure(samples)
     print(summary(measured))
     if args.out:
         plot(measured, args.out)

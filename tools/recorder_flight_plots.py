@@ -7,9 +7,16 @@ ignition. Needs plotly, plus kaleido for the SVGs (`pipx inject plotly kaleido`,
     ~/.local/share/pipx/venvs/plotly/bin/python tools/recorder_flight_plots.py launches/20261003/TMS-7C
 
 Writes <launch>/plots/launch.svg (forces, rates, height, airspeed, battery when an INA226 recorded it, the
-sequencer's stage changes marked), attitude.svg (the BNO055's own fusion)
+sequencer's stage changes marked), attitude.svg (the BNO055's own fusion, when one recorded)
 and flight.html with both, interactive. Every stream ends at its own last flush when a crash cuts the
-recorder's power, so each figure marks where each stream's data stops.
+recorder's power, so each figure marks where each stream's data stops. --end S draws the launch only to S s
+after ignition, for a recorder that ran on long past the flight (TMS-8B's on 2026-12-05 to +71 s):
+
+    ~/.local/share/pipx/venvs/plotly/bin/python tools/recorder_flight_plots.py launches/20261205/TMS-8B --end 4.5
+
+The stage changes and the separation switch's events are read from the board log (<launch>/recorder/board.log,
+plan B's `sequencer :: stage -> X` and `separation :: separated|nested` lines), timed by the uptime they carry;
+the switch's open spells are shaded.
 
 Units as the firmware records them, converted here: LSM6DSO32 gyro centi-deg/s -> deg/s, BNO055 roll and
 pitch centi-deg -> deg, SDP810 airspeed cm/s -> m/s. The ADXL375 is drawn against the LSM6DSO32's pad
@@ -21,6 +28,7 @@ the CSVs keep it as recorded.
 import argparse
 import csv
 import os
+import re
 import statistics
 import sys
 
@@ -30,7 +38,9 @@ _BEFORE_S: float = 0.5
 _WIDTH: int = 1100
 _ROW_PX: int = 230
 _COLOURS: dict = {'x': '#1f77b4', 'y': '#ff7f0e', 'z': '#2ca02c', 'lsm': '#d62728', 'adxl': '#7f7f7f',
-                  'bmp280': '#1f77b4', 'icp10111': '#9467bd', 'airspeed': '#8c564b'}
+                  'bmp280': '#1f77b4', 'bmp581': '#1f77b4', 'icp10111': '#9467bd', 'airspeed': '#8c564b'}
+_BAROS: tuple = ('baro_bmp280', 'baro_bmp581', 'baro_icp10111')
+_LOG_LINE: str = r'^\{[0-9a-f]{8}\};(\d+) (?:sequencer :: stage -> (\w+)|separation :: (separated|nested))'
 
 
 def _require_plotly():
@@ -122,18 +132,51 @@ def _stages(fig, folder: str, start: float, end: float) -> None:
                                    text='stage -> ' + row['stage'], font={'size': 11, 'color': '#d62728'})
 
 
-def launch(go, make_subplots, streams: dict, name: str, folder: str):
+def _log_marks(fig, launch_folder: str, ignition_us: float, start: float, end: float) -> None:
+    """
+    The board log's stage changes as labelled lines and the separation switch's open spells shaded: plan B logs
+    both there (a switch opening in BOOSTING moves the stage to GLIDING itself, logged by the controller).
+    """
+    path = os.path.join(launch_folder, 'recorder', 'board.log')
+    if not os.path.exists(path):
+        return
+    labels, opened = [], None
+    with open(path, errors='replace') as handle:
+        for line in handle:
+            match = re.match(_LOG_LINE, line)
+            if not match:
+                continue
+            t = (int(match.group(1)) - ignition_us) / 1e6
+            if match.group(2) and start <= t <= end:
+                fig.add_vline(x=t, line_dash='dash', line_color='#d62728', line_width=1)
+                labels.append((t, 'stage -> ' + match.group(2), '#d62728'))
+            elif match.group(3) == 'separated':
+                opened = t
+            elif match.group(3) == 'nested' and opened is not None:
+                if opened <= end and t >= start:
+                    fig.add_vrect(x0=max(opened, start), x1=min(t, end), fillcolor='#bcbd22', opacity=0.15,
+                                  line_width=0)
+                    labels.append((max(opened, start), 'switch open', '#7f7f00'))
+                opened = None
+    for index, (t, text, colour) in enumerate(sorted(labels)):  # above _ends()'s labels, neighbours staggered
+        fig.add_annotation(x=t, y=1.0, yref='paper', yanchor='bottom', xanchor='left', yshift=30 + 14 * (index % 2),
+                           showarrow=False, text=text, font={'size': 11, 'color': colour})
+
+
+def launch(go, make_subplots, streams: dict, name: str, folder: str, until: float = None):
     """Axial and lateral specific force, body rates, height, airspeed, and the battery when it was recorded."""
     lsm, adxl = streams['imu_lsm6dso32'], streams['accel_adxl375']
     power = streams.get('power_ina226') or []
-    end = max(rows[-1]['t_s'] for key, rows in streams.items() if rows and key in _FULL_SCALE_G) + 0.05
-    window = {key: [r for r in rows if r['t_s'] >= -_BEFORE_S] for key, rows in streams.items()}
+    recorded = max(rows[-1]['t_s'] for key, rows in streams.items() if rows and key in _FULL_SCALE_G)
+    end = (recorded if until is None else min(until, recorded)) + 0.05
+    window = {key: [r for r in rows if -_BEFORE_S <= r['t_s'] <= end] for key, rows in streams.items()}
     titles = ['axial force (g)', 'lateral force (g)', 'body rate (deg/s)', 'height (m)', 'airspeed (m/s)']
     if power:
         titles.append('battery (V, A)')
     fig = _figure(make_subplots, titles,
                   '%s launch: the recorded %.1f s (power loss cut the recorder; data stops per stream)' % (
-                      name, end - 0.05))
+                      name, end - 0.05) if until is None else
+                  '%s launch: the first %.1f s of %.1f recorded' % (name, end - 0.05, recorded))
     offsets = {axis: _pad_mean(adxl, axis) - _pad_mean(lsm, axis) for axis in ('ax', 'ay', 'az')} if adxl and lsm \
         else {'ax': 0.0, 'ay': 0.0, 'az': 0.0}
     if lsm:
@@ -152,7 +195,7 @@ def launch(go, make_subplots, streams: dict, name: str, folder: str):
         if lsm:
             fig.add_trace(_line(go, window['imu_lsm6dso32'], 'g' + axis, 'gyro %s (%s)' % (axis, label),
                                 _COLOURS[axis], scale=0.01), 3, 1)
-    for stream in ('baro_bmp280', 'baro_icp10111'):
+    for stream in _BAROS:
         rows = window.get(stream) or []
         if rows:
             fig.add_trace(_line(go, rows, 'altitude', stream.split('_')[1], _COLOURS[stream.split('_')[1]],
@@ -167,6 +210,8 @@ def launch(go, make_subplots, streams: dict, name: str, folder: str):
     _ends(fig, {key: rows for key, rows in streams.items() if key in _FULL_SCALE_G or key.startswith('baro')
                 or key in ('airspeed_sdp810', 'power_ina226')}, end)
     _stages(fig, folder, -_BEFORE_S, end)
+    if lsm:
+        _log_marks(fig, os.path.dirname(folder), lsm[0]['uptime_us'] - lsm[0]['t_s'] * 1e6, -_BEFORE_S, end)
     return fig
 
 
@@ -191,17 +236,20 @@ def main() -> None:
     """Command line."""
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[1])
     parser.add_argument('launch', help='the launch folder holding flight/ (e.g. launches/20261003/TMS-7C)')
+    parser.add_argument('--end', type=float, help='draw the launch to this many s after ignition')
     args = parser.parse_args()
     go, make_subplots = _require_plotly()
     folder = os.path.join(args.launch, 'flight')
     streams = {stream: load(folder, stream) for stream in ('imu_lsm6dso32', 'accel_adxl375', 'imu_bno055',
-                                                          'baro_bmp280', 'baro_icp10111', 'airspeed_sdp810',
-                                                          'power_ina226')}
+                                                          'airspeed_sdp810', 'power_ina226') + _BAROS}
     name = os.path.basename(os.path.normpath(args.launch))
     out = os.path.join(args.launch, 'plots')
     os.makedirs(out, exist_ok=True)
     parts = []
-    for title, build in (('launch', lambda *a: launch(*a, folder)), ('attitude', attitude)):
+    figures = [('launch', lambda *a: launch(*a, folder, args.end))]
+    if streams['imu_bno055']:
+        figures.append(('attitude', attitude))
+    for title, build in figures:
         fig = build(go, make_subplots, streams, name)
         fig.write_image(os.path.join(out, title + '.svg'))
         parts.append(fig.to_html(full_html=False, include_plotlyjs='cdn' if not parts else False))
