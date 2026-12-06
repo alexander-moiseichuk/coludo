@@ -19,10 +19,22 @@ an MG90S in 8C:
 - the yaw fin through the top slot;
 - their trailing edges at the tail ("trailing edges at the tail as on TMS-7": the operator, 2026-11-26).
 
-Everything below is measured from the meshes or computed from them; masses are the operator's weighings, and
-**nothing here has flown yet**. `tools/model_analysis_v2.py` prints every number of the analysis from the STLs, with
+Everything below is measured from the meshes or computed from them; masses are the operator's weighings. It was
+written before the launch: what flew is [below](#flown-2026-12-05). `tools/model_analysis_v2.py` prints every number of the analysis from the STLs, with
 V1 and TMS-7 beside it; the 6-DoF's come from `tools/stack_dynamics.py` flying its profiles. The simulator's flights
 are in [doc/sims/TMS-8-stl_v2](../../doc/sims/TMS-8-stl_v2/README.md).
+
+## Flown, 2026-12-05
+
+8A and 8B looped off the rail, as every model here said; 8C did not fly
+([the launch](../../launches/20261205/README.md)). 8A's nose logger measured its flight
+([launches/20261205/TMS-8A](../../launches/20261205/TMS-8A/README.md)):
+- the nose horizontal at **0.51 s**;
+- about five loops under thrust, 8-11 m at the top;
+- into the ground at 3.0 s.
+
+The 6-DoF had `tms8a_v2_neutral` horizontal at 0.81 s and 19.6 m high in calm air, and horizontal at 0.55-0.73 s in
+3-6 m/s. The real stack departed sooner than in any wind the model flew.
 
 ## The instances
 

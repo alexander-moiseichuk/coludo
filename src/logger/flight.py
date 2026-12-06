@@ -392,6 +392,10 @@ def analyse(samples: list, mass: float = None, propellant: float = None) -> dict
     # the descent: from the chute opening to just before the ground
     descent = [i for i in range(ejection, touchdown) if samples[ejection].t + 2.0 <= samples[i].t
                <= samples[touchdown].t - 0.5]
+    if not descent:
+        raise ValueError('no descent between the shock at %.2f s and the ground at %.2f s: a boost that ended in '
+                         'the ground? src/logger/tumble.py measures that' % (samples[ejection].t,
+                                                                            samples[touchdown].t))
     rate = []
     for index in descent[::10]:
         points = [(samples[i].t, filtered[i]) for i in descent
@@ -495,7 +499,10 @@ def main() -> None:
     samples = cut(sorted(args.segments), args.before, args.after)
     write_csv(samples, args.out)
     print('%s:' % args.out)
-    print(summary(analyse(samples, args.mass, args.propellant)))
+    try:
+        print(summary(analyse(samples, args.mass, args.propellant)))
+    except ValueError as error:
+        sys.exit(str(error))
 
 
 if __name__ == '__main__':

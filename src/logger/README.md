@@ -365,6 +365,11 @@ over where the airframe is slow: apogee, descent, ground.
 descent, landing) for READMEs, and one interactive `flight.html`. It needs plotly plus kaleido, which
 renders through Chrome: `pipx inject plotly kaleido`, then `plotly_get_chrome -y`, once.
 
+**A boost that ended in the ground** has no ejection and no descent; TMS-8A's did, on 2026-12-05, after it looped off
+the rail. `flight.py` then stops after writing the CSV and points to `tumble.py`, which reads that CSV with the same
+strapdown. It gives the rail exit, the nose's departure from vertical, the loops, the top, the impact and the shocks
+after it, and with `-o`, a figure ([launches/20261205/TMS-8A](../../launches/20261205/TMS-8A/README.md)).
+
 ## Bench results — 2026-09-15
 
 | | |

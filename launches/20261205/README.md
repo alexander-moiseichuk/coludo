@@ -1,4 +1,17 @@
-# Launch 2026-12-05 (draft)
+# Launch 2026-12-05
+
+## Results
+
+- **TMS-8A looped off the rail** and flew into the ground under thrust at 3.0 s: about five loops, 8-11 m at the top,
+  16 m from the pad. Its nose logger recorded all of it at 800 Hz ([TMS-8A](TMS-8A/README.md)).
+- **TMS-8B looped** and fell too (the operator). Its Luckfox logger is still to be read.
+- **TMS-8C did not fly.**
+- **The models' verdict held:** every stack as built looped off the rail. 8A turned over sooner than the 6-DoF had
+  it in any wind it flew: the nose horizontal at 0.51 s, against 0.81 s in calm air and 0.55-0.73 s in 3-6 m/s.
+- **Next: TMS-9** ([doc/plan.md](../../doc/plan.md)), with a triangle body and flipping wings. 8A, 8B and 8C become
+  9A, 9B and 9C.
+
+## The plan
 
 **TMS-8** is the model; **TMS-8A, 8B, 8C** (and maybe 8D) are its instances: the letter comes with the instance (the
 naming, 2026-11-15). Every instance flies an F15. Two frames fly:
