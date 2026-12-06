@@ -8,7 +8,7 @@ the glider: the ESP32-C6 with the SEN0697, the Rust logger at 800 Hz ([`src/logg
 |---|---|
 | glider | 180.8 g, V2, the fins at neutral |
 | booster | 135 g without the motor |
-| motor | F15 (98.8 g loaded) |
+| motor | F15-2 (98.8 g loaded; 8B flew an F15-4) |
 | liftoff | 414.6 g |
 | rail | 1.5 m; the thrust axis 7.4° from vertical on the pad |
 
@@ -31,9 +31,8 @@ the glider: the ESP32-C6 with the SEN0697, the Rust logger at 800 Hz ([`src/logg
   its flow as well). Fastest 17.6 m/s, at 0.46 s, as it went over.
 - **The impact at 2.98 s:** 24.6 g at 6 m/s, 16 m from the pad by the strapdown, the motor just out.
 - **On the ground at 4.85 s:** a 12.4 g kick along the stack's axis toward the nose, ~20 ms long, with a +9 Pa step
-  inside the glider. By its look this is the ejection charge pushing the glider off the booster, ~2.3 s after the
-  burn. On 2026-10-03 TMS-7's F15-4 ejected 5.8 s after its burnout, and an F15-4's nominal delay is 4 s.
-  **Open:** which motor and delay flew.
+  inside the glider: the ejection charge pushing the glider off the booster. 8A flew an F15-2 (the operator,
+  2026-12-06), and the kick came ~2.2 s after the burnout TMS-7's F15 measured on 2026-10-03 (2.68 s).
 - At rest from 5.07 s; the logger completed the flight 10 s later, as designed.
 
 **The loops' plane:** the logger came to rest with its z axis up. If the glider lay flat, its x axis is the span, and
@@ -45,15 +44,26 @@ wing ahead of the stack's centre of mass acts as a canard.
 Every model of the V2 stacks said they loop off the rail ([doc/sims/TMS-8-stl_v2](../../../doc/sims/TMS-8-stl_v2/README.md)).
 For 8A as built (`tms8a_v2_neutral`, -2.89 cal) the 6-DoF has:
 
-| | the nose horizontal | highest |
-|---|---|---|
-| the model, calm air | 0.81 s | 19.6 m |
-| the model, 3-6 m/s of wind | 0.55-0.73 s | |
-| **flown, 2026-12-05** | **0.51 s** | **8-11 m** |
+| | the nose horizontal | highest | into the ground |
+|---|---|---|---|
+| the model, calm air | 0.74-0.87 s | 19-22 m | |
+| the model, 4.5 m/s across the wing | 0.53-0.54 s | 8.2-9.4 m | 3.3-3.8 s |
+| the model, 8-10 m/s across the wing | 0.48-0.50 s | 6.4-8.2 m | 2.9-3.2 s |
+| **flown, 2026-12-05** | **0.51 s** | **8-11 m** | **2.98 s** |
 
-The loop came as predicted. The real stack turned over sooner, and stayed lower, than in any wind the model flew. If
-the day was calm, the model's instability is too mild: a margin below its -2.89 cal, or less pitch damping or inertia
-than it takes. The wind on the day would settle it.
+**The wind on the day** (the operator, 2026-12-06): calm, under 5 m/s, with gusts to 10 m/s in short bursts. The
+glider changed its position on the rod in them; 8A and 8B flew from the same pad and rod.
+
+**The model holds for 8A in those gusts.** With 4.5-10 m/s across the wing's plane at the rod exit (on its back or its
+belly), the 6-DoF turns 8A over as it flew: horizontal at 0.48-0.54 s, 3.8-5.1 m up (flown: 4.4 m), into the ground at
+2.9-3.8 s. With the wind edge-on to the wing it turns over at 0.72-0.85 s. After the departure the model tumbles more
+slowly than 8A did: 350-390°/s on average against 713, and three or four times below horizontal against five.
+
+These are `tools/stack_dynamics.py`'s `tms8a_v2_neutral` in a steady wind, the rod tilted 7.4° (as 8A sat on it)
+toward the back, the belly or either wing, re-flown on 2026-12-06 with the operator's wind. Times are from ignition as
+the flight takes it (where the boost's |a| leaves 1.1 g), ~0.04 s after the model's own zero that V2's analysis
+quotes (its 0.81 s in calm air). TMS-8B flew the same rod
+and the model did not reproduce it, not even at 10 m/s ([TMS-8B](../TMS-8B/README.md)).
 
 ## Data
 
@@ -76,4 +86,4 @@ tumble.py):
 **The logger worked as designed:**
 - It flagged the launch, protected the flight's 57 sectors and completed the flight 10 s into the rest.
 - It was read out over the direct USB port in 52 s on 2026-12-06, every segment whole on the first try.
-- Its flash still holds the flight until `clean confirm`.
+- Its flash held the flight until it was cleaned after the read-out (`stop`, then `clean confirm`, 2026-12-06).

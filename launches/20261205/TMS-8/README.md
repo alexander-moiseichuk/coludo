@@ -1,6 +1,7 @@
 # TMS-8C — the 2026-12-05 launch's board config (draft)
 
-**Not flown:** TMS-8C did not fly on 2026-12-05, after 8A and 8B looped off the rail ([the results](../README.md)).
+**Not flown:** TMS-8C stayed on the ground on 2026-12-05: 8A and 8B had looped off the rail the same way, so the
+operator held it back ([the results](../README.md)).
 
 `tms8.config` is the board config of the TMS-8 instance with a controller, as the operator described the airframe on
 2026-10-14: since 2026-11-15 that is **TMS-8C**, TMS-7F's electronics with three MG90S (TMS-8 is the model; the

@@ -1,0 +1,1443 @@
+@03
+@000155_i.8};500639878;-0.026352;-0.030256;1.0150399;49;-14;-42;1;<c3fbba01>
+@0001.4999936;0.147;1.078;1;<604bc180>
+@01<e9d85efe>
+{b107a307};30491787 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4f291873>
+{c3a929e4};31501077 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<3db67d0e>
+o32.csv@{b166fa09};31741965;1.189744;-0.49288;0.110287992;3262;980;1610;1;<4f7d5dfb>
+{1496abf6};32501428 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ea86babd>
+{2c41cec5};33506117 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': d} 'session': '000156'};<d241727f>
+{80fc53e1};34505754 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '00015
+{e1d338c1};35506391 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<1c310fe9>
+{a4d868a2};36508582 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<590a84fb>
+{2f96ca44};36935410 separation :: separated;<d25aa349>
+{33524060};37171115 separation :: nested;<ce9a9034>
+{494c02bf};37396518 separation :: separated;<b4895d66>
+{b11e902a};37431714 separation :: nested;<4cda4677>
+{a3e91530};37510529 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<5e2ab74e>
+{0f66e08f};37520270 separation :: separated;<f2a59cfe>
+{f18c37bc};37781093 separation :: nested;<0c33b626>
+{dd320cd5};38092511 separation :: separated;<2088cdf5>
+{763537ad};38209827 separation :: nested;<8b8dc171>
+@000156_imu_lsm62.037488;0.194224;-0.355264;-413;357;-854;1;<3cf7a2aa>
+{735adb9d};38510487 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<8eeebbf5>
+{2b16da61};38611098 separation :: separated;<d6a40d04>
+{d5316cea};38888665 separation :: nested;<289ff7cc>
+{ddfb0e51};39310212 separation :: separated;<2053222a>
+{e898cdae};39414219 separation :: nested;<153e5b9a>
+.csv@{860af5de};39474450;-1361;-1240;3081;<7baf5f33>
+{9568ecae};39510782 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<68cdf1af>
+{2dd77085};39749055 separation :: separated;<d0760ac5>
+{36b0f0e1};39875932 separation :: nested;<cb2f7a42>
+{fa4bcc84};40144864 separation :: separated;<07d0bc9b>
+{27eb3737};40515562 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<da7eff22>
+{fdf4d2e2};40757529 separation :: nested;<0066c404>
+{274531ab};41071809 separation :: separated;<dac87a95>_airspeed_sdp810.csv@{c6575e3d};41074894;57;98;3343;<3bda610c>
+{bc25273a};41297090 separation :: nested;<41acfc07>
+@000156_accel_adxl3755.147;-0.392;1;<f2730e1c>
+{d224dae4};41516845 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<2fa25a36>
+{f291dfe2};41611075 separation :: separated;<0f14cf5e>
+@000156_airspeed_d{c2a2e1bc};41639121;5;29;3341;<3f264292>
+{fbe255e8};41693589 separation :: nested;<06619b82>
+{8074f931};42517997 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<7d03c323>
+{cd6b3527};43518036 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<300cc28c>
+675.csv@{035b03b8};43639314;1.617;0.294;0.0;1;<fe3d1e55>
+{213a27cd};44519382 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<dc6297e4>
+{ea9e7473};45519474 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<17d719fe>
+{4af73f80};46520447 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b7cd1800>
+@000156_imu_lsm6dso32.c41001376;0.020496;0.11224;-1463;-714;-994;1;<e19458ea>
+{4e4179cf};47522367 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b36ba40f>
+{1bc9c3b3};48525630 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e6d24d72>
+{f409ff38};49472362 separation :: separ6149999;-0.098;-0.343;1;<b7187f73>
+{fb20071a};49525521 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<062c4bf4>
+{b81938f6};49876162 separation :: nested;<451fcbcb>
+@000156_airspeedsv;49972263;129;147;3343;<f82413e0>
+{306b7276};50527720 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<cc967061>
+l32.csv@{d9caff96};51105214;1.051152;0.11712;0.226432;-2121;805;-1526;1;<253ecdd7>
+@0.1416a};51508082;1.617;0.294;0.049;1;<87bf4de7>
+{5305d6ad};51527566 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<afe816dc>
+@000156_imu_bmi323.c6953128;-31;726;830;0;<aaa7a8df>
+_m6dso32.csv@{c82b8e00};52205939;0.92524796;-0.002928;0.050752;-1456;980156_airspeed_sdp810.csv@{0e7bc46f};52208439;169;169;3346;<f29898a7>
+{0c55d80a};52529553 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<f08bae64>
+@0001567;-0.14990234;-550;18243;891;0;<229b8705>
+{2aa07acd};53119956 separation :: separated;<d6750ee6>
+{cecd3847};53515682 separation :: nested;<3202521a>
+{41ef8656};53531694 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<bd20ad87>
+{d69001d0};53546503 separation :: separated;<2a5ef028>
+{bded9a99};53642592 separation :: nested;<4120e006>
+@000156_airspeed_sdp810.;0;3343;<f354f16a>
+{1affb18f};54534844 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e6406ccc>
+{e9cca734};55535211 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<157c3ea0>
+{44bef88e};56082527 separation :: nested;<b816c72e>
+{3e322469};56536828 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c293756a>
+@0001500;0;3342;<36f74f79>
+@000156_accel_adxl375999984;-0.147;1;<44a6f3f3>
+@0001566678a>
+{9c5b39b0};57539557 c :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0,a43cfa2};57540953;0.986736;0.007808;-0.067343992;-231;0;-455;1;<d6d23104>
+{f206c823};58545021 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<0e8464a1>
+@000156_accel_adx3v693};58773235;1.7149999;0.294;-0.244999984;1;<def2279f>
+{3aab773f};59552495 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c6d83a2f>
+@000156_accel_adxl375.}99;0.196;-0.294;1;<ffe6bc62>
+{3a316dea};60553265 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c6556a24>
+@000156_imu_lsm6d;-616;-70;-7;1;<efda69bf>
+{0de94515};61553546 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<f1bd8160>
+@000156_imu_bmi323.csvf6-.020019532;-0.9946289;-0.17382812;61;-123;61;0;<ec7f443b>
+{217f5f3e};62556570 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<dd3a295b>
+{994d87da};63562423 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<657b9a92>
+{dff5977a};64563256 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<23d340bd>
+{9e8c733e};65566982 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<629bf5c7>
+mv@{ebc59f02};65606319;-0.030273438;-0.99609376;-0.14453125;-62;537;-55;0;<17d37252>
+{98b5bdea};66567074 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<64bdf9b7>
+@000156_accel74;1.7149999;0.244999984;-0.147;1;<51a778dd>
+{8b9937fd};67566547 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<706033d1>
+{e9a1e1a2};68567980 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<12485df1>
+10.csv@{2f6604a3};69173336;-281;0;3344;<d4867b04>
+@000191b2e>
+@000156_accel_adxl375.;70341613;1.7149999;0.244999984;-0.147;1;<07121bef>
+{561770c5};71583288 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<adacc902>
+{12753c3f};72589707 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e9d9624b>
+{35d324c4};73592455 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ce4e35bc>
+{893ac005};74596658 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<72b77ec8>
+@000156_airspeed_sdp810.94;-385;0;3342;<5fb3d31a>
+@000156_i;;-1589;-119;21;1;<3e382221>
+{eff39130};75597061 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<148debca>
+@000156_accs;75872281;1.7639999;0.196;-0.244999984;1;<23fe8036>
+@000156_airspeed_sdp74;-220;0;3341;<8e2ad08f>
+1.csv@{8ddcdc16};76407095;-273;0;3345;<76aec2de>
+{98cd3320};76597407 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<63a20440>
+@000156_accel_adxl375.c196;1;<25582bee>
+v{906e3226};77108014;-1465;401;5125;<6b095ef7>
+{e58437e3};77599503 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<1edbdb13>
+@0;;1;<a538ffcd>
+{9c762623};78601588 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<672684a8>
+{7f957a14};79605461 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': '000156'};<84d42b3e>
+35.csv@{d8c2bd9f};80741220;1.7149999;0.196;-0.244999984;1;<23ed4104>
+{d0431adb};81612921 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<2b61b55d>
+{708f4e46};81871845 separation :: separated;<8b91f25c>
+@000156_accel_ad99;0.343;0.0;1;<e9b629a2>
+{f64001a2};82370131 separation :: nested;<0d57200e>
+{addfb11c};82612925 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<56ccdc5e>
+@000156_imu_lsm6dso4167e71c};82743251;0.98576;-0.020496;0.133712;280;-91;-21;1;<ba769730>
+{e7276b89};83613495 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<1c234341>
+@000156_accel_adxl375.cs3643347;-0.044433592;-0.9760742;0.05517578;164;793;30;0;<6c7edfb2>
+@000156_accel_a<7fd77a65>
+{dcd7f142};84558349 separation :: separated;<26224cb0>
+{56b3d412};84614447 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ac4736c2>
+@000156_accel_adxl3b7ca865>
+{fa14a085};85617709 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<00f13357>
+{844dc043};86033188 separation :: nested;<7e92fc98>
+{4938c731};86617967 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b3ee97a1>
+@000164;-0.0029296876;164;628;170;0;<b767626e>
+{02e80960};87617989 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<f82f075a>
+@1d99dc>
+@000156_laser_agl.21;<4aa71fe0>
+{b4d647b5};88618327 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4e618d1d>
+{bc3ffa8b};89620044 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<46977b38>
+@0020510;1.7639999;0.147;-0.049;1;<42d0ba93>
+@000156_imu_lsm60;14;-119;1;<8fc35e87>
+{8859d536};90622055 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<72c0e2ae>
+{ce57e545};91624939 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<34de0f51>
+@000156_airspeed_sd1{};91906340;-108;0;3347;<fec6de1a>
+@000156_imu_lsm6d015168;0.033184;756;-105;-70;1;<3d7a00d9>
+{d0d325ad};92627461 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<2aa9b857>
+{dbab7a82};93628601 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<21c02dc4>
+@000156_airspeed_s8c54a6};93837702;-103;0;3349;<d16172df>
+@000156_laser_agl.csv;1;<2e143b06>
+10.c@{22b8499b};94273561;-41;0;3348;<d8d9367d>
+@000156_imu_lsm6dso32.cs9140544;0.045872;-294;-98;-91;1;<aeeb5321>
+{a6450703};94629348 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<5c191518>
+@00698e};94940241;1.040416;-0.110287992;0.03416;-735;-63;98;1;<358cfa20>
+@000156_imu_c5172761;-0.15234375;-1.0322266;-0.080566408;250;469;12;0;<630a543a>
+@00;175;-35;1;<935c068e>
+@003d};95575618;-36.47395;33.61862;101763.84;0.4709854;<334e7e00>
+{7e995aa2};95628970 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<84d58bf7>
+{274c7ddd};96629190 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<dd71f3e4>
+10.csv@{c4f50121};96805999;-253;0;3349;<3ecfdab1>
+{9289167d};97629040 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<68a75af2>
+@000156_accel_adxl375.028};98009281;1.7639999;0.049;-0.098;1;<aa2d4f16>
+{2fdc77e0};98632579 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d5c28b9c>
+{e07368fe};99635795 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<1a7cc552>
+056_imu_lsm6dso32.csv@{9d1cb641};100606382;0.98771196;-0.125904;0.00780@000156_accel_adxl375.csv@{2ac9454a};100609816;1.7639999;0.049;-0.147;1;<d0c995ad>
+{353f35db};100636221 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<cf3f5c19>
+@000156_imu_oc5b0};100639501;0.97892796;-0.115168;-0.104432;56;-70;-140;1;<761b9942>
+c66a22>
+@000156_a73393;33853;-12138;-8399;1;0;0;<159a2aff>
+{74e77925};102643848 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<8d06be52>
+@000156_i78;-119;-28;1;<b0e2ee80>
+@000_3a1};104006470;-191;0;3345;<e1af6c18>
+{3dcac4e8};103643988 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c4184043>
+{046a6e8a};104644570 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<fda92eaf>
+{c88113ac};105645926 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<3132eb35>
+@000156_im{9581;0.980879936;-0.130784;0.0488;-224;28;84;1;<aeac83f5>
+@000156_baro_bmp581.2.631252;32.149672;101934.64;0.6513214;<5d62153d>
+{dfbcd09c};106646343 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<26186424>
+75.csv@{1923ce15};106740224;1.7639999;0.098;-0.098;1;<e0808bea>
+{21e82c2e};107645536 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d87d59b1>
+{fedfd07c};108648042 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<0759f9e9>
+{e1c70efe};109652482 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<18b1db03>
+{3d348997};110653230 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c4531946>
+@000156_imu_ls1821;0.983808;-0.1464;0.037088;-28;301;-189;1;<80a2c73d>
+{bfb66099};111653390 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<46ee2d68>
+{4200d910};112655577 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<bb49da36>
+@000156_imu_ls8304;-707;-168;0;1;<89f0ca8f>
+@000156_imu_lsm6dso32.cs10.856;-0.159088;0.008784;-448;-140;-119;1;<dec2dfd7>
+{64d3c0ea};113662077 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<9dea6768>
+a.sv@{bf2053e9};114039811;1.7149999;0.098;-0.098;1;<4613b015>
+{b82945ad};114662087 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<41032095>
+@00de8c17b8b};114939763;1.7149999;0.049;-0.147;1;<11e75307>
+@000156_imu_lsm6dsov5038412;0.981856;-0.124928;0.002928;350;49;-35;1;<33798f36>
+@000156_bar101934.89;0.6301842;<45216b6c>
+@000156_imu_lsm6dso3cb5232053;0.982831936;-0.12687999;0.026352;168;-56;-14;1;<039c8072>
+{9b0959f7};115666132 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<62124adc>
+@000156_accel_adxl37501344326};116576661;1.7149999;0.098;-0.147;1;<f8396d4c>
+{593744cc};116668789 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a03c8246>
+@00015;0bb39>
+{6136a551};117670431 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<99cad8b1>
+@0bc07};118406451;-50.462148;32.12439;101932.61;0.82042696;<0596decb>
+{3b56bcca};118671664 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c3bb8a05>
+@000156_accel_adxl319474060;1.7639999;0.098;0.0;1;<e19c35e4>
+{f2322549};119672925 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<0aefcaeb>
+@000156_airspeed_sdp810.csv>
+@009-0.077104;-14;28;-112;1;<602e097f>
+{db4841db};120672579 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0,mdped': 0}, 'session': '000156'};<2386ef67>
+@000156_accel_adxl375.c09;0.147;-0.147;1;<d314e630>
+{b7726463};121672459 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4fcd0897>
+@000156_imu_l0.0244;168;-112;77;1;<d4147099>
+03cb2220>
+{36c20e6b};122679390 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ce7201ca>
+6xl375.csv@{5d3473ff};123672934;1.666;0.098;0.049;1;<a5949566>
+{53b68b3a};123680639 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ab1643ba>
+{730332b2};124682395 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<8b924dd6>
+810.csv@{f99e706f};124875144;-153;0;3351;<0110fe18>
+{7e528d25};125685334 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<86d0bc8c>
+@000156_imu_lsm6992;-2674;-140;-126;1;<9e13a222>
+{ed5bb811};126687459 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<15295f0d>
+{b78c917b};127693557 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4fef1c71>
+@000156_laser_agl.cs}.031;1;<f74501ff>
+{e4a9ad35};128697409 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<1cfd968b>
+{c6e1b51e};129702135 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<3ea55216>
+@000156_imu_lsm6dso32.7892796;-0.084912;0.01464;6622;252;-77;1;<53f03fef>
+@000156_accel_adxl375.csv;705;1.666;0.098;-0.049;1;<503696d6>
+{cbc57ba5};131709805 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<33e33f37>
+{34e7a8a6};132709666 Rec'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ccf0aa7b>
+{f3237a9b};133714117 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<0b24d5a1>
+{ef4bb74a};134716387 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<18b3d356>
+{c1c279ad};135718807 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<362b61c5>
+@000156_accel_adx6;0.196;0.0;1;<5943e121>
+{2a0d465a};136721687 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ddd48cb2>
+@000156_acc917;1.7149999;0.147;0.0;1;<c3b60de3>
+{ad3cfe84};137726339 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<5af688f8>
+@000156_accel_ad34c353a>
+{2e4ffa0d};138726813 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d9f4c86f>
+{8a8b1447};139729022 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<7d20f3c6>
+csv@{e11c620c};141675570;-0.05029297;-1.0087891;-0.001953125;-220;-245;-147;0;<169251c1>
+{10b7d6df};141741437 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'coun@000156_baro_bmp581.csv@{bd3f4461};141743761;-50.451576;32.166304;101932.47;0.83099748;<4ab26d0f>
+@004907461;-0.046875;-1.0009766;-0.020507812;-379;-678;-43;0;<b9d52cf1>
+@000156_imu_lsm42575801;0.986736;-0.037088;0.062464;-399;-168;105;1;<95e60b20>
+@000156_imu_lsm6dso32.c;3808;-0.050752;0.104432;273;-119;-28;1;<217766d9>
+@000156_airspeed_sdp8 {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<31fb35fe>
+@0c143340534;0.986736;-0.025376;0.106383992;-602;175;-203;1;<d4501f42>
+{fb2827e0};143741598 Recorder :: {'tlm': {'count': 0, 'max': 15,@000156_imu_bmi323.csv@{e3b90ab1};143743124;-0.034179688;-1.0087891;0.0214843736;-49;1239;219;0;<14d7adda>
+@000156_airspeed_sdp810.c{4f999b};144070685;302;226;3360;<c2263e79>
+@0m;144974357;0.97892796;-0.032208;0.080032;-21;70;-175;1;<5e6492c0>
+@0a};145308921;1.7639999;0.244999984;-0.049;1;<975a2bbb>
+{86c9dd3b};144744316 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<7196bdb8>
+{348df554};145744649 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c3dde9a2>
+@0001ue7fe49f};146740121;0.983808;-0.00488;0.104432;1967;-21;-210;1;<f93f08f9>
+{219b0a56};146754176 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d6dbbf29>
+@0.7149999;0.196;-0.049;1;<8743deae>
+{fb658b54};147767411 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<0c54b4d8>
+{af8bff08};148769827 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<58aa0cd4>
+{e09130ee};151782423 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<1662cb06>
+{ccf1bd3d};152784222 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<3a150f9c>
+{b833a49f};153787638 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4ee6c796>
+{c594185e};154790098 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<33520f73>
+{51b7e3f7};155789885 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a7013635>
+so32.csv@{cd6b8a25};155807575;0.977952;0.144448;0.049776;-679;-42;-175;1;<3bdd1a8d>
+{59b7b7d9};156827066 Recorder :: {'tlm': {'count': 5, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<af10b59c>
+@000156_accel_adxl375.csv2.343;-0.049;1;<21f69a0c>
+@000156_im5128;0.060512;1246;119;-42;1;<4997d871>
+{1caafeeb};157827227 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ea3d418f>
+{c9019310};158833228 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<3f89f6a3>
+{2227788c};159833991 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d45e58f4>
+{e64def99};160853941 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<10247fd3>
+@000156_imu_b03e};161109514;0.1352539;-0.9995117;-0.0390625;213;42;-13;0;<2e24a9cb>
+{7c959321};161853816 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<8acfdda6>
+6bmm350.csv@{028ad29c};162707015;-1483;-1063;5701;<f4c79b24>
+{19423fc1};162857942 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ef08c3e8>
+@5e3}16905950;1.7149999;0.294;-0.098;1;<35dd9442>
+{87a33122};163857751 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<71988b8a>
+{57d8ecff};164859303 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a1f49ea7>
+@000156_imu_lsm6dso3254682da96>
+27992;-1449;-35;-14;1;<a9d9425b>
+{27b7b1d3};165861292 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d1aa9980>
+@000156_accel_adx54ce};165906936;1.7149999;0.343;0.0;1;<83f8d8c9>
+@000156_airspeed_sdp810b501;337;238;3366;<e8a4f11f>
+{fc472f5c};166862599 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<0a4acfa4>
+{e5838703};167863552 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<107d1dfc>
+{b2cec1ed};168865974 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<47218ea4>
+@v9706934;0.975999936;0.119072;0.102479992;-357;-28;14;1;<57a2275e>
+@0001563b81fe6>
+{c45cd0c6};169868370 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<31bcd36b>
+@000156_m;4672;<286149a5>
+{7c097506};170870051 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<89d9cfda>
+{c7f42b10};171873374 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped':u, 'dropped': 0}, 'session': '000156'};<323540b1>
+@00015x4c};171972119;1.7639999;0.294;0.0;1;<1841dba4>
+@000156_imu_6{d9ea14e2};172172640;0.976976;0.124928;0.0976;252;7;-77;1;<2c56ce7d>
+{b08f5064};172874408 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': e '000156'};<453d7533>
+{c2f1b627};173876732 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<37536c24>
+{014eac23};174879844 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<f4dd27b8>
+{3647566a};175887462 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c3c37df3>
+@000156_imu_lsm6dso32.c07936;0.138592;0.067343992;-77;-35;35;1;<7c99c452>
+@000156_baro_bmp581.ccfe1a20b>
+@000156_imu_lsm6dsade>
+{3397d470};176887524 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c6e33d6b>
+{d12101e9};177888825 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<2444a02f>
+@000156_9798;29034;6120;-8034;1;0;0;<6c08fc67>
+{9d5cb6b2};178893460 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<680afbd9>
+@000156_accel_adxl37549999;0.343;-0.049;1;<6bc251c7>
+{3db5fb3c};179899233 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c8f30fa2>
+{d61886f0};180898977 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<232f35ae>
+@000156_imu_lsm6dso32.53>
+@000156_imu_lsm6s0256;0.97112;0.14249599;0.072224;-105;-56;-70;1;<dad98a9e>
+@000156_bar091476;<a0e1e001>
+{ccd89722};181903422 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<39f0c8e3>
+{f0f7ab32};182906745 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}@000156_imu_bmi323.csv@{29cefbf7};182911234;0.111328132;-0.9995117;-0.022949218;-19;152;-92;0;<dcd6050a>
+{c2e479d8};183909408 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<37edba07>
+{3e5ab514};184912389 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<caa0c0ee>
+{b0920a9b};185916158 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<44792f9a>
+{7bdbb22f};186915502 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<8f00577e>
+@000156_imu_lsm6s73777;0.975024;0.148352;0.066368;168;63;-28;1;<76508d0e>
+{e2e013ee};187918699 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<162c857a>
+{a729789d};188918971 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<53942bd9>
+{ddbe0245};189919825 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<29100feb>
+56_airspeed_sdp810.csv@{874d8de3};190305911;332;237;3372;<73e5a46b>
+@06;0.074176;217;-14;-14;1;<e966eb8f>
+{a17ad115};190926322 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<55e46318>
+{1bab4afe};191926081 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ef243a40>
+@000156_imu_lsm6dso{240356;0.975024;0.147376;0.074176;175;-14;-35;1;<1861e607>
+{b565bf4f};192927419 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<41e5960b>
+@00343;-0.049;1;<53c49a55>
+{fb205149};193927858 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<0f50b404>
+{07d9d74b};194928167 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<f3b87693>
+{581c07c0};195928147 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ac4e586c>
+{3ed36bb2};196930942 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ca907933>
+{d72acdef};197930575 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<23191c5f>
+{a159346a};198938333 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<557d4548>
+{2c91f76d};199937821 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d884c78f>
+{f535319e};200939480 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<0130d9b9>
+@000.5e>
+{e4f9f202};201945144 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<170f7dc5>
+{5a88fdf8};202950538 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a96fc58d>
+{79f66e03};203952576 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<8a21803c>
+@0001.8};204905477;1.7149999;0.343;0.0;1;<0d5fb762>
+{b62f5c55};204957875 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<45e7cb19>
+{e657a318};205958989 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<15eef3aa>
+.csv@{11c3cfbe};206643604;0.97892796;0.125904;0.055632;-280;-70;-49;1;<e26d11d5>
+{934e50bf};206959101 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<60e45ebd>
+@000156_airspeed_sdp810.cs;478;89;122;3370;<26cedfe6>
+{57217c37};207961288 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a4bbbf00>
+{5626c9b5};208961475 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a5ad4989>
+{245d1959};209961689 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d721247f>
+{19877632};210962124 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<eaeb8f01>
+{84a8a20e};211964328 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<77f50c59>
+{0078b534};212970477 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<f336e126>
+u_lsm6dso32.csv@{3ffd29da};213510101;0.979904;0.149328;0.063439992;-119;7;-140;1;<ccbb31f0>
+{8ac3537f};213974878 Recordropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<79fc53de>
+@d93ec53};215440306;1.7639999;0.392;-0.049;1;<31bb481e>
+{3a7ebdb5};215984183 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c95eea7d>
+@.654};216371350;489;287;3372;<3046093d>
+{8e2db28a};216997139 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<7d3d5066>
+@000156_imu_lsm6dso32.csv3;0.133712;0.062464;259;-140;-63;1;<5345338b>
+@000156_airspee
+mu_lsm6dso32.csv@{865d3b88};217642374;0.975024;0.157136;0.06832;560;161accel_adxl375.csv@{e1e864a1};217644008;1.666;0.392;0.0;1;<12ef60b6>
+{fc42d95a};218020664 Recorder :: {'tlm': {'count': 6, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<0f439d9d>
+{cbd2f3c3};219026820 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<392319b8>
+{a276b684};220041325 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}
+{122dab10};221047045 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e0febdea>
+mu_bmi323.csv@{9c15e76c};221509398;0.122558592;-0.9995117;0.0009765625;-19;97;85;0;<6ed9ef85>
+@000156_airspeed_sp23};221674370;167;168;3367;<5be671fe>
+{369121a6};222054216 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c4529911>
+{d1451aa7};223057225 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<23f17011>
+{2081c376};224058997 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d224e2fc>
+{b0ac8cca};225076666 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4239168f>
+{088630f6};226080613 Recorder :: {'tlm': {'count': 4, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<fa00786c>
+{bf78a830};227082279 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4d0e57e8>
+@000156_imu_bmi323.csv62f8e5d8};227244313;0.11035156;-1.0;0.0087890624;-68;-31;0;0;<908c633e>
+{61462a85};228097534 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<9321a884>
+@000156_attit.f};229007577;26134;6135;-8182;1;0;0;<d165d6df>
+@000156_imu_lsm6dso32.cs19af5f3b};229009705;0.97892796;0.145424;0.066368;238;-112;-49;1;<ebf6c9ed>
+{f20e5c46};229101323 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<00566cb2>
+{5cbacfea};230109190 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {@000156_airspeed_sdp810.csv@{ef6d93ac};230112185;204;185;3368;<1d2557ea>
+{4ef7b03b};231115269 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<bccec5c1>
+{3f3af0fa};232116173 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<cd10c0c8>
+p810.csv@{8834877e};232275412;262;210;3366;<7a134555>
+{c873b456};233130573 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<3a6901e4>
+000156_accel_adxl375.csv@{658bfbdf};234109794;1.7639999;0.44099998;0.0;1;<97803f42>
+{04716ad6};234136957 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<f67a3054>
+@000156_airspeed_sdp810.cs;<dc12790e>
+{87af7f1d};235140729 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count':x' 0}, 'session': '000156'};<7653769b>
+{c5df9231};237150285 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<3402cd83>
+{31d62490};238159504 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c01bddff>
+{fc839dac};239172220 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<0d3d182f>
+@000156_imu_bmi323.csv77186;0.119140624;-1.0009766;-0.0053710936;36;250;54;0;<2929420e>
+{5533c3bc};240179119 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a49cebec>
+@000.0936130;0.976976;0.138592;0.062464;49;0;0;1;<24a902f7>
+@000156_accel_a;1;<22040b48>
+{8ff078b9};241184483 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<7e6fa9a5>
+{8641bcf4};242193121 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<77d1d1ea>
+{166e42ed};243203395 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e7ef4051>
+@000156_imu_lsm6dso23910571;0.976976;0.13664;0.071247992;7;-14;-56;1;<dd6199ac>
+{f448e662};244206141 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<053953a0>
+lsm6dso32.csv@{3758450f};244410101;0.980879936;0.129808;0.079055992;-42;-35;-21;1;<c636dc05>
+{c5bddf5e};245206106 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<34dfacfb>
+{a9b4e2fe};246206392 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<58e7d2b9>
+06dso32.csv@{13e8189f};246374545;0.975024;0.133712;0.076128;441;-35;21;1;@000156_accel_adxl375.csv@{0f1f5a10};246378774;1.7639999;0.343;0.0;1;<fe4fd4f9>
+@60;164;3368;<bd733070>
+{60788866};247206991 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<913b63d6>
+{53154ce2};248208272 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'ma} '000156'};<a221e88d>
+{d0ddfe5d};249209939 Recorder :: {'tlm': {'count': 0, 'max': 15, '000156'};<21f8a5f1>
+{81631f90};250209681 Recorder :: {'tlm': {'count': 0, 'max': 15,0ion': '000156'};<707505fe>
+{f53718f6};251213787 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<0431d0d2>
+{293f121c};252223267 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d9c872c0>
+{c3dc59d8};253223111 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<333446e0>
+{be1084e7};254227131 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4ec849a3>
+@000152;1.813;0.44099998;0.0;1;<18a719d3>
+{d8c1f72b};255234453 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<28089941>
+{724bcde9};256235644 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<82f1ea6a>
+@000156_imu_bmie05;0.10791016;-0.998535136;0.011230469;42;30;6;0;<d149b64c>
+@000156_imu_0};256943621;0.977952;0.137616;0.084912;21;42;-42;1;<59490f9a>
+{1fdc5dcb};257235891 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ef76b987>
+@000156_mc32};258173397;0.974047936;0.13468799;0.089792;133;-28;-35;1;<ac751508>
+5c12372>
+{b50a1523};258235883 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4591b737>
+{fc0e5e33};259236235 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<0c820047>
+@000156_accel_adx;1e51b>
+{12fd62fb};260235453 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e2807db9>
+@000156_airspeed_sdp810.cs{06646;97;128;3377;<7a24b500>
+@000156_a};263674876;234;199;3376;<9dbf2496>
+{f0750b28};263245408 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<003a3ab7>
+{50ab63b3};264248376 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a0948074>
+{1ee7f6dd};265252738 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<eed766a0>
+@000156_attitude.1;0;0;<1a01a310>
+{96474080};266256463 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<66667f30>
+@000156_accel_ad;.0;1;<85b8fddf>
+{e8f9a3e7};267256403 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<18e85e4b>
+{d00e2f35};268257318 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<200c98ec>
+@000156_airspeed_sdp8v3c};268373594;242;202;3377;<96386299>
+@0@{f7bc9f4a};268437376;-50.478;33.881776;101932.768;0.80457304;<18436735>
+{5b1cf83e};269258400 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b4ef8961>
+{1e9f8d9b};270260614 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<f17babe2>
+@000156_imu_lsm6dso3;14;1;<233c6961>
+{1473b117};271261474 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<fba751ca>
+{2a3aa14c};272263478 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c5ff3785>
+@000156_accel_adxl30.392;0.0;1;<1339e78b>
+@000156_2433e68d};273174721;0.10839844;-0.99902344;0.03564453;6;-129;-13;0;<cb844.106383992;238;14;-35;1;<2bf4d1a1>
+{3f8d370a};273267383 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d03b7242>
+{9ff1f63d};274269130 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<70570a08>
+@0001553;<0ac882e7>
+so32.csv@{454520ec};274677509;0.973072;0.129808;0.054656;224;175;35;1;<aae5e016>
+@000156_imu_lsm6dso32.c84194;0.981856;0.135664;0.037088;301;-140;-14;1;<91c40a14>
+{5beb609a};275270569 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b47cd4cc>
+{e94dba46};276272394 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<06c5d0b3>
+@000156_imu_lsm6dso3407757;0.976976;0.127856;0.091744;448;189;119;1;<86b29898>
+{3c853b48};277273110 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d3fc1ea1>
+{76fa7c7d};278273801 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<99939c8b>
+00airspeed_sdp810.csv@{bd37a9aa};278975171;1995;581;3384;<52688496>
+{2bccca07};279274791 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c49650df>
+{1f36824e};280278319 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<f07dc89e>
+{28132696};281282646 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c728d13f>
+@000156_air30be1>
+@000156a365563>
+{78cd35d8};282282361 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<97e1835e>
+@000156_airspeed_sdp81073383;<3838ef84>
+{84f8ab66};283291893 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<6be5e46c>
+@000156_im133;-91;1;<4ee33b16>
+{a649bad0};284298312 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<49444967>
+{ea47b43b};285298818 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<04b91b46>
+@000156_baro_bmp2;<8cfdeb81>
+{a108742e};286300220 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4fe713ed>
+@000156_0.098;1;<26f967ed>
+{4ac8960f};287301099 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a428b41b>
+{78f60755};288310427 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<9626bc31>
+{c72768b0};289315439 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<29e60d20>
+{094413db};290317063 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e7f60f23>
+{bea3d463};291318668 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<50010010>
+@000156_accel_adxl375.csv6968;0.049;1;<24a094c3>
+xl375.csv@{54141453};291641990;1.91099984;0.489999968;0.098;1;<ba89f12a>
+@000156_imu_lsm6dso32.c9982831936;0.10736;0.090767992;147;224;-28;1;<f2fc58ec>
+@000171;0.97892796;0.098575992;0.075151992;427;0;-98;1;<06c54f5c>
+{4f9ea1dd};292322792 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a10d23ca>
+{8f607cae};293324699 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<61e444ca>
+@000156_airspeed_sdp810.cs5;3386;<827ce061>
+{b232142d};294326942 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<5c46f94c>
+{0e78b3d5};295329054 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e01d1134>
+@000156u6398d5b};296041707;0.981856;0.103456;0.08784;406;42;56;1;<fc634e4f>
+{4f59e577};296333447 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a10faa0f>
+{7dbd1210};297336419 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<93fa138c>
+@000156_imu_lsm6dso32.csv;7892796;0.109312;0.115168;189;84;-7;1;<05ebf608>
+{2282e213};298337953 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ccb55b4d>
+@000156_airspeed_sdp810.2};298644027;724;350;3383;<c6ebf886>
+{93e15544};299338027 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<7dc92390>
+@000156c800d7f0};299377651;1.9599999;0.44099998;0.049;1;<26270bfc>
+@000156_i7892796;0.11712;0.096624;364;-49;-70;1;<34eb2930>
+{19089106};300337925 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<f711a5fc>
+{a8e71926};301342342 Recorder :: {'tlm': {'count': 1, 'max': 15, 'd', 'session': '000156'};<46eef85f>
+{a1df8f53};302343636 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4c251578>
+{88bf425a};303344739 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<655411c6>
+{4326b803};304387133 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<aefdd3c1>
+{24ca9ca3};305393570 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c9068cfe>
+{fe084cf9};306396354 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<13b48fc4>
+m6dso32.csv@{d9e47ac4};306676492;0.981856;0.109312;0.081008;287;-77;-28;1;<345c0637>
+@000156_airspeed_sds6975263;419;266;3387;<7ca8f05f>
+@0001a{ee275ca9};307375019;1.7639999;0.343;0.0;1;<038a88fd>
+{57304181};307401612 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ba9d2df2>
+{74bfa491};308404529 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<9921ba5f>
+{979cf53d};309405436 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<7a122c3e>
+{9f36a2ab};310406175 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<7249314b>
+{76deb625};311408498 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '0001b@000156_imu_lsm6dso32.csv@{ce0e2941};311410220;0.975024;0.128832;49;-56;1;<237e6892>
+@0001535c4};311738470;1.813;0.392;0.0;1;<7427da5d>
+{7f9b9d78};312409827 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 00156'};<92fa9c64>
+@000156_airspeed_sdp810.cs;391;<d070f061>
+@000156_accel_adx7ebbd>
+{6a214a2d};313413885 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<8770e52f>
+{cd741b8c};314414386 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<20367141>
+@000174608221;-1484;-1215;4847;<2a687378>
+{56b390e6};315416699 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<bb808f62>
+{713a137e};316420078 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<9c19c36f>
+{ed2999e0};317419406 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<003d0991>
+{d95004e8};318420748 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<34554c1b>
+@00015ev{c494ba75};318975410;140;154;3394;<28686838>
+{0597154f};319421494 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e9611686>
+{cc0b6330};320423197 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<20edd9d2>
+{e0c26ef8};321428204 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<0c150beb>
+v@{20dafd27};322242600;2.009;0.63699996;0.098;1;<cc100af0>
+{a81dcfed};322429420 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<44d5d1fe>
+{9be497f2};323431761 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<775c455c>
+@000156_accel_adxl379998;0.588;0.098;1;<98b06cea>
+{a76d4ae2};324433215 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4bc4c022>
+@000156_airspee74;283;3399;<5042005e>
+@0;325111166;20818;4548;-8257;1;0;0;<9e1ced3e>
+{5a918762};325437355 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b60bbf36>
+@0001577922;0.976976;0.102479992;0.108336;70;-70;-56;1;<818dafdd>
+{a223a57d};326439063 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4ea94a15>
+{0a707fd9};327443336 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'm@000156_accel_adxl375.csv@{591a9b15};327447192;2.1069998;0.588;0.196;1;<b5611672>
+@.;-70;1;<d768bc20>
+{8eeb2189};328445539 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<62877015>
+{c988a9fb};329446356 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<25d5a5d0>
+@000156_airspeed_sdp81838;375;252;3404;<38cc3089>
+{bdb24689};330452360 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<51fff4fe>
+@000156_imu_lsm6dso32.c{2028;0.977952;0.104432;0.109312;42;-7;-7;1;<2ab05ca8>
+@000156c99e8bf};330845296;20484;4339;-8117;1;0;0;<d0de5b30>
+{327f54c5};331453988 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<de413d1e>
+@;<610499a0>
+{2afe0a46};332456715 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c6d116b2>
+@000156_imu;<4e90d14a>
+{111fa9dc};333456555 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<fd007288>
+@000156_imu_5aa5>
+accel_adxl375.csv@{5249ac8f};333842088;1.91099984;0.489999968;0.098;1;<be5055d8>
+@000156_imu_bmi761;0.07470703;-1.003418;0.030761718;-7;-68;-25;0;<9ab8199b>
+@000156_atti15;1;0;0;<b2da379c>
+{ea37f6dd};334458780 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<062766be>
+{705d2675};335462627 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<9c5c1969>
+{b75492f7};336465183 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<5ca56017>
+@000156_mag_bmm350.c}91;-1277;4579;<b38170d2>
+{9e8227cd};337464467 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<756094a1>
+@000156_accel_adxl375.csve6;.009;0.588;0.098;1;<26c6208f>
+{4e3bb3d7};338464546 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a5e8c30a>
+@000156_imu_ls;575992;0.102479992;112;14;-49;1;<c578189d>
+@000156_attitud4;1;0;0;<c07f0d95>
+{611e919d};339465699 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<8adabb81>
+{154581c9};340466580 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<fef165a2>
+{225223f7};341467192 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c9f7bc30>
+o32.csv@{80081e95};341810380;0.977952;0.0976;0.113216;42;84;-7;1;<6ba87da6>
+{95587ae4};342468572 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<7ece22c7>
+{222550fe};343469418 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c9a2426b>
+{f7ba969b};344473614 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<1ccd296a>
+{27ac1089};345474735 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ccc469d9>
+@00011.9599999;0.44099998;0.049;1;<a2cb5f43>
+@000156_imu_lsm33a145};346075389;0.980879936;0.105408;0.101504;7;49;0;1;<e58cee47>
+@000156_accel_adxl375.cs9998;0.049;1;<42c9defc>
+{c7a83f2a};346470}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<2cf11409>
+@000156_accel_adxlc};347308542;1.9599999;0.44099998;0.098;1;<46e74d01>
+@000156_airspeed_s6;180;174;3423;<7c6ef1f4>
+{bee585b2};347479116 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<55ac6601>
+{e7d1feb7};348479107 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<0ceb5fcb>
+{eec52479};349481163 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<05ee734d>
+{af1d69e8};350487245 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<440694da>
+@000156_accel_adx.049;1;<b021ab9e>
+{d6fb01b4};351490919 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<3df7ad2c>
+;4432;0;-21;-21;1;<a406a7e4>
+@000156_accel_adxl375.csve8;351708977;1.862;0.489999968;0.049;1;<0f28da26>
+@000156_imu51911371;0.977952;0.106383992;0.10736;63;-21;-14;1;<049dc6ee>
+{bddb1223};352496989 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<57264081>
+@000156_imu_lsm6dso32;0;-56;1;<6cbc8533>
+{6c9d6aef};353502539 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<8670905b>
+{cfafc6b4};354503085 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<257170e6>
+@000156_airsp.{8aa7aba7};354543643;67;106;3433;<6079bc43>
+@000156_imu_lsm6dso32.c4b2c8>
+{42e75942};355503209 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a8282ad4>
+_accel_adxl375.csv@{c0193de8};356478426;1.862;0.44099998;0.049;1;<2ad9afcd>
+{94162d6b};356505086 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<7ed6076a>
+{1027223d};357505608 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<fa97c78a>
+{62c3a6ca};358510180 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'ma1adxl375.csv@{64e2619e};358511448;1.7639999;0.343;0.0;1;<8e43ed39>
+{32ceb351};359509755 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d85ce255>@000156_imu_bmi323.csv@{d87ce142};359512304;0.07714844;-1.0029297;0.023925782;-7;-13;-7;0;<32eea64d>
+@000156_imu_lsm6d{1139423;0.979904;0.094671992;0.080032;133;7;-119;1;<46e5f982>
+@000156_a>
+{6aa5632c};361514961 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<80d6db02>
+@00015bcde2c};361874517;0.08886719;-1.0029297;0.030273438;-7;-19;12;0;<6eb2e589072;0.105408;154;7;-56;1;<82edc5fb>
+{b6cf9d08};362515943 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<5cabef10>
+@000156_airspeed_sdp6189;395;258;3442;<fe53c551>
+{19739631};363515815 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<f326a669>
+{5fe973cc};364518233 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b5ac976a>
+@000156_accel_adxl37s{e8bdc1cf};365169999;1.7639999;0.343;0.0;1;<0286337f>
+@000156_imu_bmi32;-98;0;30;0;<55f55880>
+32.csv@{26582c8b};365277769;0.977952;0.094671992;0.0976;-77;7;-28;1;<cc62613d>
+{73079db4};365517448 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<993138c3>
+@000156_imu_ls0;0.976976;0.109312;0.095648;91;-56;-21;1;<97fd3a8f>
+{15627a35};366519625 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ff452083>
+{719625bc};367520940 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<9b8e36ef>
+{97e7cd6e};368523003 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<7def046a>
+00016_accel_adxl375.csv@{27659eb5};369342871;1.7149999;0.294;0.0;1;<ce99d8dd>
+{03599522};369523193 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<eaa01324>
+_lsm6dso32.csv@{4faf14cb};370210933;0.976976;0.108336;0.105408;126;0;-49;1;<a6401341>
+{5840d574};370524846 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b1aae825>
+icp10111.csv@{61c3c48b};371442240;-36.072324;35.220796;101759.05;0.872612;<881ff934>
+@000156_imu_lsm6dso3v855};371509683;0.979904;0.109312;0.095648;-14;0;-21;1;<efff7e19>
+{03fc068c};371524637 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ea26fd6e>
+{16112f65};372529066 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ffda8730>
+cv@{08ee2545};373309761;0.97892796;0.11224;0.101504;70;0;-42;1;<e1519bfb>
+{a8bae383};373530453 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<41068329>
+@003975789;0.977952;0.109312;0.106383992;7;-42;-35;1;<4a0a8f77>
+{c075d77e};374548284 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<29d90fbd>
+{00cd8717};375550952 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e9500b00>
+@000156_imu_lsm6dso32259;0.979904;0.104432;0.083936;189;-42;-21;1;<ac61d6ea>
+{2b4525bc};376553331 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c2cb6530>
+.csv@{cc699213};376811034;0.980879936;0.110287992;0.089792;-56;56;-14;1;<25e3c3f6>
+{e3d84250};377553138 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<0aa6bd5d>
+{5b4a5f1f};378553355 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b225e4eb>
+{32d7640b};379554484 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<dbb71140>
+{8e2fa6c2};380560324 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<677ebaf9>
+{9cdc3dde};381560027 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<759de6fa>
+@000156_imu_lsm6dso32.csv3992;0.100528;77;56;-14;1;<7dcb79fc>
+@000156_imu_lsm6dso32.csv3476649;0.977952;0.10736;0.110287992;119;21;-7;1;<340c1ed6>
+{a8f8ae93};382563778 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<41ca24ae>
+@000156_i00767992;-84;-35;-35;1;<2b6e1327>
+{45202dcd};383572617 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ac0308bb>
+{dd8e2578};384573327 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<349dc508>
+{63912245};385575620 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<8a95b77e>
+@00345;87;3461;<9650ae0d>
+{33dbe986};386576285 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': @000156_accel_adxl375.csv@{32ad7ea1};386578766;1.666;0.343;-0.049;1;<da583810>
+@000156_i020312;-37;36;18;0;<95ed86ac>
+{b816e109};387576368 Recorder :oax': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 's@000156_baro_icp10111.csv@{a439cb8c};387577894;-35.771104;35.405044;101755.39;1.1738319;<4cdfcc55>
+@000156_airspeed_sdp810.csv;7;649;331;3461;<0bac8a41>
+{411b9703};389581376 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a9dce2bc>
+@000156_accel_adxl375.cs339999;0.294;-0.049;1;<13a0a2e1>
+{24696938};390585072 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ccd14c37>
+@000156_c7f570>
+{9f7cb51d};391585700 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<77d45546>
+{1748452e};392587610 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ffd1d38b>
+@000156_airspe3;120;142;3469;<d7a897f9>
+{3d1da451};393591213 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d597e203>
+{46f9c0e1};394592758 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ae833ee8>
+{310cf87c};395596823 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d9675394>
+{003c85a0};396599714 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e860dbfd>
+{5f773ba2};397602916 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b73a3439>
+{af4df00c};398602866 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<47703d81>
+@000156_accel_01;<7170ad54>
+{91a80300};399606504 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<79867e17>
+{1264c5a5};400606635 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<fa7bfff1>
+@000156_accel_adxl3c}00808332;1.7149999;0.294;0.0;1;<8b011498>
+{bc132e4a};401608808 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<541cc1dd>
+{78f88065};402608903 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<90f82c9d>
+{27522b29};403615888 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c0a36446>
+@000156_imu8.025376;-112;-455;-14;1;<9382cb7b>
+{c031828e};404618286 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<27d3815f>
+{72860bb6};405619028 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<9554b51d>
+@};406444564;105;133;3472;<ecedddd3>
+{0a4f63e5};406624738 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ed8c05f8>
+{aaa7e9bf};407624508 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4d13cd7c>
+@000156;;-28;1;<76939151>
+{af749afa};408625920 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<48d04605>
+@000156_imu_lsm6dso37;.980879936;0.106383992;0.088816;21;-56;-63;1;<a084a71f>
+{b5fa3051};409626888 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<526fa6a6>
+@000d43003;16060;4888;-8105;1;0;0;<1132eaa9>
+{6d40191a};410633791 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<8ac620da>
+@001;<1fa0f6db>
+{d941ab97};411636159 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<3e3745d7>
+{610b3c9b};412639430 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<866ca3a2>
+{afc1e23b};413640479 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4899badb>
+{d53568e0};414640574 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<327c7ea1>
+{121b6044};415641105 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<f522b1aa>
+.sv@{410c7525};415743466;0.975024;0.138592;0.089792;-518;-140;21;1;<a6343730>
+{3208a62f};416641173 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d5222945>
+@00_a60af};417243069;224;194;3475;<817b00ed>
+{c3256311};417662629 Recorder :: {'tlm': {'count': 6, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<243f9a4b>
+@000156_imu_lsm6d752;0.130784;0.083936;287;105;-105;1;<eb76e2be>
+{99036d81};418662385 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<7e08d58f>
+@000156_accel_adxl375.cs>
+{57e725fa};419662512 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b11b50b5>
+{fa4ec7a4};420667291 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<1ca3e7c0>
+@000156_accel_adxl375.9.343;-0.049;1;<48ad3674>
+{a31ed513};421669414 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<45c300ca>
+{bb755109};422670989 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<5dbbdc7b>
+{a5c8380c};423675564 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4377015f>
+@000156_airspeed_sdp85609609;197;182;3476;<a375b83f>
+{05580ccf};424683682 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e3f7db92>
+{a356994d};425689405 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<45f6e78f>
+{b7795ebb};426693477 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<51e87221>
+{04365099};427694446 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e2b7b608>
+{ab53d742};428696383 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4d214b82>
+000156_imu_bmi323.csv@{d992a7f1};429009459;0.10205078;-1.0009766;0.0107421868;42;-123;-13;0;<3fff723d>
+@000156_i3712;0.084912;133;35;-56;1;<44b0bfd5>
+{2a855cd2};429697067 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<cce60b06>
+@000156_imu_lsm6dso32.csv}2;0.129808;0.096624;133;-7;-49;1;<af6bd4d5>
+@000156_aus};430509381;14862;4996;-7827;1;0;0;<0dac981c>
+{4fc40e25};430697464 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a9901a22>
+{af73ae6f};431697400 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<49377c68>
+{e74ab866};432698090 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<017f3573>
+{ddbbb448};433701629 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<3b9d894a>
+@000156_imu_lsm6dso32.2;119;-70;-42;1;<da52e5b8>
+@000156_mag_bmm350.61500;-1247;5089;<09c29058>
+{7bb08485};434704469 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<9da66b2f>
+o3.csv@{57e82e9c};434874942;0.97892796;0.116144;0.081008;-1141;-154;-21;1;<b1fc7b5d>
+{37bb0260};435709511 R' 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d1@000156_accel_adxl375.csv@{b59cf7af};435713286;1.7149999;0.343;0.0;1;<539b7d56>
+{fb76cfb4};436708402 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<1e8e9479>
+{2d0c10d3};438710516 Rog': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c8d5dfd8>
+@000156_imu_lsm6dso321;<d0e00261>
+{ce33c3ec};439718520 Recorder :: {'tlm': {'count': 4, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<2bf9ae6b>
+{707db6e8};440723663 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<95c6a1d8>
+@000156_airspeed_sd0d774e};441477490;375;252;3482;<23f2e1c3>
+{c6296fa0};441723649 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<2382bb5e>
+@000156_att2112021;14237;5204;-8218;1;0;0;<18cf7ae2>
+@000156_accel_adxl375.csv}99;0.343;-0.049;1;<f128721c>
+{5c50e4bf};442732413 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b9cc943d>
+{7f3493f4};443738398 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<9ab98515>
+{3654a3a3};444746651 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d32917c7>
+@000156_airspeed_sdp810.csv;;145;3480;<c81c98b2>
+{ba80284a};445754242 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<5fee7c37>
+{75246e58};446760875 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<907a960c>
+@00s3};447243281;0.981856;0.116144;0.085888;385;-7;-28;1;<bfe896d1>
+@000156_dde>
+so32.csv@{f461d544};447276621;0.97892796;0.121024;0.088816;455;7;-56;1;<;<94f78355>
+@000156_accel_adxl375.csv;0.0;1;<4914608d>
+{7554e33f};447772713 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<901b64e9>
+{cf47244f};448782065 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<2a070541>
+{95e1dd88};449784914 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<70d10e25>
+@000156_acce86ec};450577353;1.666;0.294;0.0;1;<c51a3ada>
+{45f8dd24};450797630 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a0d982e5>
+@0001569<1c33946c>
+{40633fc0};451808146 Recorder :: {'tlm': {'count': 5, 'max'0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a572cbad>
+{0b88cf24};452807354 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, pession': '000156'};<ee8a7a61>
+{466d324f};453815785 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a29e6059>
+{e041c46a};454820193 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<04a23af4>
+{851308a1};455822798 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<61c7ba90>
+{5ac617b5};456831154 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<be0358f8>
+@000156_accel_adx.343;-0.049;1;<c144f868>
+{13f60e8c};457849284 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<f743c8b7>
+@000156_imu_ls;;1;<24b7f384>
+{f5c18006};458852394 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<1167f7d3>
+@000156_i0;14;-42;1;<4831a71a>
+la0619266};459776641;1.7149999;0.392;-0.049;1;<44f9cf18>
+{5ad1895f};459859225 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<be4693b9>
+{438cf0af};460874760 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a70b6b58>
+00dxl375.csv@{48bd5cd8};461176361;1.7639999;0.343;-0.049;1;<ac3e5d0e>
+@000156_accel_adxl30;1;<363b4d5f>
+{e3356a51};461880402 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<074d29fc>
+{fe061c77};462887156 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<1a6efb7c>
+{8ae7171e};463888501 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<6ebe8894>
+@000156_imu_lsm6dso32.2d2};463945051;0.976976;0.11712;0.094671992;63;42;-63;1;<74450076>
+{6353d998};464897488 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<8719e3b7>
+@000156_accel_adx 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'sessione5fe8>
+@000156_imu_lsm6dso32.csv.2976;0.084912;7;-7;-28;1;<b990bdf4>
+{2d76a10c};466924410 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c95ded89>
+@0_l{fd54459a};467576749;0.981856;0.127856;0.08784;28;7;-42;1;<19751dc8>
+{d0fc87c7};467926284 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<34e08534>
+{3ebf3633};468927877 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<dab38c49>
+@000ma1f};469442534;-1512;-1265;5143;<2db34146>
+{ccef83e7};469943886 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0,  : 0}, 'session': '000156'};<2f12ba56>
+{a2b6561d};470950447 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<415b8bcd>
+{459e4b11};471956042 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a640cea4>
+@093};472578610;1.7149999;0.343;0.0;1;<08bf715e>
+{ac071a4c};472960630 Recorder :: {'tlm': {'count': 4, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4fc82bc5>
+@0999;0.086863992;189;21;-42;1;<8f50620f>
+@0001pecc07};473542685;-50.21906;36.2856136;101929.64;1.0635147;<f84883e5>
+{cc991386};473963513 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<2f26f780>
+@0001024;0.08784;7;0;-49;1;<e99d9598>
+@000156_accel_ad977523;1.7149999;0.392;0.0;1;<394dbd23>
+{05d30781};474980613 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e663597b>
+@ma80df4};475075556;-50.224344;36.28543;101929.736;1.0582314;<9b06e1ef>
+30125904;0.088816;-77;-7;-35;1;<589005f5>
+@000156_imu_lsm62{75776334;0.975024;0.122976;0.089792;119;-14;-42;1;<c0813a37>
+@000156_ac3;1.666;0.343;0.0;1;<c11e687f>
+{161335de};475986821 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<f5b231a4>
+{da2a62bb};476992168 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<39bbcfec>
+{661ca155};478002738 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<859ee098>
+@000156_mag_bmm350sc78742622;-1493;-1271;5131;<cebd2bc0>
+{46f8d625};479006893 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a58a3977>
+{cdbe48fa};480007983 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<2edde02a>
+{db6d1469};481028205 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<383903fb>
+{e8f9308d};482030185 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<0bbdfd1b>
+{09f27ccc};483038540 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<eac7167f>
+@00015o2a73f5ac};483443492;0.97892796;0.121024;0.083936;35;0;-21;1;<c95cc977>7de242>
+{0116d318};484046872 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e230d4ff>
+@000156_airspeedp841f24a};484542515;44;86;3498;<ab5f8586>
+@000156_imu_lsm6dso2c};484576817;0.977952;0.124928;0.08784;35;28;-28;1;<d0dcbd3e>
+{5202c1c5};485049395 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b1147a09>
+{cef48714};486058221 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<2df3d006>
+{61fe1f5c};487058512 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<83060cf3>
+{3a95bb73};488065823 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d87d0f93>
+{ee946943};489073015 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<0c4d3fcb>
+{972dbf6e};491087240 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<75972519>
+_icp10111.csv@{58306cda};491443609;-35.829236;36.166076;101756.08;1.1156998;<ba8546bc>
+{8f3fc986};492099807 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<6d94eea6>
+{7d06c1da};493100854 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<9f9d2113>
+@000156_imu_lsm6dso39;0.124928;0.08784;56;-28;-42;1;<e797c432>
+{e918ae93};494118365 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<0b94f4b1>
+@000156db001f4>
+@000156_accel_adxl375.csv4}77114;1.666;0.294;-0.049;1;<1e3d009d>
+{82b3e9e8};495131567 Recorder :: {'tlm': {'count': 5, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<60cf0db8>
+{be37766f};496134468 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<5c5ae0d4>
+@ba};496643777;-1498;-1280;4719;<9daad4d4>
+{b3693b03};497134649 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<513768c5>
+@0001c2fd>
+{f31b2dfc};498141923 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'coun>@000156_airspeed_sdp810.csv@{bafbcde4};498147022;444;274;3501;<58b52cd5>
+{970e3095};499150869 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<7531bf7f>
+@000156_airspeed_sdp;;77;173;3503;<394d83db>
+{6cb15be8};500150434 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<8e8114b5>
+@000156_9;0.0;1;<b5995ba1>
+@000156_airspeed_sdp832;<bdc2d56a>
+{532384ee};501164914 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b1035063>
+{6b856ee6};502173269 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<89941f4c>
+@000156_accel_adxl375.csf6230>
+{27a82725};503176014 Recorder :: {'tlm':omax': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'se@000156_imu_bmi323.csv@{44f7d077};503177919;0.091796872;-1.0009766;0.6f5cd37>
+@000156_imu_lsm699936;0.121999992;0.09272;308;77;-49;1;<5cce2953>
+{b31953ce};504183851 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<52eb901a>
+{64251134};505194907 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<85c64750>
+@000156_airspeed_sde043;204;185;3502;<14fb66ed>
+{a733d3cb};506197811 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<46e7db07>
+{d538f84b};507210520 :}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<3@000156_baro_bmp581.csv@{f5936c50};507213464;-50.17678;36.369324;101929.14;1.105793;<1457e537>
+{86b66792};508214616 Recorder :: {'tlm': {'count': 4, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<67032535>
+@00015lv{1412dcca};508376732;1.7149999;0.294;-0.049;1;<f5a015a9>
+@000156_accel_a2369;1.666;0.343;-0.049;1;<aa5ce047>
+{ec735275};509224519 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<0dd68bcd>
+@000;92;-42;28;-49;1;<193187c9>
+{f79d206a};510226954 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<160bad9f>
+@000156o;510843773;0.979904;0.121024;0.094671992;168;28;-42;1;<2fc7242d>
+{a0765a07};511234447 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<41f17477>
+@000156_imu_lsm6dso32;;<8da5700a>
+{13d62286};512244147 Recorder n 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<f2a1e4ca>
+@000156_ai};512245857;107;134;3500;<eb12fb53>
+{845dbdfe};513253755 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<6535e37a>
+{533eeb63};514253684 Recorder :: {'tlm': {'count': 4, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b267f7e8>
+@000156_imu;21;1;<5ba4ab4f>
+@000156_attitude.csv2a515144254;10222;5540;-8185;1;0;0;<c143ae62>
+{cf884cfe};515256406 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<2ec18357>
+@000156_imu_lsm6d189;56;-42;1;<0dfd47fb>
+{7a6638e7};516270487 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<9b5c6e8f>
+{d69fb670};517276775 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'la}, 'session': '000156'};<37b54de8>
+{2e772698};518281870 Recorder :: {'tlm': {'count': 4, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<cf6c83e9>
+{60172295};519289159 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<811b642d>
+{09a83f14};520288384 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e955386b>
+{5bd73c19};521295592 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<bb3a950e>
+@000156_airspeed_sdp8154156;3505;<96f90cd3>
+@0e7c4};521942978;160;164;3502;<5271aff9>
+@000156_imu_bmi323.{;7691;0.087890624;-1.0019531;0.022949218;-7;-184;-43;0;<e9791d0e>
+{14e9f 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<f437d932>
+{601ee52f};523318921 Recorder :: {'tlm': {'count': 5, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<80d02c59>
+84;-63;-35;1;<bc67b0a6>
+{0080b11f};524324833 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e03fc101>
+{a814bc75};525334361 Recorder :: {'tlm': {'count': 4, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<48a4b4d3>
+@000156_imu_lsm6dso32.c2;56;7;-35;1;<a174d8e3>
+{330ebeb6};526337636 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d3ae072d>
+@000156_accel_adxl375f9de7f74>
+aadxl375.csv@{f1fa0325};527340447;1.7149999;0.343;0.0;1;<116b6f45>
+@00015a8};527344499 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<94bb5b24>
+@000156_imu_lsm6dso376;0.977952;0.115168;0.093696;77;147;-14;1;<8efbc7e8>
+{0fc113f6};528351249 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ef40ec18>
+@000156_air;274;3504;<6cbddc94>
+{fff35553};529357732 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<1f81f108>
+_imu_bmi323.csv@{e49ca9f1};530245079;0.08105469;-1.0009766;0.016113282;18;@000156_imu_lsm6dso32.csv@{ed89d339};530246953;0.979904;0.11712;0.090767992;28;7;-70;1;<0decc1ef>
+{3ca607ca};530359787 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<dcc55dde>
+{3b6dd0dc};531367056 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<db3e2bb3>
+@000156_imu_lsm6dso32.f2284;0.97892796;0.109312;0.095648;-371;-56;-35;1;<0a615897>
+{04ce4a72};532372056 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e48aefd5>
+@0d36fb8d8};532973380;584;314;3508;<a354c063>
+{51334691};533380866 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b106066c>
+@000156_mag_bmm350.csv3625;-1500;-1279;4613;<8356658c>
+{f08accbc};534388094 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<10af2e3d>
+.9};534877366;0.977952;0.109312;0.110287992;-56;0;-35;1;<08c41830>
+{927e4b4a};535388576 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<7268d515>
+{43d34523};536391960 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a3d40bc4>
+@000156_airspeed_sdp81e969;185;177;3508;<0c475a17>
+{51b57fc7};537397436 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<8e428884>
+@000156_accel_adxl375.csv9f0>
+{676a2e48};538400580 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b88286f3>
+{244d6949};539403560 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<fb94339e>
+@0mce};539476474;0.977952;0.108336;0.089792;-49;35;-28;1;<6444babb>
+@000156_airspeed_s74;176;3505;<73910b56>
+{1f89e1a1};540405447 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c043f099>
+@000156_baro_bmp581.{d0955c35};541212310;-50.055236;36.422548;101927.69;1.2273369;<0f289d5c>
+{5e47efe1};541405621 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<81fd21ab>
+@000156_accel_adxl3782};541512229;1.7149999;0.343;-0.049;1;<86ae1158>
+{9ffb8a09};542410790 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4050fdd0>
+{5ba3de6e};543410705 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<843feb80>
+{9fab3d84};544413240 Recorder :: {'tlm': {'count': 0, 'max': 15,oon': '000156'};<4027d443>
+@000156_imu_lsm6dsc;44577417;0.977952;0.11224;0.093696;14;-7;-28;1;<902ede3a>
+{237021bd};545414228 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<fc0d8216>
+@000156_acc93;0.0;1;<4257a2b7>
+{9e08b744};546415451 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4166ebe0>
+{9d129520};547416150 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<424d8289>
+{187a84ea};548415816 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c735525d>
+{6f1a1d8f};549417938 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b05a91a2>
+@000156_imu_l;1;<c0e4ea4a>
+@000156_accel_ad2
+{296b22d8};550418184 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<f65a6a2f>
+@0001952d7>
+l375.csv@{302dd00f};550946013;1.7639999;0.343;-0.049;1;<ef04eb2d>
+@000156_d;8275;5132;-8210;1;0;0;<9effbea9>
+{2d61d8f0};551419109 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<f243dbea>
+sv@{1fa8d712};552279506;0.97892796;0.113216;0.100528;35;7;-28;1;<c0bc353f>
+{b4b38802};552419615 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<6ba136e2>
+@00s1de4b7};552478396;0.976976;0.11712;0.091744;56;-21;-35;1;<360c3df4>
+{8ce506af};553426653 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<53e6678d>
+{77609c1a};554429002 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a99489af>
+{307d889f};555430726 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ee994426>
+{4df0b1c9};556434685 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<9325cacb>
+{8780855d};557439121 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<5946a233>
+{1e4f313b};558438933 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c0f9d4d1>
+{819a687e};559441470 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<5f3df1bf>
+sm6dso32.csv@{3e997e2b};559969159;0.980879936;0.114191992;0.10736;70;-71.666;0.343;0.0;1;<ecef5e90>
+@000156_i;;<152c2275>
+{bbc350bf};560442751 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<655b023f>
+{5b475c39};561446032 Recorder :: {'tlm': {'count': 0, 'max': 15,e, 'session': '000156'};<85ce5f56>
+810.csv@{8b53d9b2};561478970;140;154;3505;<55db5b77>
+@00015.561710474;1.7149999;0.343;-0.049;1;<a367e744>
+{3f9a3102};562445816 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dression': '000156'};<e1e3f305>
+d_sdp810.csv@{26cb0d80};562845301;87;121;3506;<f8b8a40a>
+@000156_accel_adxl375.c35;1.7639999;0.343;0.0;1;<e2ef7462>
+455488 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {3.csv@{40ac7677};563447070;0.087890624;-1.0004883;0.021972656;97;48;48;c96>
+@000_v{d8803e10};564244447;112;137;3504;<06de6e30>
+@000156_imu_lsm6dso32.40617;0.97892796;0.110287992;0.102479992;-77;112;14;1;<0a1c0c82>
+.csv@{34f9a7ff};564580174;0.977952;0.111264;0.103456;14;63;-28;1;<eaa0974e>
+{355f1d12};565449146 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<eb14f357>
+2.csv@{057a17af};566113139;0.974047936;0.115168;0.10736;56;161;-56;1;<db3bdb23>
+{7176bda3};566449130 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<af4a11b6>
+{e08baa54};567450806 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<3ea6c91d>
+@000156_ac3999;0.343;-0.049;1;<dc515fdc>
+{4d9874c3};568451111 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<93866b1b>
+0u_lsm6dso32.csv@{e71bca45};569111134;0.97892796;0.115168;0.086863992;1610;1;<81ccac04>
+{b9579c9f};569450600 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<67594308>
+{25718901};570451043 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<f88e129d>
+@t3ee10c};571245145;7151;5036;-8237;1;0;0;<c8cd9caa>
+so32.csv@{411201f0};571444932;0.975024;0.109312;0.113216;-175;-77;-98;1;<9ce270cb>
+{4955ccd3};571452244 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<94a59878>
+@000156_imu;;<ec6ea5c0>
+@000156_imu_lsm6dso99;1;<c27c8039>
+{f76d77c8};572452496 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<2a8c66a7>
+{7182d2c9};573452988 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ac531f8a>
+{a50e60a3};574460535 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<78cc0d2b>
+{a74bc43d};575461569 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<7af8e303>
+@000156_attitude.0;-8233;1;0;0;<e2b2276b>
+@000156_airspeed_sdp8acbb8>
+{816bed1c};576467295 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<5cc823bc>
+{96eab87c};577466827 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4b7e3648>
+{33cbf4cd};578469873 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ee4eb4c3>
+@000156_imu_lsm6dso380877;0.976976;0.118095992;0.088816;-112;-14;-28;1;<942797f5>
+{cc2434d0};579470782 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<1151ce91>
+{3e0d5f96};580473758 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e36bf3f7>
+{7cb0d0f8};581476292 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a1e7b0c3>
+@0005eb5};582377415;1.7149999;0.343;0.0;1;<368fbe8d>
+{236f8348};582480859 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<fe278f6c>
+{aa4a2cee};584484557 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<776355dc>
+{83531315};585484382 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<5e4924b4>
+@0030.109312;0.075151992;273;-14;-14;1;<b0b56f4b>
+{423d7689};586485056 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<9f378436>
+{54769a08};587485225 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<888d35de>
+@000156_imu_lsm6dso32.cd05;0.97892796;0.100528;0.098575992;308;56;0;1;<958b025e>
+{0b2ab749};588487583 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d7c6d329>
+@000156_imu_lsm8;1;<43c52413>
+75.csv@{12a5705f};589381403;1.7149999;0.343;-0.049;1;<ce7bb0bb>
+{bdc843d1};589488878 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<61155ec0>
+@000156_imu_l671992;70;63;-42;1;<5ebdbd36>
+@000156_ai<69369178>
+{553a7c84};590490757 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<89f7affe>
+@000156_imu_lsm6dso32.s2;91411173;0.976976;0.121024;0.086863992;-7;77;-35;1;<ee25bd3d>
+@00015.1444570;0.979904;0.110287992;0.090767992;-42;91;-7;1;<a21b3306>
+{a76e166a};591491147 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<7bd099de>
+{6973fa67};592492693 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b5dcbd0d>
+{ede0c27e};593494619 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<317f3fda>
+@000156_imu_lsm6dso32.csv91992;0.095648;154;49;-21;1;<abd81274>
+{bca108c4};594499260 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<6031a187>
+@000156_acce99;0.343;-0.049;1;<6c27faa4>
+@000156_imu_lsm6dso32.csv;0;0.11712;0.108336;49;0;-35;1;<61240a95>
+{01eac7fa};595502712 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<dd6b9e7d>
+@000156_av55706de};595713883;1.7149999;0.294;0.0;1;<4929267a>
+{9d5535ca};596506408 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<41273d1d>
+@000156_imu_lsm6dso32.84047936;0.116144;0.100528;-168;-14;7;1;<9718a442>
+@000156_accel_adxl37549999;0.392;0.0;1;<493bf8fa>
+3};596943106;0.0795898436;-1.0004883;0.016113282;-7;-104;18;0;<75bfe0fa>
+@0;133;0;-21;1;<62cd6deb>
+@000156_accel_ad.1;<49a73d52>
+{42dbb9e7};597510583 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<9eb90faf>
+.csv@{cd9647ac};598912631;0.0;0.0;0;0;2550;<11db1624>
+{48b0d736};599513902 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<94f4f3e7>
+@00e98efcb};600209099;220;193;3501;<daa166ff>
+{bc1cd730};600514820 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<602809cb>
+@000156_imu_lsm6.091744;119;0;-56;1;<9b2beafd>
+@000156_mag_bmm35610;-1280;4724;<cb26f257>
+{2141397e};601516020 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<fd64a175>
+{3fb38c3e};602516965 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e3a5de24>
+{0f61b87f};603516472 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d366a9b8>
+@000156_{80;0.0795898436;-1.0014648;0.015136719;-25;67;30;0;<5a9dc6a0>
+@000156_i090767992;-14;-28;-14;1;<c19d096c>
+@000156_airspeed_sdp810.csv3142;3497;<54c02768>
+{f7429d6c};604522182 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<2cb52455>
+@0001559c9081};605511653;-1502;-1307;4753;<3574309b>
+{2880930f};605523361 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<f368e151>
+@000156_airspeed_sdp810c4d};605711751;97;128;3500;<9ff02fd5>
+s60adc7f};605877964;0.977952;0.111264;0.094671992;112;56;-42;1;<4de9d54c@{57a4df6a};605880303;1.7149999;0.343;0.0;1;<8c47df7a>
+u_lsm6dso32.csv@{a28c7248};606413607;0.97892796;0.115168;0.098575992;-63;28;-42;1;<7956ae90>
+{04fe7eb6};606526647 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<df275dfe>
+@000156_imu60;6671334;0.980879936;0.111264;0.093696;-63;-84;-28;1;<c3e5c1d4>
+@000156_airspeed_9;181;3496;<fbad0111>
+{2b5efda2};607526733 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<f0971d10>
+{99dc6072};608528072 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4266f945>
+@000156_accel_adxl37528643492;1.7639999;0.343;0.0;1;<8899f83d>
+{4f1ba40f};609529346 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<94b0f5f2>
+{cd366f5a};610528743 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<16aa7d42>
+{7d7728df};611529852 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a6fbe35c>
+9.244999984;-0.049;1;<af9bb41f>
+@000156_airspeed_sdp8103;3492;<769f120d>
+{d0c6fac5};612533021 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<0bbb8627>
+{26bf464e};613534914 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<fdd17573>
+@000156_accel_adxl37c{c};613808094;1.7149999;0.392;0.0;1;<9b6a76ed>
+@000156c};614211576;-1498;-1281;4595;<c7eca791>
+{d3c39da3};614538291 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<089d7e6f>
+@6f8f32};614911790;0.0;0.0;0;0;2550;<ffa6bfe3>
+{8f88b33c};615537681 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<54c710d2>
+o32.csv@{cc26fcab};615579829;0.980879936;0.11224;0.088816;-112;-7;-28;1;<176803e1>
+{d3f085bb};616538125 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<08b0da49>
+6_imu_bmi323.csv@{505c1c68};616946703;0.083496092;-1.0009766;0.0288085-141;12;0;<8b663f98>
+{79e95864};617542925 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a2d85296>
+@l16e5};618477495;0.979904;0.116144;0.101504;49;56;-42;1;<75f8dead>
+{728c7749};618542885 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a9adbf93>
+{9925673c};619543118 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4237e28d>
+{3a301d5e};620542855 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e1335926>
+{301d553c};621543514 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<eaeeaa99>
+@000156_accel_adxl3c{df6adc0};622344775;1.7639999;0.343;0.0;1;<67116878>
+{66b1f486};622549041 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<bc555348>
+{cce562c0};623549473 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<1630011e>
+@000156_acce;<96223d10>
+{4ebf42ed};624550638 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<94795ffc>
+{c0f8edc9};625553443 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<1a4e2215>
+{28e0c97c};626564774 Recorder :: {'tlm': {'count': 5, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<f247a825>
+{2a133161};627573553 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<f084cdaf>
+@000156_accel0.0;1;<37e0eeed>
+{e9c2abc2};628575542 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<334a190b>
+{86dbc07b};629578591 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, '@000156_mag_bmm350.csv@{b90c9f25};629582531;-1491;-1275;4483;<6375ca19>
+@000156_accel_ad15>
+@000156_imu_lsm6dso32.cs{da96dc06};631046861;0.980879936;0.113216;0.069296;224;49;-28;1;<00f42134>
+{3e16560f};630582621 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e47c44ad>
+{53cfd7c9};631586638 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<89951778>
+{cd01d9b0};632590792 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<174ab787>
+@0m{c2050f2};633578383;0.977952;0.118095992;0.07808;35;70;-56;1;<261c0c82>
+{6cdb83dc};633593744 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b6e7a3b3>
+@099;0.244999984;-0.049;1;<e99472ec>
+@000156_27;634510486;0.07519531;-1.0019531;0.016113282;-49;12;-13;0;<5498d52e>
+@0744;42;-49;-42;1;<c88fdce8>
+{1d248f31};634597288 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c7085f66>
+{79a87930};635601501 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a3b50492>
+{3a22a413};636601758 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e02c9e72>
+@000i};636744889;0.09033203;-1.0029297;0.023925782;12;531;0;0;<baa7f10a>
+@0004;0.096624;-462;-14;-56;1;<81b1f6c0>
+{3efcf79e};637603742 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e70207ff>
+{881c6a1b};638605589 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<51f3ccf1>
+{82aa96ec};639605803 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<5b4af538>
+{099d3f76};640605546 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d04c1de3>
+@000156_airspeed_sdp81f22;1287;467;3492;<3f3523ed>
+{32171650};641610308 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ebd6dbeb>
+o_bmp581.csv@{c5c28ace};642177383;-49.80158;36.35379;101924.624;1.4809952796;0.084912;0.06832;301;-133;-133;1;<2587eb72>
+@000156_imu_lsm6dso32.csv1679904;0.08784;0.110287992;483;161;-35;1;<d6ac5c5b>
+{64e6a735};642609492 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<bd54299e>
+@000156_imu_lsm6dso32.c680879936;0.108336;0.093696;-84;-112;-56;1;<e7d93190>
+{776f01c9};643610073 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<aecc4bef>
+{fd456order :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0,@000156_accel_adxl375.csv@{b56ab735};644614916;1.7149999;0.294;-0.049;1;<6cf943ce>
+{0'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<7fb9e652>
+@000156_accel_adxl375.csvd4087;1.7149999;0.343;0.0;1;<b8a2b214>
+{db18e1f6};646617133 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<026d8624>
+@0001d;47046164;0.980879936;0.120048;0.09272;-301;-84;-35;1;<f0763788>
+{392acc06};647616933 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e04cea5c>
+{51d25cfb};648617623 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<8884bd93>
+{f7d247ed};649621030 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<2e95d634>
+@00015247992;63;-133;-56;1;<b6301b30>
+@000156_accel_adxl3759687;1.7639999;0.343;-0.049;1;<8ecbbd74>
+{038ed3dd};650622703 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<dab69acd>
+{da5ba578};651632638 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<03734579>
+@000156_imu_ls11a>
+{68b289d6};652634217 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b1ab1e40>
+90.101504;0.113216;-371;-182;49;1;<432f0741>
+{3123512e};653635007 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e829036e>
+.csv@{cce320a2};653747435;0.084472652;-1.0029297;0.0126953128;30;-98;-49;0;<15ebbbb6>
+@000156_imu_lsm66-35;-35;-35;1;<ea0c2bbb>
+{ee888058};654636375 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<36738af0>
+{f1afea32};655639041 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<294457cc>
+@000156_imu_bmi-25;0;<20921bf9>
+{38a16f4c};656640269 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e07d19be>
+@000156_p1a4d0bc};657346155;679;339;3484;<19756128>
+{2af6da6c};657639511 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<f23bedc4>
+{4e249b2f};658641162 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<969975da>
+@000156_imu_b{59008580;0.07519531;-1.0014648;0.0175781252;36;-135;24;0;<1cc7f17c>
+@00;0.094671992;175;42;-14;1;<6224284c>
+@0001563f};659078043;0.0795898436;-1.0024414;0.025878906;-13;-92;-7;0;<f49e745647;-7;-42;1;<9461c066>
+{6de6b4b3};659640681 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b5481a25>
+{c08a1878};660641175 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<18157210>
+@000156_airspeed_sdp810.cs0;3486;<71424aac>
+{4097537c};661644587 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropp7f4748};661646732;1.7149999;0.294;0.0;1;<b41f553b>
+@006_{00a2237e};662145461;115;139;3484;<d82a5534>
+{69cda8e6};662650609 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b14d69e8>
+@000156_imu_lsm6d61992;119;21;-28;1;<1eeee834>
+{b81f8278};663651177 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<606efeee>
+@000156_airspeed_sdp810.cs7>
+{00e33fd2};664652400 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d8810a5d>
+{756facf8};665652729 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ad3d5efe>
+{195f6723};666656235 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c11cc537>
+@000156_airspeec6045552;174;171;3482;<118bbe73>
+{2217d034};667655929 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<fa23b132>
+@000156_airspeed_sdp810.cs{012075;217;191;3481;<9dd4f0af>
+{915ed893};668656044 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<497bc6c0>
+@1>
+{02b44623};669659321 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<daa18965>
+{06d10d28};670659536 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ded78107>
+@000156_101926.11;1.3594513;<7f1d5670>
+{b639c5d9};671660971 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<61ce818d>
+{03b295aa};672665117 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d4556448>
+@000156_accel_adxl375f1e04};673480155;1.7639999;0.44099998;0.0;1;<fba49c20>
+{2318f33e};673665070 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<f4c05cef>
+@0001d139;1.7639999;0.343;0.049;1;<afc72015>
+{9d2aab45};674669056 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4ae3f6ba>
+@000156d75444560;1281;4864;-8227;1;0;0;<fac609f6>
+{c2b45c23};675668382 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<150e4242>
+{58a13385};676671347 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<8f0be309>
+i32.csv@{85eaff96};677245623;0.977952;0.111264;0.093696;49;7;-21;1;<524@000156_airspeed_sdp810.csv@{93f8e8ca};677247932;14;48;3483;<445aec89>
+{f4f578a6};677676431 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<236e02d6>
+{8c09e030};678677284 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<5b85d4eb>
+@000156_c38b430};679448377;1061;4855;-8223;1;0;0;<ebb8c4f6>
+{502907e3};679681728 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<8755e6dc>
+{d71c4c67};680683386 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<0071d4e2>
+{3d061701};681684500 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ea5846ea>
+@000156_airspeed_s3005492f>
+@000156_accel_adxlc};681745230;1.813;0.343;0.0;1;<f239c3ce>
+{adf29f26};682688386 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<7abd9f5b>
+{2ce63426};683690684 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<fbd98165>
+@000156_imu196;-77;-35;1;<da2c801a>
+{abd30521};684694510 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<7ce36130>
+{5a4d8f6b};685697049 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<8d6c988d>
+{683d61f4};686696461 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<bf2cb606>
+{5a6e4c1b};687715298 Recorder :: {'tlm': {'count': 4, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<8d6c0006>
+@000156_airspeed_sdpc{87c99085};689746528;282;218;3477;<512add1a>
+@000156_a690081592;1.7149999;0.392;0.0;1;<c54526a0>
+@i{d03cabc1};690279105;0.975024;0.11224;0.111264;28;-35;-35;1;<06e786ff>
+ro_icp10111.csv@{fbccacc1};690281563;-35.401184;36.57196;101750.94;1.5478f65>
+{e58f5456};690720579 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<335b24ea>
+@000156_airspeed_sdp810.csv19;277;216;3483;<ca618ca2>
+{01908327};691727893 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d75592cd>
+@00015c12352;0.977952;0.10736;0.103456;56;-7;-28;1;<79080f3a>
+@000156_imu_lsm671992;119;84;-28;1;<4bfc4926>
+{15fabdf7};692730386 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c34f781a>
+{e1d7f88e};693731108 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<37717855>
+{bd87f876};694734476 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<6b10c905>
+@000156_airspeed_sdp8183483;<19d57081>
+{3cf3afeb};695735318 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ea744402>
+{56f5bdd5};696735048 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<808d1762>
+{6254d050};697735381 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b43db77a>
+{49db529d};698735954 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<9f817030>
+peesdp810.csv@{f1feab96};698813619;17;53;3486;<27a658da>
+{bdad45a8};699736969 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<6be799de>
+{1e023999};700736966 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c839a3a0>
+@000156_accev877468;1.7149999;0.343;-0.049;1;<90b692af>
+{d58218ea};701740375 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<03ae5242>
+@0mc};702212244;-50.007676;36.4187;101927.128;1.2748985;<df5ed577>
+{6169bf88};702739870 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b774b5e9>
+{759d0714};703741656 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a390c633>
+{3cf4a96a};704744227 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e90addb6>
+323.csv@{73ab9b3c};705046485;0.0795898436;-1.0014648;0.02734375;6;-37;0;0;<a6524316>
+@0005m851acda};705278467;0.078125;-1.0024414;0.020507812;18;-196;-7;0;<6da7e4245;28;-35;1;<08718931>
+{165b592a};705745329 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c3b47764>
+.csv@{b3937074};706648045;1.7149999;0.343;0.0;1;<66721866>
+{b58be183};706748571 Recorder :: {'tlm': {g': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<60543ee7>
+{08a22017};707749709 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<dd72b8a5>
+{9bd4cb63};708749998 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4e159e32>
+@000156_imu1;6;0;<95f50419>
+{99c69b34};709754030 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4c749865>
+{bf092013};710754688 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<6aab9e6c>
+00156_accel_adxl375.csv@{ef4b5da4};711046175;1.7149999;0.343;0.0;1;<3ad51644>
+{60da2202};711754605 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b5495e90>
+{0efac59b};712757528 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<db7eeb7c>
+{d247cdf9};713763473 Recorder :: {'tlm': {'count': 5, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<07331897>
+@000156_imu_lsm6ds57>
+@000156_airspeed_s{6a};714378905;262;210;3484;<13d3d76c>
+{381ce292};714770155 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ed799b86>
+@00d;715345793;0.980879936;0.086863992;0.13664;238;126;-70;1;<de05a161>
+v@{16112815};715680809;0.982831936;0.083936;0.049776;532;-49;-63;1;<c346bbc3>
+{a8b2d51a};715775679 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<7de4f45a>
+@000156_81816;1.813;0.44099998;0.0;1;<359bd47d>
+{e9e21ea9};716782041 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<3ca4d88f>
+{e6206eb1};717792406 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<331735d8>
+{f42832b3};718793671 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<2100268b>
+00156_imu_lsm6dso32.csv@{0d52aaba};719380030;0.975024;0.079055992;0.171776;238;-14;21;1;<d84d8b7b>
+{2c843159};719802885 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<f99c9ca3>
+@000156_accel_adxl370f863d};720615679;1.862;0.44099998;0.0;1;<a203c13d>
+{8f3a77a7};720822747 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<5a336983>
+{336e7b35};721822785 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e797a08b>
+@000156_imu_lsm6ds30;1;<7374bc5a>
+@000156_airspeed_sdcf2c};722012351;509;293;3488;<74ed886c>
+{d675b987};722822875 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<029f20a3>
+{484db490};723839326 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<9c96a231>
+{8baaf346};724843527 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<5f6130be>
+{3ee6256e};725849842 Recorder :: {'tlm': {'count': 4, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ea5a4c63>
+{78f722c7};726852449 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ac5a3e59>
+{06025d50};727865954 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d29ff8cd>
+{1b9307b9};728873519 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<cf1d4269>
+@000156_imu_bmi323.v;729744593;0.083984376;-1.0019531;0.0234375;-86;268;36;0;<fc3befc6>
+@0076;-224;-84;-7;1;<358c3e62>
+{64b21a1e};729877195 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b0ccef2a>
+@000158f6eef0};730874587;260;209;3484;<8b5953d4>
+{c794848d};730877666 Recorder :: {'tlm': {'count': 5, 'max': 15'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<13fb3590>
+{7bfb9c9d};731879322 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<af9bf4f8>
+@000156_imu_lsm6dso32.3;-21;1;<11f2f82b>
+@000156_imu_bmi323.f2614925;0.08154297;-1.0014648;0.0234375;42;-116;24;0;<0dd661c9>
+{c8 tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': @000156_accel_adxl375.csv@{507afdc2};732883003;1.7149999;0.294;-0.049;1;<842bea06>
+{b7adf97e};733880127 Recorder :: {'tlm': {'count': 1, ':opped': 0}, 'session': '000156'};<63ec19be>
+{799688c0};734881103 Recorder :: {'tlm': {'count': 0, 'max': 15,@000156_attitude.csv@{ae12c06e};734882946;33962;5036;-8177;1;0;0;<7a205313>
+sv@{860261ef};735177508;592;316;3483;<522c7534>
+@000156_baro_icp10111.csv1.5384636;<b616c9d0>
+{9335c78d};735882227 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<47169381>
+@0001s97577;0.067871096;-1.0;0.015136719;24;-1258;-263;0;<e29ddb28>
+@000156_ba467>
+{248d8935};736886440 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<f0998862>
+@000156_accel_adxl375.csv3737578852;1.7639999;0.244999984;0.0;1;<27deb9ed>
+{74e9d05b};737890205 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a0ed6039>
+@08;101925.3;1.4228668;<420ade56>
+{6d56c3a9};738895259 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<bea399cd>
+{06bdf412};739898260 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d55bf879>
+{5be50f8e};740905122 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<8833a0d3>
+{d1bc1103};741908188 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<027b7020>
+@000156_airspeed_sdp810.csv
+p3911};742744560;464;280;3480;<fb59a71e>
+{85e4980f};742912581 Recorder :: {'tlm': {'count': 2, 'ma0d_sdp810.csv@{25b5369f};742915140;457;278;3482;<f60d3524>
+@000156_baro_bmp581.cs173;<9b63eee2>
+{8e4cc3e3};744918992 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<5dd5b3cc>
+@000156_accel_adxl3755614737;1.7149999;0.244999984;0.0;1;<d4912c0d>
+{b5763e3d};745922006 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<66fc1c14>
+@00028;0.0029296876;0;18;-68;0;<bf9a0640>
+@000156_imu_lsm6dso32.csv0.973072;0.123952;0.155184;546;28;-56;1;<c88290e9>
+{dc4c5b5f};746923628 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<0f3682cc>
+@0m@{040fcf14};747279000;0.07910156;-1.0019531;0.030761718;177;677;79;0;<d710736;0.109312;-672;154;7;1;<2a787bfc>
+{51322b6b};747926322 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<8259a7a6>
+{46279731};748932075 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<957ba325>
+{4910efaf};749934131 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<9a5c0663>
+@0112;63;1;<c2920972>
+{16e401a6};750933670 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c5d9a8ff>
+{61a64ddc};751937370 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b2881579>
+0_lsm6dso32.csv@{b06d8dc1};752113013;0.977952;0.077104;0.096624;-322;-910;1;<56bf9185>
+@00x6f9752478339;1.7149999;0.294;0.0;1;<070ee185>
+{704631e6};752942244 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a35932bd>
+@000156_accel_ad664};753315091;1.7149999;0.343;0.0;1;<337df488>
+@000156_imu_lsm6dso32102698fa7>
+{ecdee113};753945142 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<3fd154da>
+@000156_acceld58653532};754078844;1.7149999;0.343;-0.049;1;<8b689eb1>
+{766a7411};754945042 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a56a07fc>
+s68e8f3e1};755548398;0.057617188;-0.9995117;0.07128906;24;-37;-55;0;<ba@000156_imu_lsm6dso32.csv@{be4979d0};755552823;0.975999936;0.090767992;0.143472;112;7;-91;1;<6cbe5418>
+{f7113a35};755945722 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<25e01530>
+@0_{08f48};757712802;0.982831936;0.113216;0.056608;-315;98;7;1;<4656b715>
+@000156_imu_bmi323.csv2031;-1.0029297;0.016601562;-31;115;6;0;<2c716d17>
+{189eb1c6};758953098 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ca5dfab3>
+{9ed9927d};759953983 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4c6d97bd>
+@000156_accel_adxl375.cs1ac>
+{fc11cd97};760953983 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<2eb50e17>
+{ddd325ad};761954621 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<0f465b6f>
+@000156_mag_bmm0fc9};762911381;-1494;-1283;4093;<a0dd5aa3>
+{e65ab9c2};762955421 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<34dc80a0>
+{781847ba};763959855 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<aa6ea26a>
+{28162e04};764965431 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<fa71a3cc>
+@000156_imu_lsm6dso32.cd}7;0.97209596;0.118095992;0.13664;4228;273;-168;1;<4db04775>
+@000156_bae6};765279266;-49.717024;36.39914;101923.59;1.565548;<891cb83b>
+@000159;0.343;0.0;1;<271886ef>
+{0e2c02a2};765966981 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<dc7447d8>
+{8b346a30};766969281 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<597c900e>
+{bca66950};767969438 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<6e9fde31>
+{fe7b0b56};768969384 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<2c517e01>
+@000156_accel_adxl375.cs;7149999;0.343;0.0;1;<d0e604d5>
+{b07dc006};769970717 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<6266ede4>
+@000156_;770149331;494;289;3471;<7d38ae1d>
+{55af9494};770972055 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<87a472fc>
+@000156_barc1bf82a98};771412445;-35.380048;36.633376;101750.66;1.564888;<69fd04ba>
+@94;0.0;1;<0586df5e>
+.csv@{e3674b92};771949701;0.973072;0.113216;0.127856;-154;-42;14;1;<329bb0e8>
+{775ef909};771973809 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a6a26447>
+{42837f69};772975090 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<936e2964>
+@000156_imu_lsm4047936;0.118095992;0.123952;-273;-56;35;1;<6e6e542f>
+{3bbd4df6};773976926 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ea634157>
+xl375.csv@{a00098a8};774580353;1.7639999;0.294;-0.049;1;<71d44fd6>
+lv@{e5cf061e};774778446;0.980879936;0.11712;0.070272;49;-14;-70;1;<341ed.csv@{a1d425b3};774781208;-1502;-1271;4810;<7005e354>
+{72e9b16b};774976640 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a3277a14>
+{4e197839};775693458 sequencer :: gc pre-flight collect 30232 us;<9fdaa354>
+{08b4de37};775693976 sequencer :: stage -> boosting (launch |a|=5.4g dwell=100ms);<d9770750>
+{72a02230};775738621 checkpoint :: checkpoint boosting alt=-34.4394;<a3630932>
+@000156_airspeed_s8045;27699;2166;3463;<5099a6be>
+{99fc68d8};775977937 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4843ecf6>
+{c834b31d};776039841 separation :: separated;<198a2143>
+@000156_accel_adxl375.c145800;0.392;-0.049;-0.784;1;<0370a2f8>
+{b7bea094};776197917 separation :: nested;<66028876>
+{a7abdbf1};776236092 gnss_calib :: drift 0.000, 0.000 m/s (0 samples);<76104832>
+{8c6f19a0};776237283 gnss :: sky diagnostics off for flight;<5dd496bc>
+{cfb34f76};776240417 checkpoint :: checkpoint gliding alt=-30.481272;<1e08cda8>
+{c1b6486d};776494606 separation :: separated;<1001e99c>
+@000156_airspeed_sdp8107;-18068;0;3465;<dd7c4f80>
+{789fdf3c};776817362 separation :: nested;<a92d6a11>
+{6d10f5c4};776984345 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<bca0dd22>
+@000156_imu_l03;34867;1;<79f80a48>
+@000156_attitudec3};777180063;14080;-14496;-912;1;0;0;<860a9503>
+{83256bce};777244305 checkpoint :: checkpoint gliding alt=-31.08371;<52895aa0>
+{d127ec22};777648181 sequencer :: stage -> landing (agl 3.3m);<0@000156_airspeed_sdp810.csv@{92dedcc6};777650362;-3455;0;3467;<437b2383>
+{f55f96a1};777745041 checkpe4};777748386;2.9426398;0.002928;-0.267424;-36498;13916;34069;1;<3e3ea4a9@000156_accel_adxl375.csv@{c7e1f2cf};777751112;3.577;0.196;-0.343;1;<16458778>
+{d1ce41b1};777984122 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<006ea634>
+@000156_acces778146613;3.773;0.392;-0.147;1;<e50133ac>
+{89a966e8};778383838 separation :: separated;<5833a8c9>
+{1cf83a20};778467323 separation :: nested;<cd61b224>
+{f21f22f7};778755137 checkpoint :: checkpoint landing alt=-35.823948;<238a0149>
+{75ccf106};778983983 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a45d54d6>
+{5ca366fa};779768276 checkpoint :: checkpoint landing alt=-36.27842;<8d26c8d1>
+@000156_airspeed_sdp810d};779780666;-11;0;3463;<dc5a57ef>
+{30cdf1a7};779986018 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e14faa3a>
+{ca3874ef};780781366 checkpoint :: checkpoint landing alt=-36.315416;<1b4e4c26>
+@000156_imu_lsm6dso32.csvf1910;0.143472;0.402112;0.910608;35;-7;-42;1;<e084e68b>
+{eced79ab};780988328 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<3d9e69fc>
+{5235d2cb};781803973 checkpoint :: checkpoint landing alt=-36.399964;<83534cf1>
+{f6e91e46};781988162 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<278ad0fb>
+{0bfa148e};782340526 sequencer :: gc post-flight collect 50493 us;<daa47adf>
+{94afe38c};782341061 sequencer :: stage -> done (stationary 1.0g);<45f18fb6>
+{9dc81634};782379519 gnss :: sky diagnostics on;<4c95c034>
+{e2a52339};782380871 checkpoint :: checkpoint done alt=-36.36826;<33f8f381>
+@000156_accel_adxl3.833;1;<e7ff54be>
+{38afa007};782989405 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e9fb27a5>
+{c44b6ab3};783997455 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<150e4f43>
+{16413199};785001104 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c774e4f6>
+@000156_imu_lss85011735;0.15128;0.404064;0.90768;21;0;-35;1;<df04ef4f>
+{a89108b1};786002381 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<79b78683>
+{af2dd660};787004659 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<7e3a956c>
+@000156_132e};787712934;-3;0;3451;<17188777>
+{09aa002f};788004412 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d8a201ec>
+{14d20ed4};789007871 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<c42abcd4>
+@000156_airspeed<a92676e9>
+{73634eee};790013278 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<a38a144f>
+o_bmp581.csv@{58136e85};791915190;-50.74223;36.12538;101935.95;0.54034424;<88df3bcc>
+{5cab6811};792018036 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<8c61ab9a>
+{6aa24192};793020678 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ba19376b>
+{4b5dd60a};794020878 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<9bf1e5fb>
+rspeed_sdp810.csv@{7754aadd};794114382;37;79;3440;<a7fe6c6c>
+{b4f5e278};795022283 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<64690e4c>
+@000156t07e72};795645566;33304;2407;-868;1;0;0;<e4d317f3>
+@000156_imu_lsm6dso32{51416};795879756;0.154208;0.409919968;0.905728;7;14;-42;1;<daaac2a5>
+{c3555cb1};796024421 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<13d8fd2b>
+{d3853282};797024753 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<03fb6c8c>
+@000156_4;0.784;1;<ffefd9cd>
+@000156_accel_a33;1;<d2d97093>
+{e25a53aa};798024731 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<3235484e>
+@000156_imu_lsm6dso32.c95728;42;7;-35;1;<da3862ee>
+{d5a573a7};799026774 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<05faa20e>
+{290ad968};800027927 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<f95a5380>
+@000156_airspeed_sdp810.c86566;-30;0;3428;<7cc70ec2>
+{834b5965};801028850 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<530a1c68>
+{b67ec3d5};802028757 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<664cc0ff>
+{f870e1da};803028692 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<285220f1>
+@0058656;35;7;-42;1;<bffc488e>
+@000156_accel_adxl375.77d>
+@00.0.833;1;<21335ec0>
+{fce65282};804038144 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<2cf50b7d>
+@000156_imu;-28;1;<d7a9e8ac>
+{575815d1};805041779 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<875c1c5d>
+@000156_baro_icp9;<b723d4cc>
+{ba5091c7};806059519 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<75a413c7>
+@000156_accel_adxl37.833;1;<8b6d8276>
+@000156_imu_bmi323012;0;0;<fb81379a>
+{cb97d13d};807066972 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<0472f39e>
+{cd73d6a4};808069701 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<02a6031e>
+@000156mb2c6};808245499;0.3955078;-0.22558594;0.8935547;0;36;6;0;<f7af95c2>
+{62b4e926};809074513 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ad726988>
+@000156_imu;809317014;0.39404296;-0.22558594;0.894531264;6;30;6;0;<185c4813>
+{d579d83a};810078551 Recorder :: {'tlm': {'count': 0, 'max': 15, 0count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<1acef692>
+{81eff177};811101168 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<4e486578>
+{a843cdec};812121428 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<67dbcf47>
+{7c3c6c9b};813131136 Recorder :: {'tlm': {'count': 5, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<b3b4f6e4>
+@0001__096f1b42};813544711;-10;0;3403;<c6ed51ba>
+@000156_imu_bmi323.83615245;0.15030399;0.408943968;0.905728;28;7;-35;1;<412197e0>
+@000156_acc02c1c6};813616474;1.0289999;0.784;0.88199996;1;<9c83f363>
+{fc9835ae};814161054 Recorder :: {'tlm': {'count': 5, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<33e0d6cf>
+@000156_imu_lsm6dso5>
+{322795ca};815176129 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<fd4ef3f4>
+{dd9d403a};816209877 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<12c4e010>
+@{dd17};816715497;0.15128;0.406016;0.90768;35;0;-35;1;<ebff3401>
+@000156_a1041};816716236;1.078;0.833;0.833;1;<4e5ef672>
+61.csv@{77bd9f54};816980026;-50.736944;35.868928;101935.92;0.5456314;<b8f04091>
+{11875bea};817237060 Recorder :: {'tlm': {'count': 4, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<decea851>
+@000156_accel>
+@0001784;0.833;1;<07928ab4>
+@000156_accel_adxl3f
+{c87cae93};818258972 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<0746f570>
+m.csv@{be7aedec};819045004;-50.800356;35.823272;101936.66;0.48221588;<7154b09f>
+@000156_imu_bmi323.c269;0.39501952;-0.22705078;0.89404296;0;24;6;0;<8dc17431>
+@08.8964844;0;0;6;0;<f79fcd6e>
+{be9e9dcf};820315720 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<71846478>
+@00015}20549158;0.0;0.0;0;0;2550;<c0d10157>
+{7b577cff};821346607 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'sessio@000156_imu_bmi323.csv@{53b77ff3};821353753;0.39501952;-0.22607422;0.894531264;0;-7;12;0;<9cbc5d15>
+@00015}5;1.078;0.784;0.833;1;<5849dcc8>
+@00015d3d94179};822011625;0.148352;0.40796798;0.90963196;35;7;-42;1;<4cd8586f3ba270b2>
+@000156_accel_adxl375.360;1.078;0.734999936;0.833;1;<67c5cbc4>
+@000156_acfef>
+{133a3a63};823392306 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<ddd63dae>
+@000156_accel_93>
+{b1cab532};824422981 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<7f16f888>
+06m6dso32.csv@{a28d33a5};825247223;0.15128;0.40796798;0.90768;21;14;-35;3499936;0.88199996;1;<b874cf8d>
+{59af7cd2};825454957 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<9763f240>
+{febadc79};826487907 Recorder :: {'tlm': {'count': 4, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<300617e5>
+@000156_accel_adxl375.cs0a7def>
+@000156_accel_adxl375.51>
+{dd8041fc};827501958 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<132d1385>
+{88a61e03};828539725 Recorder :: {'tlm': {'count': 5, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<463b62b1>
+{6424e9e3};829567435 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<aaa927d7>
+@000156_accel_adxl375.{46912;1.078;0.734999936;0.931;1;<1a8606fb>
+a{9be3e7f6};830447266;1.078;0.833;0.88199996;1;<556386ab>
+{4b22e09b};830586176 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<855ca224>
+@000046412;1.078;0.833;0.88199996;1;<012b7ad9>
+{4179345e};831625238 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<8f1753b7>
+@000156_airspeed_sdp810.c
+6_imu_lsm6dso32.csv@{2c49335e};831749353;0.152256;0.40796798;0.908656;25b048>
+@000156_accel7f5eab};832345252;1.078;0.784;0.784;1;<3e9535f0>
+{05f24213};832658310 Recorder :: {'tlm': {'count': 4, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<cbace66a>
+{fea21830};833691264 Recorder :: {'tlm': {'count': 4, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<30ecf94f>
+@000156_i3dd};834044550;0.15128;0.406992;0.906704;21;0;-35;1;<98a6d3a4>
+{d6907abc};834708588 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<18af212f>
+@000156_airspeed_sdp810.csv;3365;<1b8bbbcc>
+@000156_airspeed_sdp810.csv0-;0;3366;<74190359>
+7fe677b1};835645221;1.127;0.734999936;0.979999936;1;<31d7676b>
+@000156_48732;-33;0;3366;<3f3d5d27>
+{b84a1767};835751371 Recorder :: {'tlm': {'count': 4, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<76656553>
+@000156_airspeed_sdp8
+{5329e502};836775908 Recorder :: {'tlm': {'count': 2, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<9d363519>
+@00544};837047228;1.0289999;0.784;0.833;1;<dc64dd07>
+{ff480dc2};837798351 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<31583bf2>
+{1a6bf866};838824693 Recorder :: {'tlm': {'count': 6, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<d46b756c>
+@000156_gnss_gg2550;<97fb7259>
+@000156_accel_adxl379;0.63699996;0.784;1;<7870e2cc>
+{5e655ea2};839837069 Recorder :: {'tlm': {'count': 1, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<939444d0>
+@000156_accel_adxl375.cs}7952;0;0;3360;<edbb4703>
+56_accel_adxl375.csv@{1e820993};840216472;0.931;0.539;0.833;1;<d36959f4>
+{2e8a0a14};840876874 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<e36b36a1>
+{b2686432};841899601 Recorder :: {'tlm': {'count': 0, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<7fb9c59c>
+@000156_accel_adxl371>
+@000156_accel_adx.9faf8};842748101;-58;0;3358;<c00d55c2>
+@0.294;0.734999936;1;<3b12e1a3>
+{fc306e73};842929512 Recorder :: {'tlm': {'count': 3, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<31f184e4>
+{4107e024};843962027 Recorder :: {'tlm': {'count': 6, 'max': 15, 'dropped': 0}, 'log': {'count': 0, 'max': 2, 'dropped': 0}, 'session': '000156'};<8cb5c970>
