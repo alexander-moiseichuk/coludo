@@ -37,7 +37,7 @@ design is [`doc/specs/logger.md`](../../doc/specs/logger.md). The wiring below i
 - **The read-out** is text over the USB console, with no REPL and no file copy:
   `python3 src/logger/pull.py -o launches/<date>/<airframe>/logger` writes the old `bBBBBB_sSSSS.bin` CLG3 files, and
   `decode.py`, `flight.py` and `flight_plots.py` read them as before. Every segment is CRC-checked and asked for again
-  when the USB damaged it. Then `clean confirm` on the console.
+  when the USB damaged it. Then `stop` and `clean confirm` on the console (it refuses to clean while recording).
 - **Flashing**: `PORT=/dev/ttyACMn src/avionics/logger/flash.sh <elf>` (build on cheeta:
   `cd src/avionics/logger && cargo +nightly-2026-10-05 build --release`). Behind a USB hub the C6's own USB drops
   long transfers, so flash.sh falls back to verified 16 KB pieces (slow but sure).

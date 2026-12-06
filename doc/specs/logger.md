@@ -95,7 +95,9 @@ unit each), written in order of a sequence number that grows across boots.
   next sector could only come from a flight, recording stops ("flash full of flights"), and at power-on it does not
   start.
 - `clean confirm` (console) erases the whole partition and the flights, after a read-out: the flights first, then one
-  sector at a time with the logger released between them (~28 s), so the sampling loop keeps feeding its watchdog.
+  sector at a time with the logger released between them (~28 s), so the sampling loop keeps feeding its watchdog. It
+  refuses while the logger records (`err clean: still recording`): `stop` first. On 2026-12-06, after TMS-8A's
+  read-out, it took 10.4 s for 576 sectors.
 
 ## Records
 
